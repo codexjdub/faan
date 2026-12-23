@@ -2,7 +2,11 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-title" content="繁花似錦"/>
+<link rel="apple-touch-icon" href="apple-touch-icon.png"/>
 <title>繁花似錦 — Simplified to Traditional EPUB</title>
 <link rel="stylesheet" href="src/ui/style.css"/>
 </head>
@@ -14,7 +18,7 @@
 <div id="wash" aria-hidden="true"></div>
 <div class="app" id="app">
 
-  <div id="landing" class="landing">
+  <div id="landing" class="landing pending">
     <h1>繁花似錦</h1>
     <p data-i18n="landing.blurb">Convert a simplified Chinese EPUB to traditional and read it right here.
        Your book never leaves this browser — nothing is uploaded.</p>
@@ -23,6 +27,7 @@
       <strong class="for-mouse" data-i18n="landing.drop">Drop an EPUB here</strong>
       <strong class="for-touch" data-i18n="landing.tap">Choose an EPUB</strong>
       <span class="for-mouse" data-i18n="landing.pick">or click to choose a file</span>
+      <span class="for-shelf" data-i18n="landing.add">加入書本</span>
     </button>
     <input type="file" id="fileInput" accept=".epub,application/epub+zip" hidden/>
 
@@ -41,7 +46,7 @@
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.38</p>
+      <p class="hint build">v1.36.39</p>
     </div>
     <div id="error" class="error hidden"></div>
     <div id="status" class="status"></div>
@@ -56,7 +61,7 @@
            stays in the element and only its size goes, so the accessible name
            is unchanged; the title repeats it for a pointer, using the same key
            rather than inventing a second phrase to keep in step. -->
-      <button id="toggleSidebar" type="button" aria-expanded="true"
+      <button id="toggleSidebar" type="button" aria-expanded="false"
               aria-controls="sidebar" data-i18n-title="bar.toc"
               data-i18n-label="bar.toc"></button>
       <!-- Next to 目錄 because it belongs to the same question -- where am I,
@@ -91,71 +96,37 @@
               data-i18n-label="bar.doc"></button>
 
       <div class="bar-panel hidden" id="aaPanel">
-        <!-- Three kinds of thing, in three sections: the app, the page, the
-             reading. They used to be ten controls in a flat column with
-             identical gaps, and the one grouping that got drawn first left a
-             mix behind it -- two reading modes and two app preferences sharing
-             a section because none of them was appearance.
+        <h3 data-i18n="panel.sec.text">文字</h3>
+        <label><span data-i18n="panel.typeface.title">字體</span>
+          <select id="fontStyle"></select></label>
+        <div class="line"><span data-i18n="panel.size">字級</span>
+          <span class="steps">
+            <button id="fontSmaller" type="button" data-keep-open>A−</button>
+            <button id="fontBigger" type="button" data-keep-open>A+</button>
+          </span></div>
+        <label class="range"><span data-i18n="panel.leading">行距</span>
+          <input type="range" id="lineHeight" min="1.4" max="2.4" step="0.1"/></label>
+        <button id="toggleQuotes" class="switch" type="button" aria-pressed="true" data-keep-open
+                data-i18n="panel.punct">「」引號</button>
 
-             The app comes first because 語言 relabels this panel itself: it is
-             the only control here whose effect is on the controls around it,
-             rather than on the book. It costs the top of the panel, where the
-             eye lands, to two things set once and then left alone -- which is
-             the opposite of ordering by use, and the trade taken knowingly. -->
-        <!-- The interface language follows the READER, not the book: switching
-             titles from the shelf must never relabel the app. The button names
-             the language it would switch TO, so it needs no state of its own
-             and apply() can fill it like any other label. -->
+        <h3 data-i18n="panel.sec.page">版面</h3>
+        <button id="togglePaged" class="switch" type="button" aria-pressed="false" data-keep-open
+                data-i18n-title="panel.paged.title" data-i18n="panel.paged">翻頁</button>
+        <label class="range measure"><span data-i18n="panel.measure">行寬</span>
+          <input type="range" id="measure" min="26" max="50" step="2"/></label>
+        <label><span data-i18n="panel.align.title">對齊方式</span>
+          <select id="align"></select></label>
+        <button id="toggleFocus" class="switch" type="button" aria-pressed="false"
+                data-i18n-title="panel.focus.title" data-i18n="panel.focus">專注閱讀</button>
+
+        <h3 data-i18n="landing.theme">主題</h3>
+        <div class="swatches" id="swatches" role="group"></div>
+
+        <div class="split"></div>
+        <button id="toggleVim" class="switch" type="button" aria-pressed="false"
+                data-i18n-title="panel.vim.title" data-i18n="panel.vim">Vim 模式</button>
         <button id="lang" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
-        <!-- Kept here rather than moved to the ? overlay: that overlay only
-             answers ? once vim is already on, so a button is still the only
-             way to switch it on in the first place. -->
-        <button id="toggleVim" type="button" aria-pressed="false"
-                data-i18n-title="panel.vim.title" data-i18n="panel.vim">Vim 模式</button>
-
-        <div class="split"></div>
-        <label><select id="fontStyle" data-i18n-title="panel.typeface.title"></select></label>
-        <!-- data-keep-open: these are meant to be pressed repeatedly, so the
-             panel must not close under the cursor after the first press. -->
-        <div class="row">
-          <button id="fontSmaller" type="button" data-keep-open>A−</button>
-          <button id="fontBigger" type="button" data-keep-open>A+</button>
-        </div>
-        <!-- Grouped so the two labels share a column and the tracks begin at the
-             same x. Apart, each slider started wherever its own label ended. -->
-        <div class="ranges">
-          <label class="range"><span data-i18n="panel.leading">行距</span>
-            <input type="range" id="lineHeight" min="1.4" max="2.4" step="0.1"/>
-          </label>
-          <!-- In ems of the reading size, so a line keeps its character count as
-               the text is enlarged. Below the breakpoint the screen is the
-               narrower limit for most of this range, and the control simply has
-               nothing to do. -->
-          <label class="range measure"><span data-i18n="panel.measure">行寬</span>
-            <input type="range" id="measure" min="26" max="50" step="2"/>
-          </label>
-        </div>
-        <label><select id="align" data-i18n-title="panel.align.title"></select></label>
-        <label><select id="theme"></select></label>
-
-        <div class="split"></div>
-        <!-- A reading setting in its own right, not a corner of focus mode.
-             Works at every width now: below the breakpoint the shell takes a
-             fixed height while pages are on, so the column has a box to break
-             into. -->
-        <button id="togglePaged" type="button" aria-pressed="false"
-                data-i18n-title="panel.paged.title" data-i18n="panel.paged">翻頁</button>
-        <!-- Not on the bar: that bar was cleared of everything not needed on
-             sight. No data-keep-open -- it changes what you are looking at, so
-             the panel should get out of the way once it is pressed. Hidden
-             below the breakpoint, where it cannot work at all: it hides the
-             chrome and waits for a pointer to approach an edge to bring it
-             back -- which leaves 翻頁 alone in this section on a phone. A
-             single control at the END of a panel reads as a section; one
-             stranded between two rules would not. -->
-        <button id="toggleFocus" type="button" aria-pressed="false"
-                data-i18n-title="panel.focus.title" data-i18n="panel.focus">專注閱讀</button>
       </div>
 
       <!-- In reading order. Above the rule, what this book IS -- which form
@@ -164,13 +135,12 @@
            while reading. Below it, the file you take away, which you reach for
            once, at the end. -->
       <div class="bar-panel hidden" id="docPanel">
-        <label><select id="presetTop"></select></label>
+        <label><span data-i18n="landing.convertTo">轉換為</span> <select id="presetTop"></select></label>
         <button id="toggleSource" type="button" aria-pressed="false" data-i18n="reader.source.original">原文</button>
         <button id="toggleMarks" type="button" aria-pressed="false" data-i18n="panel.marks.show">顯示標記</button>
         <button id="toggleReport" type="button" data-i18n="panel.report">轉換報告</button>
         <div class="split"></div>
-        <label><select id="exportFormat" data-i18n-title="panel.format.title"></select></label>
-        <label class="check"><input type="checkbox" id="punctTop"/> <span data-i18n="panel.punct">匯出時轉為「 」</span></label>
+        <label><span data-i18n="panel.format.title">匯出格式</span> <select id="exportFormat"></select></label>
         <button id="exportRun" class="primary" type="button" data-i18n="panel.export.run">匯出檔案</button>
       </div>
 
@@ -200,7 +170,7 @@
     <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
 
     <div class="main">
-      <aside id="sidebar" class="sidebar">
+      <aside id="sidebar" class="sidebar hidden">
         <!-- ABOVE the contents, and hidden until there is one. Underneath, it
              was unreachable: measured on a 60-chapter book, the table of
              contents ran 1823px in a 643px panel and put this section 1240px
@@ -223,11 +193,13 @@
       <button id="back" type="button" hidden data-i18n="pager.back">↩ 返回</button>
       <button id="prev" type="button" data-i18n="pager.prev">← 上一章</button>
       <span class="pos" id="position"></span>
-      <!-- #status lives in the landing page, which is hidden while reading, so
-           every reader-mode message went nowhere. -->
-      <span class="status-line" id="readerStatus"></span>
       <button id="next" type="button" data-i18n="pager.next">下一章 →</button>
     </div>
+
+    <!-- #status lives in the landing page, which is hidden while reading, so
+         every reader-mode message went nowhere. Beside the pager and not in
+         it, or it would be hidden along with the bars. -->
+    <span class="status-line" id="readerStatus" role="status"></span>
 
     <div id="reportPanel" class="report hidden">
       <div class="report-head">

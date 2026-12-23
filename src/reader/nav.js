@@ -78,18 +78,11 @@
    * clientWidth -- one number, read the same way by the CSS and by the
    * scroller. The gutter provides the breathing room instead.
    *
-   * Vertically it is a share of the SCREEN, counting whatever chrome already
-   * stands between the page and the edge -- because that distance is the one
-   * the eye actually reads.
-   *
-   * A fixed 48px looked bounded while the toolbar and the pager framed it, and
-   * looked full-height the moment focus mode took them away: on an 800px window
-   * the text ran to 48px off the bottom edge with 336px of empty space either
-   * side of it. Measuring the share against the page BOX instead over-corrects
-   * the other way -- the chrome's 117px then sits on top of the page's own
-   * inset, leaving 383px of text in an 800px window. Measured from the screen,
-   * both modes hold the same band: the toolbar and pager simply count towards
-   * it, and the padding makes up the difference.
+   * Vertically it is a share of the window. A fixed 48px looked bounded while
+   * two bars framed the page and full-height the moment they went: on an 800px
+   * window the text ran to 48px off the bottom edge with 336px of empty space
+   * either side of it. The bars lie over the page now and take nothing from
+   * it, so the page keeps its own margin whether they are out or not.
    */
   function pagedCss(mount, scale, measure, flat) {
     var parent = mount.parentNode;
@@ -97,15 +90,10 @@
     var avail = parent.clientWidth || 600;
     var width = Math.max(240, Math.min(measure * base * scale, avail - PAGE_SIDE * 2));
     var col = Math.max(160, width - PAGE_GAP);
-    /* The band the page keeps clear of each screen edge, and what the chrome
-       already contributes to it. In focus mode the strips are out of the flow,
-       so both contributions are zero and the padding carries the whole band.
-
-       `flat` replaces the whole calculation, and the caller asks for it below
-       the breakpoint. Paginating on a phone the bar and the pager are IN the
-       flow -- measured at 57px above and 55px below a 664px screen -- so the
-       band is already satisfied before any padding exists, and the 48px floor
-       then put another 96px of a 551px reading box into margins for nothing. */
+    /* The band the page keeps clear of each edge of the screen, less whatever
+       already stands between the two. `flat` replaces the whole calculation:
+       the caller asks for it below the breakpoint, where there is no height to
+       spare. */
     var padTop, padBottom;
     if (flat) {
       padTop = padBottom = flat;
@@ -194,7 +182,20 @@
     return { size: rect.height, past: box.top - rect.top };
   }
 
-  function elementScroller(element) {
+  /* How far to scroll to put a point of a block at the top of the readable
+   * area. In one step: aligning the block to the box and then stepping back by
+   * the bar's height came up short at the end of a chapter, where the first
+   * half had already run out of page. */
+  function pastTop(el, fraction, readable) {
+    var rect = el.getBoundingClientRect();
+    return rect.top + (fraction || 0) * rect.height - readable;
+  }
+
+  /* `inset` is the height of a bar lying across the top, as it is for the
+   * document below: a position is read from the line underneath it and put back
+   * there, so a book never reopens with your line behind the bar. */
+  function elementScroller(element, inset) {
+    function chrome() { return inset ? inset() : 0; }
     return {
       kind: 'element',
       element: element,
@@ -202,18 +203,15 @@
       setTop: function (value) { element.scrollTop = value; },
       extent: function () { return element.clientHeight; },
       contentExtent: function () { return element.scrollHeight; },
-      viewportRect: function () { return element.getBoundingClientRect(); },
-      /* scrollIntoView already aligns to this element's own top, so nothing
-       * needs correcting. Not the same number as viewportRect().top, which is
-       * where the element sits in the window. */
+      viewportRect: function () {
+        var r = element.getBoundingClientRect(), top = r.top + chrome();
+        return { top: top, left: r.left, right: r.right, bottom: r.bottom,
+                 width: r.width, height: r.bottom - top };
+      },
       scrollBy: function (delta) { element.scrollBy({ top: delta, behavior: 'auto' }); },
       measure: verticalMeasure,
       alignStart: function (el, fraction) {
-        el.scrollIntoView({ block: 'start' });
-        if (fraction) {
-          var rect = el.getBoundingClientRect();
-          if (rect.height) element.scrollBy({ top: fraction * rect.height, behavior: 'auto' });
-        }
+        element.scrollTop += pastTop(el, fraction, chrome() + element.getBoundingClientRect().top);
       },
       listen: function (fn) { element.addEventListener('scroll', fn, { passive: true }); },
       unlisten: function (fn) { element.removeEventListener('scroll', fn); }
@@ -253,19 +251,7 @@
        * area starts below the fixed chrome. */
       scrollBy: function (delta) { window.scrollBy({ top: delta, behavior: 'auto' }); },
       measure: verticalMeasure,
-      /* scrollIntoView aligns a block to the top of the WINDOW; the anchor is
-       * measured from the top of the READABLE area, which sits below the fixed
-       * chrome. Uncorrected, the two disagree by exactly the height of that
-       * chrome and every restored position lands underneath it. */
-      alignStart: function (el, fraction) {
-        el.scrollIntoView({ block: 'start' });
-        var chrome = top();
-        if (chrome) doc.scrollTop = doc.scrollTop - chrome;
-        if (fraction) {
-          var rect = el.getBoundingClientRect();
-          if (rect.height) window.scrollBy({ top: fraction * rect.height, behavior: 'auto' });
-        }
-      },
+      alignStart: function (el, fraction) { doc.scrollTop += pastTop(el, fraction, top()); },
       listen: function (fn) { window.addEventListener('scroll', fn, { passive: true }); },
       unlisten: function (fn) { window.removeEventListener('scroll', fn); }
     };
@@ -437,6 +423,7 @@
          characters, or 70 Latin ones. */
       measure: pref(measureKey, hanBook ? 38 : 32),
       align: pref('align', 'default'),
+      quotes: pref('quotes', true) !== false,
       /* Off by default. A full-length book produces thousands of marked
        * characters, and most are readings the converter is not actually in
        * doubt about, so underlining them all obscures the text rather than
@@ -719,6 +706,7 @@
       out.fontScale = state.fontScale;
       out.lineHeight = state.lineHeight;
       out.align = state.align;
+      out.quotes = state.quotes;
       out[measureKey] = state.measure;
       prefs.write(out);
     }
@@ -899,7 +887,8 @@
 
       var rendered = await App.reader.renderChapter(
         book, items[state.index].item, resources,
-        { showMarks: state.showMarks, stripFontFace: true, source: state.source }
+        { showMarks: state.showMarks, stripFontFace: true, source: state.source,
+          quotes: hanBook && state.quotes }
       );
 
       /* The reader can be destroyed across that await -- picking another book
@@ -1243,6 +1232,9 @@
        reader does mid-chapter to check the passage in front of them, and going
        straight to show() left restoreScroll null, so the passage they were
        checking scrolled away to the top of the chapter. */
+    function setQuotes(v) {
+      return reflow(function () { state.quotes = !!v; });
+    }
     function setShowMarks(v) {
       return reflow(function () { state.showMarks = v; });
     }
@@ -1257,6 +1249,7 @@
 
     return {
       state: state,
+      setQuotes: setQuotes,
       mount: mount,
       shadow: shadow,
       content: content,

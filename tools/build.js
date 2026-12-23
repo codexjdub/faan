@@ -45,16 +45,17 @@ const bodyMatch = source.match(/<body>([\s\S]*?)<script/i);
 if (!bodyMatch) throw new Error('Could not find the body markup in index.html');
 const body = bodyMatch[1].trim();
 
-const titleMatch = source.match(/<title>([\s\S]*?)<\/title>/i);
-const title = titleMatch ? titleMatch[1] : 'EPUB converter';
+/* And the head with it, up to the stylesheet: the title, the viewport and what
+ * an iPhone reads when the page is put on its Home Screen. */
+const headMatch = source.match(/<meta charset="utf-8"\/>\s*([\s\S]*?)<link rel="stylesheet"/i);
+if (!headMatch) throw new Error('Could not find the head markup in index.html');
 
 const head = [
   '<!DOCTYPE html>',
   '<html lang="zh-Hant">',
   '<head>',
   '<meta charset="utf-8"/>',                    // must stay first
-  '<meta name="viewport" content="width=device-width, initial-scale=1"/>',
-  '<title>' + title + '</title>',
+  headMatch[1].trim(),
   '<style>',
   css,
   '</style>',

@@ -31,12 +31,13 @@ jobs:
       - name: Audit build
         run: node tools/audit-dist.js
 
-      # The published site is one file. It has no siblings to resolve and
-      # makes no network requests, so nothing else needs to be staged.
+      # The app is one file. The icon beside it is for an iPhone's Home Screen,
+      # which asks for a file of its own; without it the app is unchanged.
       - name: Stage website
         run: |
           mkdir -p _site
           cp dist/index.html _site/index.html
+          cp apple-touch-icon.png _site/apple-touch-icon.png
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v5

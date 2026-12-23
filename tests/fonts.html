@@ -134,10 +134,19 @@
 
       // ---- punctuation nesting ----
       var st = App.punct.createState();
-      t.eq('nested quotes convert by depth',
+      t.eq('nested quotes convert by kind',
            App.punct.convertText('他说“你好‘朋友’吗”。', st),
            '他说「你好『朋友』吗」。');
-      t.eq('depth returns to zero', st.depth, 0);
+      t.eq('nothing is left open', st.open, 0);
+      var q = function (s) { return App.punct.convertText(s, App.punct.createState()); };
+      /* Counting depth, every other paragraph of a long speech came out
+         inside out: each opens again and only the last one closes. */
+      t.eq('a speech over several paragraphs keeps one kind of bracket',
+           q('“一。\n“二。\n“三。”\n“四。”'), '「一。\n「二。\n「三。」\n「四。」');
+      t.eq('an apostrophe is not a closing quote', q('O’Brien说：“it’s好。”'), 'O’Brien说：「it’s好。」');
+      t.eq('not even inside single quotes', q('‘O’Brien’'), '『O’Brien』');
+      t.eq('nor at the end of a word', q('the students’ book'), 'the students’ book');
+      t.eq('one character for one', q('“‘’”O’B').length, 7);
       var st2 = App.punct.createState();
       var partA = App.punct.convertText('他说“开始', st2);
       var partB = App.punct.convertText('结束”。', st2);
@@ -221,6 +230,19 @@
       t.check('and so does a document outside the spine',
               extraText.indexOf('「再見。」') >= 0, extraText);
       t.check('both documents are counted', changedQ === 2, String(changedQ));
+
+      /* The book being exported is the one being read, and the quotes are a
+         switch there. Left rewritten in memory, they could not be turned off
+         after an export. */
+      var bookU = await App.parse.load(await App.fixtures.buildQuotes());
+      await App.convert.book(bookU, 'tw');
+      var asRead = await App.zip.loadText(bookU.entries.get('OEBPS/chapter1.xhtml'));
+      var sumU = await App.export.buildFile(bookU, { punctuation: true });
+      var outU = await new JSZip().loadAsync(sumU.blob);
+      t.check('the exported file has 「 」',
+              (await outU.file('OEBPS/chapter1.xhtml').async('string')).indexOf('「你好。」') >= 0, 'still “ ”');
+      t.eq('and the book on screen is as it was',
+           bookU.entries.get('OEBPS/chapter1.xhtml').text, asRead);
 
       /* ---- the other export formats ---- */
       var fBook = await App.parse.load(await App.fixtures.build('epub2'));

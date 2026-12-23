@@ -103,12 +103,16 @@
     /* Not "default": what this leaves alone is whatever the PUBLISHER set, and
        both languages should say so. The Chinese read 預設 while the English read
        publisher, which are two different claims about the same option. */
-    'align.default': ['對齊：出版方', 'Align: publisher'],
-    'align.left': ['對齊：靠左', 'Align: left'],
-    'align.justify': ['對齊：兩端', 'Align: justified'],
+    'align.default': ['出版方', 'Publisher'],
+    'align.left': ['靠左', 'Left'],
+    'align.justify': ['兩端', 'Justified'],
 
     /* ---- conversion settings ---- */
-    'panel.punct': ['匯出時轉為「 」', 'Use 「 」 quotes on export'],
+    'panel.punct': ['使用「」引號', 'Use 「」 quotes'],
+    'panel.sec.text': ['文字', 'Text'],
+    'panel.sec.page': ['版面', 'Page'],
+    'panel.size': ['字級', 'Size'],
+    'landing.add': ['加入書本', 'Add a book'],
     'panel.marks.show': ['顯示標記', 'Show marks'],
     'panel.marks.hide': ['隱藏標記', 'Hide marks'],
     'panel.report': ['轉換報告', 'Conversion report'],

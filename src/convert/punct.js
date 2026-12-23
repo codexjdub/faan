@@ -1,33 +1,36 @@
-/* Opt-in punctuation conversion.
+/* Quotation marks.
  *
  * Mainland typesetting uses “ ” for speech; Taiwan and Hong Kong convention is
- * 「 」 with 『 』 nested inside. Nesting depth is tracked across the whole
- * document, because a quotation can open in one paragraph and close in
- * another. Off by default -- getting it wrong mangles dialogue.
+ * 「 」 with 『 』 nested inside. The reader shows them that way and the export
+ * writes them that way, from one switch in the reading settings. Books that
+ * are not Chinese are left alone, which is the caller's to check.
  */
 (function (App) {
   'use strict';
 
-  var OPENERS = { '“': 1, '‘': 1 };   // “ ‘
-  var CLOSERS = { '”': 1, '’': 1 };   // ” ’
-  var PAIRS = [['「', '」'], ['『', '』']];  // 「」 『』
+  var MAP = { '“': '「', '”': '」', '‘': '『', '’': '』' };
+  var WORD = /[A-Za-z0-9\u00c0-\u024f]/;
 
-  function createState() { return { depth: 0 }; }
+  function createState() { return { open: 0, prev: '' }; }
 
+  /* By kind, not by depth. A speech that runs over several paragraphs opens
+     each one and closes only the last, and counting depth turned every other
+     paragraph of it inside out.
+
+     ’ is also the apostrophe. It closes only when a ‘ is open, and never
+     between two letters. */
   function convertText(text, state) {
     var out = '';
     for (var i = 0; i < text.length; i++) {
       var ch = text.charAt(i);
-      if (OPENERS[ch]) {
-        out += PAIRS[state.depth % 2][0];
-        state.depth++;
-      } else if (CLOSERS[ch]) {
-        state.depth = Math.max(0, state.depth - 1);
-        out += PAIRS[state.depth % 2][1];
-      } else {
-        out += ch;
-      }
+      var before = i ? text.charAt(i - 1) : state.prev;
+      if (ch === '’' && (!state.open ||
+          (WORD.test(before) && WORD.test(text.charAt(i + 1))))) { out += ch; continue; }
+      if (ch === '‘') state.open++;
+      if (ch === '’') state.open--;
+      out += MAP[ch] || ch;
     }
+    if (text) state.prev = text.charAt(text.length - 1);
     return out;
   }
 

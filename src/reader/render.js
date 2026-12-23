@@ -220,6 +220,10 @@
       ? book.report.marks.get(item.path) : null;
     var markCount = opts.showMarks === false ? 0 : applyMarks(doc, marks);
 
+    /* After the marks, which are found by position: one character for one, so
+     * it would do no harm before them either. */
+    if (!original && opts.quotes) App.punct.convertDocument(doc, App.punct.createState());
+
     await rewriteResourceRefs(doc, item.path, book, resources);
     var css = await collectCss(book, doc, item.path, resources, opts);
 

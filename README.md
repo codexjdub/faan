@@ -17,17 +17,20 @@ uploaded, wherever you run it.
   and typefaces chosen for the script the book is written in
 - Reading settings that stay put: size, leading, line width, alignment — the
   width per script, since 38em is 38 Chinese characters but 81 Latin ones
+- Nothing on the page but the book: the bars slide away as you read, and come
+  back when the mouse nears an edge, or on a phone when you scroll up
 - Turn pages instead of scrolling, on a phone as much as a desktop; and a focus
-  mode that clears the chrome away and goes fullscreen, which is desktop only
+  mode that goes fullscreen, which is desktop only
+- Quotes shown and exported as 「 」, with a switch to leave them as they were
 - Interface in Chinese or English, Chinese by default
-- Bookmarks: keep a spot, and find it again in the sidebar under the contents
+- Bookmarks: keep a spot, and find it again above the contents
 - Ambiguous characters (发 → 發 or 髮) are underlined — click to cycle, and the
   choice carries into the export
 - Drops embedded fonts that can't render the converted text
 - Exports as EPUB, or as one self-contained HTML file — which is also how to
   print it, since the browser breaks CJK lines properly
 - Optional vim keys (`j`/`k`, `gg`, `n`/`p`, `z`; press `?` for the list)
-- Works on a phone
+- Works on a phone, and from an iPhone's Home Screen without Safari's bars
 
 DRM-protected files are rejected. Text inside images can't be converted.
 

@@ -6,7 +6,7 @@
   var api = {};      // internals exposed for tests
   var lastViewerScroll = 0;
   var current = { buffer: null, filename: '', book: null, reader: null, presetId: 'hk',
-                  punctuation: false, format: 'epub', fontReport: [] };
+                  format: 'epub', fontReport: [] };
 
   function $(id) { return document.getElementById(id); }
   function S(key, vars) { return App.strings.get(key, vars); }
@@ -46,43 +46,42 @@
 
   /* Which element scrolls is a layout decision, so it is made here rather than
      in the reader: below the breakpoint the document scrolls, so the browser
-     will collapse its own chrome; above it an inner container does, because
-     the sidebar sits beside a full-height viewer. The inset is the fixed bar,
-     which the anchor measures from -- without it a restored position sits that
-     far underneath it. */
+     will collapse its own chrome; above it an inner container does. The inset
+     is the bar across the top, which the anchor measures from -- without it a
+     restored position sits that far underneath it. */
   function scrollerFor() {
-    if (!isNarrowScreen()) return null;
-    return function () {
-      /* The bar's height whether or not it is currently tucked. Letting the
-         inset follow the tuck made capture and restore disagree by 57px
-         whenever the two happened on opposite sides of a scroll: a constant is
-         slightly conservative while the bar is away, and always consistent. */
-      /* el.topbar, not a fresh lookup: reaching for the bar by CSS class was
-         the one piece of chrome addressed differently from everything else,
-         and a rename would have returned null here and silently zeroed the
-         inset -- putting every restored position a bar height out. */
-      return App.reader.documentScroller(function () {
-        return el.topbar ? el.topbar.offsetHeight : 0;
-      });
-    };
+    /* The bar's height whether or not it is currently tucked. Letting the
+       inset follow the tuck made capture and restore disagree by 57px
+       whenever the two happened on opposite sides of a scroll: a constant is
+       slightly conservative while the bar is away, and always consistent. */
+    function inset() { return el.topbar ? el.topbar.offsetHeight : 0; }
+    if (isNarrowScreen()) return function () { return App.reader.documentScroller(inset); };
+    return function (mount) { return App.reader.elementScroller(mount.parentNode, inset); };
   }
 
   /* Decided here for the same reason the scroller is: the breakpoint lives on
-     this side, not in the reader. Paginating on a phone the bar and the pager
-     sit IN the flow, so they are already clear space above and below the text
-     -- 57px and 55px of a 664px screen -- and the band the reader computes for
-     a wider window then added 48 more at each end, spending 96px of a 551px
-     reading box on margins that were already there. Above the breakpoint,
-     zero: the band knows what it is doing when the strips can overlap. */
-  var PHONE_PAGE_MARGIN = 24;
+     this side, not in the reader. A phone gets a flat margin above and below
+     the page, where the share of the window the reader works out for a wider
+     one would cost it a line or two. Above the breakpoint, zero: that share. */
+  var PHONE_PAGE_MARGIN = 32;
   function pageMarginFor() {
     return isNarrowScreen() ? PHONE_PAGE_MARGIN : 0;
+  }
+
+  /* Words from the book that the interface repeats -- contents entries and
+     bookmarks -- in the quotes the page is using. */
+  function quotesOn() {
+    return !!(current.reader && current.reader.state.quotes) &&
+           App.readingFonts.isHan(bookLanguage(current.book));
+  }
+  function quoted(text) {
+    return text && quotesOn() ? App.punct.convertText(text, App.punct.createState()) : text;
   }
 
   function show(node, visible) { node.classList.toggle('hidden', !visible); }
 
   /* The fixed chrome's height, written where the stylesheet can reach it.
-     Both strips are position: fixed on a phone, so the reading column reserves
+     Both strips are position: fixed, so the reading column reserves
      their height as padding -- and that reservation used to be two literals,
      58px each, measured by hand. One of them went stale the moment the bar's
      padding moved and left 7px of every chapter underneath the bar. This is
@@ -97,6 +96,12 @@
     var root = document.documentElement.style;
     var top = el.topbar ? el.topbar.offsetHeight : 0;
     var bottom = el.pager ? el.pager.offsetHeight : 0;
+    /* Without the strip an iPhone keeps for its home indicator, which comes
+       and goes with Safari's own bar. The stylesheet adds that itself. */
+    if (bottom) {
+      var pad = window.getComputedStyle(el.pager);
+      bottom -= Math.round(parseFloat(pad.paddingBottom) - parseFloat(pad.paddingTop));
+    }
     if (top) root.setProperty('--chrome-top', top + 'px');
     if (bottom) root.setProperty('--chrome-bottom', bottom + 'px');
   }
@@ -150,21 +155,17 @@
         var li = document.createElement('li');
         var a = document.createElement('a');
         var label = useOriginal && n.originalLabel !== undefined ? n.originalLabel : n.label;
-        a.textContent = label || S('shelf.untitled');
+        a.textContent = (useOriginal ? label : quoted(label)) || S('shelf.untitled');
         a.href = '#';
         a.dataset.path = n.path;
         /* Both forms, whichever is on show: the bookmarks need them. */
-        a.dataset.name = n.label || S('shelf.untitled');
+        a.dataset.name = quoted(n.label) || S('shelf.untitled');
         a.dataset.original = n.originalLabel || '';
         a.dataset.fragment = n.fragment || '';
         a.addEventListener('click', function (ev) {
           ev.preventDefault();
           reader.goToPath(n.path, n.fragment);
-          if (isNarrowScreen()) {
-            el.sidebar.classList.remove('open');
-            el.backdrop.classList.add('hidden');
-            el.toggleSidebar.setAttribute('aria-expanded', 'false');
-          }
+          if (api.setDrawer) api.setDrawer(false);
         });
         li.appendChild(a);
         if (n.children && n.children.length) li.appendChild(list(n.children));
@@ -231,6 +232,11 @@
     }
   }
 
+  function syncQuotes() {
+    if (!current.reader) return;
+    el.toggleQuotes.setAttribute('aria-pressed', String(current.reader.state.quotes));
+  }
+
   function highlightToc(path) {
     var links = el.toc.querySelectorAll('a');
     for (var i = 0; i < links.length; i++) {
@@ -266,11 +272,12 @@
                 : { name: '', original: '' };
   }
 
-  /* A name with its spacing and a cut-off ending taken away: a bookmark's
-     label is its first few dozen characters with … added, and a heading and
-     the contents entry for it rarely agree on spaces. */
+  /* A name with its spacing, its quotes and a cut-off ending taken away: a
+     bookmark's label is its first few dozen characters with … added, and a
+     heading and the contents entry for it rarely agree on spaces. The quotes
+     follow a switch, so a bookmark can be older than the ones on screen. */
   function words(s) {
-    return String(s || '').replace(/[\s\u3000]+/g, '').replace(/…$/, '');
+    return String(s || '').replace(/[\s\u3000“”‘’「」『』]+/g, '').replace(/…$/, '');
   }
   function sameWords(a, b) {
     var x = words(a), y = words(b);
@@ -291,16 +298,17 @@
       go.className = 'go';
       var label = document.createElement('span');
       label.className = 'label';
+      var said = quoted(bm.label);
       var chapter = chapterFor(bm.path), name = chapter.name;
       /* Made at the head of a chapter, a bookmark is labelled with the heading,
          which is the chapter's name again: the same words on both lines. Then
          one line, whichever of the two says more. One made under 原文 has the
          heading in simplified, which is still the same name, and is given in
          the form the rest of the list is in. */
-      var same = sameWords(bm.label, name);
-      var once = same || sameWords(bm.label, chapter.original);
-      label.textContent = !once ? (bm.label || S('bookmark.unlabelled'))
-        : (same && words(bm.label).length > words(name).length ? bm.label : name);
+      var same = sameWords(said, name);
+      var once = same || sameWords(said, chapter.original);
+      label.textContent = !once ? (said || S('bookmark.unlabelled'))
+        : (same && words(said).length > words(name).length ? said : name);
       go.appendChild(label);
       if (!once) {
         var where = document.createElement('span');
@@ -310,7 +318,7 @@
       }
       go.addEventListener('click', function () {
         current.reader.goToBookmark(bm);
-        if (isNarrowScreen() && api.setDrawer) api.setDrawer(false);
+        if (api.setDrawer) api.setDrawer(false);
       });
 
       var drop = document.createElement('button');
@@ -504,11 +512,11 @@
       reader.state.path = e.path;
       pos.index = e.index;
       pos.total = e.total;
-      /* A new chapter starts at the top, so the pager belongs on screen --
-         unless focus mode has deliberately put it away. Switching into that
-         mode re-renders the chapter, which is how the strip it had just tucked
-         came straight back. */
-      if (api.tuckPager && !(api.focusOn && api.focusOn())) api.tuckPager(false);
+      /* A new chapter starts at the top, so on a phone that scrolls the pager
+         belongs on screen. Everywhere else the bars answer to the pointer or
+         to a tap, and turning into a chapter is neither. */
+      if (api.tuckPager && isNarrowScreen() && !reader.state.paged) api.tuckPager(false);
+      if (api.pageTurned) api.pageTurned();
       /* Where the render LEFT the page, not zero. The position has already been
          put back by the time this fires, but its scroll event has not arrived
          yet -- and measured against zero that event reads as the reader having
@@ -519,7 +527,10 @@
       highlightToc(e.path);
       renderBookmarks();
     });
-    reader.on('progress', renderPosition);
+    reader.on('progress', function () {
+      renderPosition();
+      if (api.pageTurned) api.pageTurned();
+    });
     /* The list changes only when a bookmark does; the BUTTON changes as the
        reader moves, which is why the two are separate. */
     reader.on('bookmarks', function () { renderBookmarks(); syncBookmark(); });
@@ -565,8 +576,10 @@
     el.lineHeight.value = reader.state.lineHeight;
     el.measure.value = reader.state.measure;
     el.align.value = reader.state.align;
+    syncQuotes();
     syncSource();
     if (api.syncPaged) api.syncPaged();
+    if (api.barsOnOpen) api.barsOnOpen();
   }
 
   /* ---- saved books ---- */
@@ -833,15 +846,22 @@
     }
   }
 
+  /* The two opening screens. Nothing shows until the shelf has been read, or a
+     reader with books would see the empty one flash past first. */
+  function settleLanding(books) {
+    el.landing.classList.toggle('has-books', books);
+    el.landing.classList.remove('pending');
+  }
+
   async function renderLibrary() {
     if (!App.library.available()) {
-      releaseCovers(el.libraryList); show(el.library, false);
+      releaseCovers(el.libraryList); show(el.library, false); settleLanding(false);
       await paintWash([]); return;
     }
 
     var books = await storedBooks();
     if (!books.length) {
-      releaseCovers(el.libraryList); show(el.library, false);
+      releaseCovers(el.libraryList); show(el.library, false); settleLanding(false);
       await paintWash([]); return;
     }
 
@@ -869,6 +889,7 @@
       size: bytes ? S('library.usage', { size: formatSize(bytes) }) : ''
     });
     show(el.library, true);
+    settleLanding(true);
     /* Handed the list this function already read, rather than reading it
        again: two IndexedDB round trips to paint one background. */
     await paintWash(books);
@@ -940,7 +961,7 @@
          The passes before it are fast enough not to need their own reporting. */
       var summary = await App.export.buildFile(current.book, {
         overrides: current.reader ? current.reader.overrides() : {},
-        punctuation: current.punctuation,
+        punctuation: quotesOn(),
         format: current.format
       }, function (fraction) {
         setStatus(S('status.exporting.pct', { pct: Math.round(fraction * 100) }));
@@ -968,7 +989,7 @@
     el.fileInput = $('fileInput');
     el.preset = $('preset');
     el.presetTop = $('presetTop');
-    el.punctTop = $('punctTop');
+    el.toggleQuotes = $('toggleQuotes');
     el.library = $('library');
     el.libraryList = $('libraryList');
     el.libraryNote = $('libraryNote');
@@ -996,7 +1017,7 @@
     el.docBtn = $('docBtn');
     el.reportPanel = $('reportPanel');
     el.reportBody = $('reportBody');
-    el.theme = $('theme');
+    el.swatches = $('swatches');
     el.themeLanding = $('themeLanding');
     el.toggleSource = $('toggleSource');
     el.toggleVim = $('toggleVim');
@@ -1021,6 +1042,8 @@
     el.toggleMarks = $('toggleMarks');
     el.banner = $('originalBanner');
 
+    /* The page that comes back is the shelf, not the chapter that was left. */
+    try { window.history.scrollRestoration = 'manual'; } catch (e) { /* ignore */ }
     App.strings.markDocument();
     App.strings.apply(document);
 
@@ -1028,24 +1051,38 @@
        twice: once at startup, and again whenever the interface language
        changes. Inline, they were unreachable from anywhere but init(). */
     function populateThemes() {
-      [el.theme, el.themeLanding].forEach(function (select) { select.textContent = ''; });
+      el.themeLanding.textContent = '';
+      el.swatches.textContent = '';
       App.theme.THEMES.forEach(function (t) {
-        [el.theme, el.themeLanding].forEach(function (select) {
-          var opt = document.createElement('option');
-          opt.value = t.id;
-          opt.textContent = S(t.labelKey);
-          select.appendChild(opt);
-        });
+        var opt = document.createElement('option');
+        opt.value = t.id;
+        opt.textContent = S(t.labelKey);
+        el.themeLanding.appendChild(opt);
+
+        var dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'swatch';
+        dot.dataset.id = t.id;
+        dot.title = S(t.labelKey);
+        dot.setAttribute('aria-label', dot.title);
+        dot.setAttribute('data-keep-open', '');
+        dot.addEventListener('click', function () { onThemeChange(t.id); });
+        el.swatches.appendChild(dot);
       });
-      el.theme.value = App.theme.current();
-      el.themeLanding.value = App.theme.current();
+      syncTheme();
+    }
+    function syncTheme() {
+      var id = App.theme.current();
+      el.themeLanding.value = id;
+      Array.prototype.forEach.call(el.swatches.children, function (dot) {
+        dot.setAttribute('aria-pressed', String(dot.dataset.id === id));
+      });
     }
     populateThemes();
 
     function onThemeChange(value) {
-      var applied = App.theme.apply(value);
-      el.theme.value = applied;
-      el.themeLanding.value = applied;
+      App.theme.apply(value);
+      syncTheme();
       /* Both directions: on to 封面 this paints the wash, and off it strips the
          inline --wash that would otherwise outrank the theme you just chose.
          Fire and forget -- nothing below waits on a background, this is a DOM
@@ -1053,7 +1090,6 @@
          its own decode failures, so there is nothing here to reject. */
       paintWash();
     }
-    el.theme.addEventListener('change', function () { onThemeChange(this.value); });
     el.themeLanding.addEventListener('change', function () { onThemeChange(this.value); });
 
     function populatePresets() {
@@ -1104,6 +1140,8 @@
     });
 
     renderLibrary();
+    /* Should the browser never answer about the shelf, the page still opens. */
+    setTimeout(function () { el.landing.classList.remove('pending'); }, 1500);
 
     /* Three dropdowns on one bar, so they share the rules: one open at a time,
        any outside click closes them, and a click inside keeps them open. */
@@ -1148,11 +1186,13 @@
     });
 
     el.preset.addEventListener('change', function () { current.presetId = el.preset.value; });
-    /* One control, in the export options where it takes effect. It used to be
-     * mirrored on the landing page, offered before there was a book to export
-     * and kept in step by hand. */
-    el.punctTop.addEventListener('change', function () {
-      current.punctuation = this.checked;
+    /* For the page and for the file: what is exported is what was read. */
+    el.toggleQuotes.addEventListener('click', function () {
+      if (!current.reader) return;
+      current.reader.setQuotes(!current.reader.state.quotes);
+      syncQuotes();
+      syncSource();
+      renderBookmarks();
     });
 
     /* Changing the target re-converts from the ORIGINAL bytes: conversion
@@ -1171,16 +1211,15 @@
     el.next.addEventListener('click', function () { current.reader.nextPage(); });
 
 
-    /* Below the breakpoint the sidebar is an overlay drawer, so its open
-     * state has to drive a backdrop too. Above it, the backdrop stays out of
-     * the way and the sidebar is just shown or collapsed as before. */
+    /* The contents lie over the page at every width and start closed. Below
+     * the breakpoint they are a drawer over the whole screen, with a backdrop
+     * to drive; above it they fill the margin between the two bars. */
     var isNarrow = isNarrowScreen;
 
-    /* Two states with two different meanings, each owned by its breakpoint:
-     * `.open` shows the mobile drawer (closed by default in CSS), `.hidden`
-     * collapses the desktop sidebar (shown by default in CSS). Neither is
-     * seeded at init, so a wrong width reading at startup cannot strand the
-     * layout in the wrong state. */
+    /* Two classes, each owned by its side of the breakpoint: `.open` shows the
+     * phone's drawer, `.hidden` closes the desktop's. Closed is the default of
+     * both, in the stylesheet and in the markup, so a wrong width reading at
+     * startup cannot strand either. */
     function setDrawer(open) {
       if (isNarrow()) {
         el.sidebar.classList.toggle('open', open);
@@ -1208,20 +1247,20 @@
     });
     el.backdrop.addEventListener('click', function () { setDrawer(false); });
 
-    /* The pager gets out of the way while you read and comes back the moment
-       you scroll up -- or reach the end of the chapter, which is exactly when
-       下一章 is wanted. Only below the breakpoint: on a desktop, with a mouse
-       and arrow keys, chrome that moves on scroll costs more than the height
-       it saves. */
+    /* The bars get out of the way while you read. What brings them back is
+       whatever the hand is on: a mouse near the top or bottom edge, a finger
+       scrolling back up, or, on pages, where nothing scrolls, a tap on the
+       text. They lie over the page and never move it. */
     function anyDropdownOpen() {
       return dropdowns.some(function (d) { return !d.panel.classList.contains('hidden'); });
     }
 
     /* Both strips move together: hiding one and leaving the other looks like a
-       glitch rather than a decision. The bar stays while a panel is open --
-       the panels hang off it, so tucking would take them along. */
+       glitch rather than a decision. They stay while a panel is open, which
+       hangs off the bar, and on a desktop while the contents are, which hang
+       between the two. */
     function tuckPager(hide) {
-      var tuck = !!hide && !anyDropdownOpen();
+      var tuck = !!hide && !anyDropdownOpen() && !(drawerOpen() && !isNarrow());
       el.pager.classList.toggle('tucked', tuck);
       el.topbar.classList.toggle('tucked', tuck);
     }
@@ -1240,16 +1279,39 @@
                full: el.viewer.scrollHeight };
     }
 
+    var EDGE = 60;             // how near an edge summons its strip back
+    var nearEdge = false, byMouse = true;
+
     function onReadingScroll() {
       /* In focus mode the strips are hidden because they were asked to be, so
          scrolling neither hides nor reveals them; only the pointer does. */
-      if (!isNarrow()) { if (!focusMode.on) tuckPager(false); return; }
+      if (focusMode.on || !current.reader) return;
       var at = readingScroll();
       var delta = at.top - lastViewerScroll;
       if (Math.abs(delta) < 8) return;          /* ignore jitter and bounce */
       lastViewerScroll = at.top;
+      if (pagedOn()) return;
+      if (!isNarrow() && byMouse) { tuckPager(!nearEdge); return; }
       tuckPager(at.top + at.visible >= at.full - 8 ? false : delta > 0);
     }
+
+    /* Pages have no scroll to go by. Turning one with the keyboard is reading
+       on; pressing the pager's own button, with the pointer on it, is not. */
+    var lastPage = '';
+    function pageAt() {
+      var p = current.reader && current.reader.pagePosition();
+      return p ? current.reader.state.index + ':' + p.page : '';
+    }
+    api.pageTurned = function () {
+      var at = pageAt();
+      if (at === lastPage) return;
+      lastPage = at;
+      if (at && !focusMode.on && !isNarrow() && byMouse) tuckPager(!nearEdge);
+    };
+    api.barsOnOpen = function () {
+      lastPage = pageAt();
+      if (!focusMode.on) tuckPager(false);
+    };
     el.viewer.addEventListener('scroll', onReadingScroll, { passive: true });
     window.addEventListener('scroll', onReadingScroll, { passive: true });
 
@@ -1268,8 +1330,7 @@
      * for this to hide; iOS Safari also refuses requestFullscreen for anything
      * but a video, which is the one place it would have mattered most.
      */
-    var focusMode = { on: false, sidebarWas: false };
-    var EDGE = 60;             // how near an edge summons its strip back
+    var focusMode = { on: false };
 
     /* A rejected fullscreen promise with nobody listening is an unhandled
        rejection in the console, and it rejects for ordinary reasons: no user
@@ -1311,13 +1372,11 @@
 
       if (on) {
         closeDropdowns(null);
-        focusMode.sidebarWas = drawerOpen();
         setDrawer(false);
       }
       focusMode.on = on;
       el.app.classList.toggle('focus', on);
       tuckPager(on);
-      if (!on) setDrawer(focusMode.sidebarWas);
 
       /* Focus mode BORROWS pages for as long as it runs and hands back what the
          preference asks for; it never writes that preference itself. Read on
@@ -1356,10 +1415,6 @@
       /* The class the phone layout keys on, kept in step here as well as in
          applyPaged, because focus mode reaches setPaged directly. */
       el.app.classList.toggle('paged', on);
-      /* Nothing scrolls while paginating, so a strip tucked on the way in
-         would have no way back. Not in focus mode, which tucks them on
-         purpose and calls this immediately afterwards. */
-      if (on && !focusMode.on) tuckPager(false);
       /* Keyed on the LAYOUT, not on focus mode: pages can be on without it. A
          pager offering 下一章 while the button advances one page would lie. */
       el.prev.textContent = S(on ? 'pager.prevPage' : 'pager.prev');
@@ -1391,7 +1446,7 @@
        paged view needs, and the only one it shows. A click inside the column
        falls through to the reader, where the marks and links live. */
     el.viewer.addEventListener('click', function (ev) {
-      if (!pagedOn()) return;
+      if (!pagedOn() || (drawerOpen() && !isNarrow())) return;
       var box = current.reader.mount.getBoundingClientRect();
       if (ev.clientX < box.left) current.reader.prevPage();
       else if (ev.clientX > box.right) current.reader.nextPage();
@@ -1430,14 +1485,45 @@
          was a drag down the page -- neither is a page turn. */
       if (Math.abs(dx) < SWIPE_MIN || Math.abs(dy) > Math.abs(dx)) return;
       if (dx < 0) current.reader.nextPage(); else current.reader.prevPage();
+      if (!focusMode.on) tuckPager(true);
     }, { passive: true });
 
-    /* The way back to the chrome without leaving the mode: approach the edge it
-       lives on, as a video player does it. Toggling a class to the value it
-       already holds costs nothing, so this can run on every move. */
-    document.addEventListener('mousemove', function (ev) {
-      if (!focusMode.on) return;
-      tuckPager(ev.clientY > EDGE && ev.clientY < window.innerHeight - EDGE);
+    /* A mouse asks for the bars by approaching the edge they live on, as a
+       video player does it. Toggling a class to the value it already holds
+       costs nothing, so this can run on every move. */
+    document.addEventListener('pointermove', function (ev) {
+      if (ev.pointerType !== 'mouse') return;
+      byMouse = true;
+      nearEdge = ev.clientY <= EDGE || ev.clientY >= window.innerHeight - EDGE;
+      if (!isNarrow() && current.reader) tuckPager(!nearEdge);
+    });
+    document.addEventListener('pointerdown', function (ev) {
+      byMouse = ev.pointerType === 'mouse';
+    }, true);
+    /* The keyboard has no edge to approach: reaching one of their buttons is
+       asking for them. */
+    [el.topbar, el.pager].forEach(function (bar) {
+      bar.addEventListener('focusin', function (ev) {
+        if (ev.target.matches(':focus-visible')) tuckPager(false);
+      });
+    });
+
+    /* Nor has a finger: a tap on plain text shows the bars and puts them away.
+       Not a tap that did something already -- a link and a mark both say so
+       through preventDefault -- nor one that ends a selection, nor one in the
+       margin, which turns the page. A phone that is scrolling needs none of
+       this, and a mouse has the edges. */
+    el.viewer.addEventListener('click', function (ev) {
+      if (!current.reader || ev.defaultPrevented) return;
+      if (drawerOpen() && !isNarrow()) { setDrawer(false); return; }
+      if (focusMode.on || anyDropdownOpen()) return;
+      if (isNarrow() ? !pagedOn() : byMouse) return;
+      var box = current.reader.mount.getBoundingClientRect();
+      if (pagedOn() && (ev.clientX < box.left || ev.clientX > box.right)) return;
+      var root = current.reader.shadow;
+      var sel = root.getSelection ? root.getSelection() : window.getSelection();
+      if (sel && !sel.isCollapsed) return;
+      tuckPager(!el.topbar.classList.contains('tucked'));
     });
 
     /* Leaving fullscreen by the browser's own route -- its Esc, or the window
@@ -1501,7 +1587,7 @@
       applyPaged(pagedPref());
       syncFocus();
       el.sidebar.classList.remove('open');
-      el.sidebar.classList.remove('hidden');
+      el.sidebar.classList.add('hidden');
       el.backdrop.classList.add('hidden');
       el.toggleSidebar.setAttribute('aria-expanded', String(drawerOpen()));
     }
@@ -1720,6 +1806,7 @@
         el.reportPanel.classList.add('hidden');
         return;
       }
+      if (drawerOpen()) { setDrawer(false); return; }
       if (focusMode.on) setFocus(false);
     });
   }

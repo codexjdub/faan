@@ -297,6 +297,7 @@
         tocEl.appendChild(link);
       }
       var sideEl = D.getElementById('sidebar');
+      D.getElementById('toggleSidebar').click();
       t.check('the contents list is long enough to scroll',
               sideEl.scrollHeight > sideEl.clientHeight, 'not scrollable');
 
