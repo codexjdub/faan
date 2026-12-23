@@ -406,7 +406,60 @@
     return zip.generateAsync({ type: 'arraybuffer' });
   }
 
+  /* One document, and three entries in the contents that point into it. */
+  async function buildSections() {
+    var zip = new JSZip();
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+    zip.folder('META-INF').file('container.xml', container('OEBPS/content.opf'));
+    var oebps = zip.folder('OEBPS');
+    oebps.file('content.opf',
+      '<?xml version="1.0" encoding="utf-8"?>\n' +
+      '<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="bookid">\n' +
+      '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>分节</dc:title>\n' +
+      '<dc:language>zh-CN</dc:language><dc:identifier id="bookid">urn:uuid:sections-fixture</dc:identifier>\n' +
+      '</metadata><manifest>\n' +
+      '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>\n' +
+      '<item id="c1" href="chapter1.xhtml" media-type="application/xhtml+xml"/>\n' +
+      '</manifest><spine toc="ncx"><itemref idref="c1"/></spine></package>\n');
+    function point(n, label, src, inside) {
+      return '<navPoint id="n' + n + '" playOrder="' + n + '"><navLabel><text>' + label +
+        '</text></navLabel><content src="' + src + '"/>' + (inside || '') + '</navPoint>';
+    }
+    oebps.file('toc.ncx', '<?xml version="1.0" encoding="utf-8"?>\n' +
+      '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap>' +
+      point(1, '第一章', 'chapter1.xhtml', point(2, '第二节', 'chapter1.xhtml#s2') +
+                                            point(3, '第三节', 'chapter1.xhtml#s3')) +
+      '</navMap></ncx>');
+    function prose() {
+      var out = '';
+      for (var i = 0; i < 40; i++) out += '<p>她的头发很长，房间很干净，里面有人在吃面条。</p>';
+      return out;
+    }
+    oebps.file('chapter1.xhtml', xhtml('第一章', prose() + '<h2 id="s2">第二节</h2>' + prose() +
+      '<h2 id="s3">第三节</h2>' + prose(), 'zh-CN'));
+    return zip.generateAsync({ type: 'arraybuffer' });
+  }
+
+  /* Not a word of Chinese in it. */
+  async function buildEnglish() {
+    var zip = new JSZip();
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+    zip.folder('META-INF').file('container.xml', container('OEBPS/content.opf'));
+    var oebps = zip.folder('OEBPS');
+    oebps.file('content.opf',
+      '<?xml version="1.0" encoding="utf-8"?>\n' +
+      '<package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="bookid">\n' +
+      '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Plain English</dc:title>\n' +
+      '<dc:language>en</dc:language><dc:identifier id="bookid">urn:uuid:english-fixture</dc:identifier>\n' +
+      '</metadata><manifest>\n' +
+      '<item id="c1" href="chapter1.xhtml" media-type="application/xhtml+xml"/>\n' +
+      '</manifest><spine><itemref idref="c1"/></spine></package>\n');
+    oebps.file('chapter1.xhtml', xhtml('One', '<p>He said \u201chello\u201d and left.</p>', 'en'));
+    return zip.generateAsync({ type: 'arraybuffer' });
+  }
+
   App.fixtures = { build: build, buildBroken: buildBroken, buildQuotes: buildQuotes,
+                   buildSections: buildSections, buildEnglish: buildEnglish,
                    buildDuplicateIds: buildDuplicateIds, buildLong: buildLong, buildHostile: buildHostile,
                    buildWithFont: buildWithFont,
                    subsetFont: subsetFont, SIMPLIFIED_COVERAGE: SIMPLIFIED_COVERAGE,

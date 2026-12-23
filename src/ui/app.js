@@ -130,9 +130,15 @@
     if (value && holdMs) statusTimer = setTimeout(function () { setStatus(''); }, holdMs);
   }
 
+  var errorTimer = null;
+
   function showError(message) {
+    clearError();
     el.error.textContent = message;
     show(el.error, true);
+    /* Over the shelf it lies on top of the books, so it goes by itself. The
+       empty screen has a place for it, and keeps it. */
+    if (el.landing.classList.contains('has-books')) errorTimer = setTimeout(clearError, WARN_MS);
     /* That box is on the landing page, which is hidden once a book is open, so
        an error raised while reading -- a file that will not open, an export
        that fails -- used to go nowhere at all. The reader's line says it too,
@@ -144,7 +150,7 @@
     }
   }
 
-  function clearError() { show(el.error, false); }
+  function clearError() { clearTimeout(errorTimer); show(el.error, false); }
 
   /* ---- TOC ---- */
 
@@ -238,10 +244,17 @@
   }
 
   function highlightToc(path) {
-    var links = el.toc.querySelectorAll('a');
+    /* One entry, though several may point into the same document: the last of
+       them you have come to. */
+    var links = el.toc.querySelectorAll('a'), was = el.toc.querySelector('a.current'), at = null;
     for (var i = 0; i < links.length; i++) {
-      links[i].classList.toggle('current', links[i].dataset.path === path);
+      if (links[i].dataset.path !== path) continue;
+      if (!at || (current.reader && links[i].dataset.fragment &&
+                  current.reader.reached(links[i].dataset.fragment))) at = links[i];
     }
+    if (at === was) return;
+    if (was) was.classList.remove('current');
+    if (at) at.classList.add('current');
     revealCurrentInToc();
   }
 
@@ -489,7 +502,7 @@
       var tail = (page ? ' · ' + page.page + '/' + page.pages : '') +
                  (pct === null ? '' : ' · ' + Math.round(pct * 100) + '%');
       el.position.textContent = (pos.index + 1) + ' / ' + pos.total + tail;
-      /* The bar's top border draws the same figure the text just spelled out,
+      /* The bar's own ground draws the same figure the text just spelled out,
          from the same variable, so the two cannot drift apart. Kept to two
          decimals rather than rounded like the text: this one is a length, and
          a whole book stepping 1% at a time would visibly jump. */
@@ -529,6 +542,7 @@
     });
     reader.on('progress', function () {
       renderPosition();
+      highlightToc(reader.state.path);
       if (api.pageTurned) api.pageTurned();
     });
     /* The list changes only when a bookmark does; the BUTTON changes as the
@@ -542,6 +556,15 @@
     });
     reader.on('missing', function (e) {
       setStatus(S('status.missing', { path: e.path }), NOTE_MS);
+    });
+
+    /* A book with no Chinese in it has nothing to convert, and these would each
+       do nothing to it. */
+    var han = App.readingFonts.isHan(bookLanguage(book));
+    var converts = han || book.report.changedNodes > 0;
+    show(el.toggleQuotes, han);
+    [el.presetTop.parentNode, el.toggleSource, el.toggleMarks].forEach(function (n) {
+      show(n, converts);
     });
 
     buildToc(book, reader, reader.state.source === 'original');
@@ -602,7 +625,10 @@
   /* Opening a stored book is just the ordinary open path with bytes from
    * IndexedDB, so it converts with the currently selected preset and lands at
    * its own saved position. */
+  var opening = false;
   async function openStored(entry, row) {
+    if (opening) return false;
+    opening = true;
     clearError();
     if (row) row.classList.add('busy');
     setStatus(S('status.opening', { title: entry.title }));
@@ -617,6 +643,7 @@
       showError(S('error.open', { message: e.message }));
     }
     if (row) row.classList.remove('busy');
+    opening = false;
     return ok;
   }
 
@@ -1046,6 +1073,7 @@
     try { window.history.scrollRestoration = 'manual'; } catch (e) { /* ignore */ }
     App.strings.markDocument();
     App.strings.apply(document);
+    document.title = '繁花似錦 — ' + S('app.tagline');
 
     /* Every option list is a named function, because each one has to be built
        twice: once at startup, and again whenever the interface language
@@ -1118,6 +1146,8 @@
     el.fileInput.addEventListener('click', function (ev) { ev.stopPropagation(); });
     el.fileInput.addEventListener('change', function () {
       if (el.fileInput.files[0]) readFile(el.fileInput.files[0]);
+      /* Or choosing the same file again would be no change, and say nothing. */
+      el.fileInput.value = '';
     });
 
     ['dragenter', 'dragover'].forEach(function (name) {
@@ -1129,7 +1159,7 @@
     ['dragleave', 'drop'].forEach(function (name) {
       document.addEventListener(name, function (ev) {
         ev.preventDefault();
-        if (name === 'dragleave' && ev.target !== document.documentElement) return;
+        if (name === 'dragleave' && ev.relatedTarget) return;
         el.dropzone.classList.remove('over');
       });
     });
@@ -1351,18 +1381,16 @@
       try { settle(fn.call(document)); } catch (e) { /* not available */ }
     }
 
-    /* Closing the sidebar widens the reading column, which reflows the text: a
-       pixel offset does not survive that and the content anchor does. Same
-       reason the reader captures and restores around a font-size change. */
+    /* Focus mode turns pages on, which breaks the text anew: a pixel offset
+       does not survive that and the content anchor does. Same reason the
+       reader captures and restores around a font-size change. */
     function setFocus(on, anchor) {
       on = !!on;
       if (on === focusMode.on) return;
       if (on && isNarrow()) return;
 
-      /* FIRST, before a single class changes. Everything below resizes the
-         reading column -- the sidebar returns, the two strips rejoin the flow
-         -- and a paged column re-breaks the moment its width or height moves.
-         Captured afterwards, the position would be read off a set of pages
+      /* FIRST, before a single class changes: what follows re-breaks the
+         column. Captured afterwards, the position would be read off a set of pages
          that were never on screen, and leaving focus mode landed a page early.
          A caller that has ALREADY moved the layout -- settleForWidth, off the
          breakpoint -- is past that point and passes its own. */
@@ -1446,7 +1474,7 @@
        paged view needs, and the only one it shows. A click inside the column
        falls through to the reader, where the marks and links live. */
     el.viewer.addEventListener('click', function (ev) {
-      if (!pagedOn() || (drawerOpen() && !isNarrow())) return;
+      if (!pagedOn() || anyDropdownOpen() || (drawerOpen() && !isNarrow())) return;
       var box = current.reader.mount.getBoundingClientRect();
       if (ev.clientX < box.left) current.reader.prevPage();
       else if (ev.clientX > box.right) current.reader.nextPage();
@@ -1494,6 +1522,7 @@
     document.addEventListener('pointermove', function (ev) {
       if (ev.pointerType !== 'mouse') return;
       byMouse = true;
+      if (ev.buttons) return;              /* selecting text, not asking for a bar */
       nearEdge = ev.clientY <= EDGE || ev.clientY >= window.innerHeight - EDGE;
       if (!isNarrow() && current.reader) tuckPager(!nearEdge);
     });
@@ -1544,22 +1573,16 @@
     api.setFocus = setFocus;
     api.focusOn = function () { return focusMode.on; };
 
-    /* Start collapsed on a narrow screen, and re-settle when the breakpoint
-     * is crossed so a drawer left open on mobile does not linger as a
-     * half-state on desktop. */
     syncExportLabel();
-    /* Crossing the breakpoint only has to clear transient state: the default
-     * for each layout already comes from CSS. */
-    /* "EPUB" is redundant where the app exports nothing else, and dropping it
-       on a phone is what buys the title enough room to be worth showing. */
-    /* The bar's button is now a way in rather than the action, so it says the
-       same thing at every width; the button that does the work names the
-       format, where the format is chosen. */
+    /* The button that does the work names the format, where the format is
+       chosen. The bar's is only a way in, and says the same at every width. */
     function syncExportLabel() {
       el.exportRun.textContent =
         S('panel.export.run', { format: S('format.' + current.format) });
     }
 
+    /* Crossing the breakpoint only has to clear transient state: the default
+       for each layout already comes from CSS. */
     function settleForWidth() {
       syncChrome();
       /* The layout has just changed which element scrolls, so the reader is
@@ -1569,9 +1592,8 @@
          no longer scrolls. The reader keeps the place itself: capturing here
          would be too late, since the stylesheet has already relaid the page. */
       if (current.reader) current.reader.setScroller(scrollerFor());
-      /* Focus mode is a desktop state and its CSS stops applying below the
-         breakpoint. Leaving the class on would strand the remembered sidebar
-         state with nothing left to restore it.
+      /* Focus mode is a desktop state, and the button that leaves it is not
+         shown below the breakpoint.
 
          An explicit null anchor rather than none: the breakpoint has already
          moved, so there is no live position left to read and the reader should
@@ -1799,6 +1821,7 @@
          it, being the way out of focus mode wherever the keyboard happens to
          be. */
       if (ev.key !== 'Escape') return;
+      if (anyDropdownOpen()) { closeDropdowns(null); return; }
       /* The report first: it is the nearest thing to close, and it had no way
          out where it sits -- the only control that shut it was the one that
          opened it, back inside the 文稿 panel. */

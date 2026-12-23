@@ -91,8 +91,6 @@
   --ok: #4a6b2f;
 }
 
-/* A dimmed mid-tone: easier than full dark in a lit room. */
-
 /* Blue-grey, matching the reader ground in the reference screenshot. */
 :root[data-theme="slate"] {
   --bg: #b0b8c4;
@@ -263,7 +261,8 @@ body {
 /* ---- drop screen ---- */
 .landing {
   flex: 1; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; padding: 32px;
+  align-items: center; justify-content: center;
+  padding: 32px max(32px, env(safe-area-inset-right)) 32px max(32px, env(safe-area-inset-left));
 }
 .landing h1 { font-size: 26px; margin: 0; font-weight: 600; letter-spacing: -.01em; }
 .landing p { margin: 0; color: var(--muted); max-width: 46ch; text-align: center; }
@@ -359,6 +358,17 @@ body {
 .landing.has-books .foot { order: 3; border-top: 0; padding-top: 0; }
 .landing.has-books .foot .hint { text-align: left; }
 .landing.has-books .error, .landing.has-books .status { order: 4; }
+/* What the shelf is doing, or could not do, said on the screen you are looking
+   at: at the end of the page it was below the fold behind any four books. */
+.landing.has-books .status:not(:empty), .landing.has-books .error {
+  position: fixed; left: 50%; z-index: 5; transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  width: max-content; max-width: calc(100% - 32px); margin: 0;
+  padding: 8px 16px; border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .12); text-align: center;
+}
+.landing.has-books .status:not(:empty) { background: var(--panel); color: var(--fg); }
+.library-row.busy .open { opacity: .5; }
 
 /* One column, one edge. The book list and the fine print shared a width; the
    drop zone was drawn to its own content at 245 and this row to its own at
@@ -415,7 +425,7 @@ button:disabled { opacity: .5; cursor: default; }
   transition: transform .18s ease, opacity .18s ease;
 }
 .topbar {
-  top: 0; gap: 8px; flex-wrap: wrap;
+  top: 0; z-index: 32; gap: 8px; flex-wrap: wrap;
   padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
   box-shadow: 0 1px 12px rgba(0, 0, 0, .1);
 }
@@ -471,8 +481,7 @@ button:disabled { opacity: .5; cursor: default; }
  * chosen by LANGUAGE -- rendered them full-width on devices whose interface
  * font lacked one, small ink adrift in a wide button, invisible to every
  * measurement taken on a machine that had the glyph. A mask takes no font. The
- * word stays inside each button with only its size gone, so the tooltip and
- * the name a screen reader announces are unchanged.
+ * name a screen reader announces is the button's aria-label.
  *
  * They take no padding of their own. An ID selector outranks `.topbar button`,
  * so a mark that pinned its own padding never received the enlarged touch
@@ -619,7 +628,10 @@ button:disabled { opacity: .5; cursor: default; }
 }
 .bookmark-row .drop:hover { color: var(--accent); background: var(--bg); }
 
-.viewer { flex: 1; overflow: auto; min-width: 0; }
+.viewer {
+  flex: 1; overflow: auto; min-width: 0;
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
 /* The bars' own height, held at each end of the chapter so its first and last
    lines are never stuck underneath them. app.js measures it; the literal only
    covers the first frame. Constant whether the bars are out or not: the reader
@@ -653,10 +665,11 @@ button:disabled { opacity: .5; cursor: default; }
 /* The fill is absolutely positioned, so without this it would paint over the
    in-flow text and buttons rather than behind them. */
 .pager > * { position: relative; z-index: 1; }
-.pager .pos { color: var(--muted); font-size: 12px; min-width: 9ch; text-align: center; }
+.pager .pos { color: var(--fg); font-size: 12px; min-width: 9ch; text-align: center; }
 
 /* ---- report ---- */
-.report { position: fixed; right: 16px; bottom: 16px; z-index: 34; width: 420px;
+.report { position: fixed; right: max(16px, env(safe-area-inset-right)); z-index: 34; width: 420px;
+          bottom: calc(var(--chrome-bottom, 58px) + env(safe-area-inset-bottom) + 16px);
           padding: 16px; border: 1px solid var(--line); border-radius: 12px;
           background: var(--panel); box-shadow: 0 12px 34px rgba(0, 0, 0, .28);
           max-height: 60vh; max-height: 60dvh; overflow-y: auto; }
@@ -739,26 +752,14 @@ button.active { color: var(--accent); }
 .keyhelp-panel dd { margin: 0; color: var(--fg); }
 .keyhelp-panel p { margin: 0; font-size: 12px; color: var(--muted); }
 
-/* ---- responsive: phones and narrow windows -----------------------------
+/* ---- the panels that open from the bar ----
  *
- * The desktop layout puts a fixed 280px sidebar in the flow, which at 375px
- * leaves ~95px for the text. Below the breakpoint the sidebar becomes an
- * overlay drawer and the secondary controls collapse behind a menu, so the
- * reading column gets the full width.
- */
-
-/* On desktop the group is transparent to layout, so every control sits inline
-   on the bar where it can be seen. The bar may wrap to a second row on a
-   narrower window; that is fine, and better than hiding the controls behind a
-   menu. Below the breakpoint the same group becomes the ⋯ dropdown, where
-   there genuinely is not room for them. */
-/* Dropdowns at every width. The group used to be display:contents on desktop,
-   which put all fifteen controls inline and wrapped the bar to two rows at
-   1280px; a panel that behaves the same everywhere is one rule instead of two
-   layouts, and the phone case was already the panel. */
+ * Dropdowns at every width, rather than controls in a row on a desktop and a
+ * menu on a phone: fifteen of them wrapped the bar to two rows at 1280px. What
+ * changes on a phone is at the end of this file. */
 .bar-panel {
   display: none;
-  position: absolute; top: calc(100% + 4px); right: 8px; z-index: 45;
+  position: absolute; top: calc(100% + 4px); right: max(8px, env(safe-area-inset-right)); z-index: 45;
   flex-direction: column; align-items: stretch; gap: 4px;
   background: var(--panel); border: 1px solid var(--line);
   border-radius: 12px; padding: 12px 16px; min-width: 300px;
@@ -774,11 +775,9 @@ button.active { color: var(--accent); }
      -- so the ceiling now measures the thing it depends on instead of
      remembering a number about it.
 
-     5px, not 4: `top` puts the panel 4px below the bar's padding box, and
-     100% measures that same box -- so the bar's own 1px border is outside
-     both, and unaccounted for by either. */
+     5px: the 4px gap between the bar and the panel, and one to spare. */
   max-height: calc(100vh - 100% - 5px);
-  max-height: calc(100dvh - 100% - 5px);
+  max-height: calc(100dvh - 100% - 5px - env(safe-area-inset-bottom));
   overflow-y: auto;
 }
 .bar-panel:not(.hidden) { display: flex; }
@@ -988,7 +987,7 @@ button.active { color: var(--accent); }
 /* ---- shelf, opened from the bar ---- */
 .shelf-panel {
   display: none;
-  position: absolute; top: calc(100% + 4px); left: 8px; z-index: 46;
+  position: absolute; top: calc(100% + 4px); left: max(8px, env(safe-area-inset-left)); z-index: 46;
   background: var(--panel); border: 1px solid var(--line);
   border-radius: 12px; padding: 12px; min-width: 260px; max-width: 340px;
   max-height: 60vh; max-height: 60dvh; overflow-y: auto;
@@ -1082,14 +1081,11 @@ button.active { color: var(--accent); }
 }
 
 /* A user's standing preference, so it outranks the layout rules that set these
-   transitions -- not a specificity race it can only keep losing. Focus mode's
-   rule is three classes deep AND later in the file, so it won twice over and a
-   reduced-motion reader got sliding chrome every time the pointer neared an
-   edge, on the one gesture that mode makes constant; the phone bar's rule,
-   merely later, won the same way. !important so the next rule that animates a
-   strip cannot quietly take this back either. */
+   transitions -- not a specificity race it can only keep losing. The phone's
+   rules come later in the file and won it that way. !important so the next
+   rule that animates a strip cannot quietly take this back either. */
 @media (prefers-reduced-motion: reduce) {
-  .pager, .topbar, .originalBanner { transition: none !important; }
+  .pager, .topbar, .originalBanner, .sidebar { transition: none !important; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -1237,12 +1233,12 @@ button.active { color: var(--accent); }
   .sidebar.hidden {
     display: block !important;
     transform: translateX(-100%);
-    box-shadow: none;
-    transition: transform .2s ease, box-shadow 0s linear .2s;
+    box-shadow: none; visibility: hidden;
+    transition: transform .2s ease, box-shadow 0s linear .2s, visibility 0s linear .2s;
   }
   .sidebar.open {
     display: block !important;
-    transform: translateX(0);
+    transform: translateX(0); visibility: visible;
     box-shadow: 0 0 34px rgba(0, 0, 0, .32);
     transition: transform .2s ease;
   }
@@ -1302,7 +1298,7 @@ button.active { color: var(--accent); }
   .bar-panel input[type="range"] { min-height: 44px; }
   .bar-panel label, .bar-panel .line, .bar-panel .switch { min-height: 44px; }
   .bar-panel .swatch { height: 44px; padding: 0; }
-  .landing.has-books { padding: 16px; }
+  .landing.has-books { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
   .landing.has-books h1, .landing.has-books .dropzone { margin-bottom: 24px; }
   .landing.has-books .dropzone { min-height: 44px; }
   .library-row .open, .library-row .remove { min-height: 44px; }

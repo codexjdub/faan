@@ -640,6 +640,15 @@
        button's pressed state, so it has to be cheap enough to ask on every
        scroll -- captureAnchor is the only real work, and the app already
        calls it that often to draw the progress figure. */
+    /* Whether a place inside this document has been reached: on this page or
+     * an earlier one, or, scrolling, in the upper third of the view. */
+    function reached(id) {
+      var node = null;
+      try { node = content.querySelector('#' + CSS.escape(id)); } catch (e) { return false; }
+      var m = node && scroll.measure(node, scroll.viewportRect());
+      return !!m && m.past >= (state.paged ? 0 : -scroll.extent() / 3);
+    }
+
     function bookmarkAt() {
       var here = bookmarkHere();
       if (!here) return null;
@@ -1292,6 +1301,7 @@
       atChapterStart: atChapterStart,
       bookmarks: function () { return state.bookmarks.slice(); },
       bookmarkAt: bookmarkAt,
+      reached: reached,
       toggleBookmark: toggleBookmark,
       removeBookmark: removeBookmark,
       goToBookmark: goToBookmark,

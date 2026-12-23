@@ -1309,8 +1309,12 @@
          460, which is a window rather than a phone: the rules are keyed to
          width, and the panel has to survive whatever height comes with it. */
       var short = await mount(PHONE, 460);
-      await loadBook(short);
       var SW = short.contentWindow, SD = short.contentDocument;
+      t.eq('before any book, the tab speaks the language of the page',
+           SD.title, '繁花似錦 — ' + SW.App.strings.get('app.tagline'));
+      t.check('and has an icon, carried in the page itself',
+              /^data:image\/png/.test((SD.querySelector('link[rel="icon"]') || {}).href || ''), 'none');
+      await loadBook(short);
       SD.getElementById('aaBtn').click();
       await wait(250);
       var aaPan = SD.getElementById('aaPanel');
@@ -1326,6 +1330,11 @@
       t.check('and its last control can be scrolled to',
               lastCtl.height > 0 && lastCtl.bottom <= SW.innerHeight + 1 && lastCtl.top >= 0,
               'bottom ' + Math.round(lastCtl.bottom) + ' of ' + SW.innerHeight);
+      /* Inside the screen was not enough: the bar at the foot lay over the
+         panel's last row, which is the language. */
+      var langAt = px(SD.getElementById('lang'));
+      t.eq('nothing lies over the very last',
+           (SD.elementFromPoint(langAt.left + langAt.width / 2, langAt.top + langAt.height / 2) || {}).id, 'lang');
 
       /* 行寬 asks for 26 to 50em -- 416 to 800px at the reading size -- and the
          screen is narrower than all of it, so the slider moved and nothing
@@ -1821,6 +1830,99 @@
       t.has(qText(), '“你好。”', 'the original keeps its own quotes');
       BD.getElementById('toggleSource').click(); await wait(200);
 
+      /* ---- closing a panel only closes it ----
+         The margin turns the page, and is also the likeliest place to click to
+         be rid of a panel. One click did both. */
+      var intoBW = async function (made) { return BW.Uint8Array.from(new Uint8Array(await made)).buffer; };
+      var bOpen = function (id) { return !BD.getElementById(id).classList.contains('hidden'); };
+      var bPage = function () {
+        var r = BW.App.ui.current.reader, at = r.pagePosition();
+        return r.state.index + ':' + (at ? at.page : '');
+      };
+      var inMargin = async function () {
+        bView.dispatchEvent(new BW.MouseEvent('click', {
+          clientX: BW.innerWidth - 4, clientY: 400, bubbles: true, cancelable: true }));
+        await wait(200);
+      };
+      await BW.App.ui.loadBuffer(BW.sameBook, 'm.epub');
+      await BW.App.ui.current.reader.show(0);
+      BD.getElementById('togglePaged').click(); await wait(300);
+      var pageWas = bPage();
+      BD.getElementById('aaBtn').click();
+      await inMargin();
+      t.eq('a click in the margin closes the panel', bOpen('aaPanel'), false);
+      t.eq('and turns no page', bPage(), pageWas);
+      await inMargin();
+      t.check('the next one does', bPage() !== pageWas, 'still on ' + bPage());
+      BD.getElementById('togglePaged').click(); await wait(300);
+      [['aaBtn', 'aaPanel'], ['docBtn', 'docPanel'], ['toggleShelf', 'shelfPanel']].forEach(function (p) {
+        BD.getElementById(p[0]).click();
+        var opened = bOpen(p[1]);
+        BD.dispatchEvent(new BW.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        t.check('Esc closes ' + p[1], opened && !bOpen(p[1]), opened ? 'still open' : 'never opened');
+      });
+
+      /* Dragging a selection down to the last line is not asking for the bar. */
+      pointAt(BW, 400);
+      BD.dispatchEvent(new BW.PointerEvent('pointermove', {
+        clientX: 600, clientY: 790, pointerType: 'mouse', buttons: 1, bubbles: true }));
+      t.eq('a selection dragged to the edge does not bring the bars', bGone(), true);
+      pointAt(BW, 790); await wait(260);
+      t.eq('the same edge without the button down does', bGone(), false);
+
+      BD.getElementById('toggleReport').click();
+      t.check('the report stands clear of the buttons under it',
+              px(BD.getElementById('reportPanel')).bottom <= px(BD.querySelector('.pager')).top,
+              Math.round(px(BD.getElementById('reportPanel')).bottom) + ' over ' +
+              Math.round(px(BD.querySelector('.pager')).top));
+      BD.getElementById('reportClose').click();
+
+      /* ---- one place, one row ----
+         Several entries may point into the same document. All of them were
+         marked, and stayed so from its first line to its last. */
+      await BW.App.ui.loadBuffer(await intoBW(App.fixtures.buildSections()), 's.epub'); await wait(200);
+      var litRows = function () {
+        return Array.prototype.map.call(BD.querySelectorAll('#toc a.current'),
+          function (n) { return n.dataset.fragment || 'top'; }).join();
+      };
+      var goTo = async function (fragment) {
+        await BW.App.ui.current.reader.goToPath(BD.querySelector('#toc a').dataset.path, fragment);
+        await wait(150);
+        return litRows();
+      };
+      t.eq('the contents mark the chapter at its head', await goTo(''), 'top');
+      t.eq('and the section you go to', await goTo('s2'), 's2');
+      bView.scrollTop += px(BW.App.ui.current.reader.content.querySelector('#s3')).top - 200; await wait(150);
+      t.eq('and the one you read on into', litRows(), 's3');
+      bView.scrollTop = 0; await wait(150);
+      t.eq('and back', litRows(), 'top');
+      BD.getElementById('togglePaged').click(); await wait(300);
+      t.eq('on pages too', [await goTo('s3'), await goTo('s2'), await goTo('')].join(' '), 's3 s2 top');
+      BD.getElementById('togglePaged').click(); await wait(300);
+
+      /* ---- a book with nothing to convert ---- */
+      var idle = function () {
+        return ['toggleQuotes', 'presetTop', 'toggleSource', 'toggleMarks'].filter(function (id) {
+          return BD.getElementById(id).closest('.bar-panel > .hidden');
+        }).length;
+      };
+      t.eq('a Chinese book has all its controls', idle(), 0);
+      await BW.App.ui.loadBuffer(await intoBW(App.fixtures.buildEnglish()), 'e.epub'); await wait(150);
+      t.eq('an English one is not offered the four that would do nothing', idle(), 4);
+
+      /* ---- the same file again ----
+         A picker still holding it sees no change in being given it twice, and
+         says nothing. */
+      var picker = BD.getElementById('fileInput'), hand = new BW.DataTransfer();
+      hand.items.add(new BW.File([BW.sameBook], 'again.epub'));
+      picker.files = hand.files;
+      picker.dispatchEvent(new BW.Event('change'));
+      t.eq('the picker lets go of a file once it has it', picker.files.length, 0);
+      for (var tries = 0; tries < 60 && BW.App.ui.current.filename !== 'again.epub'; tries++) await wait(50);
+      t.eq('and it still opens', BW.App.ui.current.filename, 'again.epub');
+      await wait(200);
+      t.eq('with the controls back', idle(), 0);
+
       /* ---- the opening screen ----
          The books first once there are any, and the drop zone a button. */
       var op = BD.getElementById('landing');
@@ -1835,8 +1937,86 @@
               Math.round(px(BD.getElementById('dropzone')).height) + 'px tall');
       t.eq('which says what it does',
            BD.getElementById('dropzone').innerText.replace(/^\+\s*/, '').trim(), BW.App.strings.get('landing.add'));
+
+      /* Said where you are looking. At the end of the page, it was below the
+         fold behind any four books. */
+      var shelfList = BD.getElementById('libraryList');
+      shelfList.style.minHeight = '2000px';
+      var onScreen = function (id) {
+        var r = px(BD.getElementById(id));
+        return r.height > 0 && r.top >= 0 && r.bottom <= BW.innerHeight;
+      };
+      var shelfAt = px(shelfList).top, holds = [], realTimeout = BW.setTimeout;
+      BW.setTimeout = function (fn, ms) {
+        if (ms === 8000) { holds.push(fn); return 0; }
+        return realTimeout.call(BW, fn, ms);
+      };
+      await BW.App.ui.loadBuffer(new BW.ArrayBuffer(8), 'x.epub');
+      t.check('a file that will not open says so on the screen', onScreen('error'),
+              'at ' + Math.round(px(BD.getElementById('error')).top) + ' of ' + BW.innerHeight);
+      t.eq('and moves no book', px(shelfList).top, shelfAt);
+      BW.setTimeout = realTimeout;
+      holds.forEach(function (fn) { fn(); });
+      t.check('and goes by itself', BD.getElementById('error').classList.contains('hidden'), 'still there');
+
+      var converted = 0, realParse = BW.App.parse.load;
+      BW.App.parse.load = function () { converted++; return realParse.apply(this, arguments); };
+      var firstBook = shelfList.querySelector('.open');
+      firstBook.click();
+      t.check('the book you chose shows it was chosen',
+              parseFloat(BW.getComputedStyle(firstBook).opacity) < 1, 'no change');
+      t.check('and what is happening is on the screen', onScreen('status'),
+              'at ' + Math.round(px(BD.getElementById('status')).top) + ' of ' + BW.innerHeight);
+      firstBook.click();
+      for (tries = 0; tries < 60 && !op.classList.contains('hidden'); tries++) await wait(50);
+      await wait(300);
+      t.eq('a second tap does not open it twice', converted, 1);
+      BW.App.parse.load = realParse;
+      shelfList.style.minHeight = '';
+
+      /* A file dragged over the page and away again. */
+      var dragged = function (name, to) {
+        op.dispatchEvent(new BW.DragEvent(name, { bubbles: true, cancelable: true, relatedTarget: to || null }));
+        return BD.getElementById('dropzone').classList.contains('over');
+      };
+      t.eq('the drop box lights for a file, holds while it moves about, and goes out when it leaves',
+           [dragged('dragenter'), dragged('dragleave', BD.getElementById('dropzone')), dragged('dragleave')].join(),
+           'true,true,false');
       op.classList.add('hidden');
       ba.remove();
+
+      /* ---- what no frame here can show ----
+         A notch and a reduced-motion setting belong to the device, so these
+         read the rules instead. */
+      var rulesFor = function (sel, media) {
+        var out = '';
+        (function walk(rules, inside) {
+          Array.prototype.forEach.call(rules, function (r) {
+            if (r.media) walk(r.cssRules, r.media.mediaText);
+            else if (r.selectorText && r.selectorText.split(/,\s*/).indexOf(sel) >= 0 &&
+                     (media ? inside.indexOf(media) >= 0 : !inside)) out += r.cssText;
+          });
+        })(RD.styleSheets[0].cssRules, '');
+        return out;
+      };
+      var clear = function (sel, sides) {
+        return sides.every(function (s) { return rulesFor(sel).indexOf('safe-area-inset-' + s) >= 0; });
+      };
+      t.eq('nothing sits under the notch of a phone held sideways',
+           [['.viewer', ['left', 'right']], ['.landing', ['left', 'right']], ['.shelf-panel', ['left']],
+            ['.bar-panel', ['right']], ['.report', ['right']]]
+             .filter(function (p) { return !clear(p[0], p[1]); }).map(function (p) { return p[0]; }).join(), '');
+      t.has(rulesFor('.sidebar', 'prefers-reduced-motion'), 'none',
+            'the drawer does not slide for someone who asked for less motion');
+
+      /* Closed, the drawer is parked off the left edge with every link in it.
+         Tab went through all of them on the way to the pager. */
+      if (sidebar.classList.contains('open')) backdrop.click();
+      await wait(300);
+      t.eq('the closed drawer cannot be tabbed into', W.getComputedStyle(sidebar).visibility, 'hidden');
+      D.getElementById('toggleSidebar').click(); await wait(300);
+      t.eq('and the open one can', W.getComputedStyle(sidebar).visibility, 'visible');
+      backdrop.click(); await wait(300);
 
       /* ---- a finger, not a mouse ----
          This harness has a mouse, so the rules a touch screen gets are lifted
