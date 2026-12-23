@@ -189,7 +189,8 @@
     ['a', 'b'].forEach(function (n) {
       zip.file(n + '.xhtml',
         '<?xml version="1.0"?><!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN">' +
-        '<head><title>x</title></head><body><h1>第一章</h1>' + paras + '</body></html>');
+        '<head><title>x</title></head><body><h1>' + (n === 'a' ? '第一章' : '第二章 头发') +
+        '</h1>' + paras + '</body></html>');
     });
     var buf = await zip.generateAsync({ type: 'arraybuffer' });
     /* Kept for reopening. Zipped again it would carry new timestamps, and
@@ -1393,6 +1394,34 @@
               'no chapter name, so two bookmarks in one book look alike: ' + bmRow.textContent);
       t.eq('which it names once, though the label is the heading',
            bmRow.textContent.split('第一章').length - 1, 1);
+
+      /* The same names whichever text is on screen. They were read off the
+         contents as shown, so 原文 and back left them in simplified, and a
+         chapter turned or a bookmark made in between put both forms on a row. */
+      var bmNames = function () {
+        return Array.prototype.map.call(LD.querySelectorAll('.bookmark-row .go'), function (go) {
+          return Array.prototype.map.call(go.children, function (c) { return c.textContent; }).join(' / ');
+        }).join(', ');
+      };
+      var lrd = LD.defaultView.App.ui.current.reader;
+      LD.getElementById('toggleSource').click();
+      await wait(200);
+      await lrd.show(1);
+      await wait(120);
+      t.eq('the original text is showing its own names in the contents',
+           LD.querySelectorAll('#toc a')[1].textContent, '第二章 头发');
+      t.eq('while a bookmark keeps its chapter\'s converted one', bmNames(), '第一章 乾淨');
+      bmBar.click();
+      await wait(120);
+      t.eq('and one made there is named the same way, once', bmNames(), '第一章 乾淨, 第二章 頭髮');
+      LD.getElementById('toggleSource').click();
+      await wait(200);
+      t.eq('and going back to the converted text changes neither', bmNames(), '第一章 乾淨, 第二章 頭髮');
+      bmBar.click();
+      await lrd.show(0);
+      await wait(120);
+      t.eq('leaving the one it started with', bmNames(), '第一章 乾淨');
+
       /* One button both ways. */
       bmBar.click();
       await wait(120);

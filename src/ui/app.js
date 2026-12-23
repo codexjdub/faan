@@ -153,6 +153,9 @@
         a.textContent = label || S('shelf.untitled');
         a.href = '#';
         a.dataset.path = n.path;
+        /* Both forms, whichever is on show: the bookmarks need them. */
+        a.dataset.name = n.label || S('shelf.untitled');
+        a.dataset.original = n.originalLabel || '';
         a.dataset.fragment = n.fragment || '';
         a.addEventListener('click', function (ev) {
           ev.preventDefault();
@@ -250,11 +253,17 @@
 
   /* The chapter's name as the table of contents gives it, since that is the
      name the reader has already been shown. Read off the built list rather
-     than from book.toc, which is a tree and would need walking. */
-  function chapterName(path) {
+     than from book.toc, which is a tree and would need walking.
+
+     The converted name, and not whatever the entry is showing. Under 原文 that
+     is the simplified one, and the two lists are redrawn at different moments:
+     bookmarks came back from 原文 with simplified chapter names, and turning a
+     chapter while in it put both forms on one row. */
+  function chapterFor(path) {
     var link = el.toc.querySelector('a[data-path="' + (window.CSS && CSS.escape
       ? CSS.escape(path) : path) + '"]');
-    return link ? link.textContent : '';
+    return link ? { name: link.dataset.name, original: link.dataset.original }
+                : { name: '', original: '' };
   }
 
   /* A name with its spacing and a cut-off ending taken away: a bookmark's
@@ -282,14 +291,16 @@
       go.className = 'go';
       var label = document.createElement('span');
       label.className = 'label';
-      var name = chapterName(bm.path);
+      var chapter = chapterFor(bm.path), name = chapter.name;
       /* Made at the head of a chapter, a bookmark is labelled with the heading,
          which is the chapter's name again: the same words on both lines. Then
-         one line, whichever of the two says more. */
-      var once = sameWords(bm.label, name);
-      label.textContent = once
-        ? (words(name).length >= words(bm.label).length ? name : bm.label)
-        : (bm.label || S('bookmark.unlabelled'));
+         one line, whichever of the two says more. One made under 原文 has the
+         heading in simplified, which is still the same name, and is given in
+         the form the rest of the list is in. */
+      var same = sameWords(bm.label, name);
+      var once = same || sameWords(bm.label, chapter.original);
+      label.textContent = !once ? (bm.label || S('bookmark.unlabelled'))
+        : (same && words(bm.label).length > words(name).length ? bm.label : name);
       go.appendChild(label);
       if (!once) {
         var where = document.createElement('span');
