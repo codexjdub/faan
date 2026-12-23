@@ -185,9 +185,9 @@
 }
 
 /* Painted only under 封面, and everywhere that theme is on: the landing page
-   and the reading page both. The image is 24x36 and the browser's own
-   upscaling is the blur -- no filter, no backdrop-filter, ~1.8KB of data URI,
-   and nothing to revoke afterwards. A 60px blur would have cost a phone real
+   and the reading page both. The image is 24x36, softened once as it is made,
+   and the browser's own upscaling does the rest of the blur -- no filter, no
+   backdrop-filter, under 2KB of data URI, and nothing to revoke afterwards. A 60px blur would have cost a phone real
    work to arrive at the same picture.
 
    The reading column cannot opt out of this by painting itself a page: the
@@ -324,6 +324,14 @@ body {
   font-size: 18px; font-weight: 600; color: var(--accent);
 }
 .dropzone span { color: var(--muted); font-size: 14px; }
+/* Dragging is a mouse's gesture. A phone has nothing to drag from, and was
+   told to all the same, here and again at the foot of the shelf. Both halves
+   of the query: a touchscreen laptop still has the mouse. */
+.dropzone .for-touch { display: none; margin-bottom: 0; }
+@media (hover: none) and (pointer: coarse) {
+  .dropzone .for-touch { display: block; }
+  .dropzone .for-mouse, .shelf-panel .for-mouse { display: none; }
+}
 
 /* One column, one edge. The book list and the fine print shared a width; the
    drop zone was drawn to its own content at 245 and this row to its own at
@@ -355,6 +363,8 @@ select, button {
 }
 button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
 button:disabled { opacity: .5; cursor: default; }
+/* The browser's own ring is one blue for every theme. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* text-wrap: pretty helps the ENGLISH interface, where there are words to pull
    down onto a short last line. It does nothing for Chinese: every character is
    a break opportunity, so there is nothing to reflow. It was added for the
@@ -390,7 +400,9 @@ button:disabled { opacity: .5; cursor: default; }
 /* The same treatment as 書架, and for the same reason: uppercase does nothing
    to 目錄 and the letter-spacing only pushes its two characters apart. Both are
    English habits, and this app's headings are Chinese. */
-.sidebar h2 { font-size: 12px; color: var(--muted); margin: 4px 0 12px; }
+/* The 8px at the sides is the rows' own padding, so the heading starts where
+   the words under it do rather than where their highlight does. */
+.sidebar h2 { font-size: 12px; color: var(--muted); margin: 4px 8px 12px; }
 .toc ul { list-style: none; margin: 0; padding-left: 16px; }
 .toc > ul { padding-left: 0; }
 .toc a { display: block; padding: 4px 8px; border-radius: 8px; color: inherit;
@@ -984,7 +996,7 @@ button.active { background: var(--accent); color: var(--accent-fg); border-color
    merely later, won the same way. !important so the next rule that animates a
    strip cannot quietly take this back either. */
 @media (prefers-reduced-motion: reduce) {
-  .pager, .topbar { transition: none !important; }
+  .pager, .topbar, .originalBanner { transition: none !important; }
 }
 
 /* ---- focus mode: the reading column and nothing else ----------------------
@@ -1042,6 +1054,11 @@ button.active { background: var(--accent); color: var(--accent-fg); border-color
      deliberate. On a desktop there is, which is why the base rule leaves it
      to its content. */
   .dropzone { padding: 24px 16px; width: 100%; }
+
+  /* Even lines, so the last one is not two characters by themselves. Only
+     here: at desktop width it is two lines either way, and evening them moves
+     the break into the middle of a word. */
+  .landing > p { text-wrap: balance; }
 
   /* Two settings, each on its own line and each centred by itself, put their
      controls at 141px and 169px with widths of 142 and 72: ragged, because
@@ -1115,6 +1132,27 @@ button.active { background: var(--accent); color: var(--accent-fg); border-color
      inset and writes the answer here. The literal survives only as a fallback
      for the first frame, before any measurement has run. */
   .reader-mount { padding-top: var(--chrome-top, 58px); }
+
+  /* The bar above is fixed and this was not, so at the head of a chapter it
+     lay underneath the bar and anywhere else it had scrolled off with the
+     page: on a phone the notice could not be seen at all. It hangs off the bar
+     now and comes and goes with it. Sticky rather than fixed, so it keeps its
+     place in the flow and the text starts below it however many lines it runs
+     to. The mount already reserves the bar's height, so the margin that puts
+     the notice below the bar is taken back underneath it. Dropping the mount's
+     padding instead looks the same and is not: that changes the size of the
+     box the reader watches, and it stops saving your place when that moves.
+     Not while pages are on: the bar is back in the flow there and the notice
+     already sits under it. */
+  .app:not(.paged) .originalBanner {
+    position: sticky; top: var(--chrome-top, 58px); z-index: 30;
+    margin: var(--chrome-top, 58px) 0 calc(-1 * var(--chrome-top, 58px));
+    transition: transform .18s ease, opacity .18s ease;
+  }
+  .app:not(.paged) .topbar.tucked ~ .originalBanner {
+    transform: translateY(calc(-100% - var(--chrome-top, 58px)));
+    opacity: 0; pointer-events: none;
+  }
 
   .bar-panel { left: 4px; right: 4px; min-width: 0; }
 

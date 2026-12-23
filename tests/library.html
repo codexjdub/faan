@@ -314,6 +314,16 @@
              heading ? W.getComputedStyle(heading).textTransform : '(missing)', 'none');
       });
 
+      /* A heading starts where the words of its list start, not where the
+         rows' highlight does. */
+      var tocHead = D.querySelector('#sidebar > h2');
+      var tocRow = tocEl.querySelector('a');
+      var wordsAt = tocRow.getBoundingClientRect().left +
+                    parseFloat(W.getComputedStyle(tocRow).paddingLeft);
+      t.check('the contents heading lines up with the words under it',
+              Math.abs(tocHead.getBoundingClientRect().left - wordsAt) < 1,
+              'heading at ' + tocHead.getBoundingClientRect().left + ', words at ' + wordsAt);
+
       /* And the current chapter is marked by colour and weight rather than by
          a filled block: the accent is a border or a letterform everywhere in
          this app except the drop zone, which is deliberate and would mean less
@@ -820,6 +830,40 @@
       t.eq('a book with no cover is not washed with the next one\'s',
            D.documentElement.style.getPropertyValue('--wash').slice(0, 24), '');
       W.App.library.list = listWithArt;
+
+      /* The worst a cover can be: black beside white, pixel by pixel. The
+         browser draws straight lines between the wash's pixels when it blows
+         them up, so a big step between two neighbours is a hard-cornered blob
+         behind the text. */
+      var stark = D.createElement('canvas');
+      stark.width = 24; stark.height = 36;
+      var sg = stark.getContext('2d');
+      sg.fillStyle = '#fff'; sg.fillRect(0, 0, 24, 36);
+      sg.fillStyle = '#000';
+      for (var sx = 0; sx < 24; sx += 6) sg.fillRect(sx, 0, 2, 36);
+      var starkBytes = await new Promise(function (res) {
+        stark.toBlob(function (b) { b.arrayBuffer().then(res); }, 'image/png');
+      });
+      onShelf = { id: 'book-stark', cover: starkBytes };
+      await W.App.ui.repaintWash();
+      var washUrl = (/url\("?([^")]+)"?\)/.exec(
+        D.documentElement.style.getPropertyValue('--wash')) || [])[1];
+      var washImg = new W.Image();
+      washImg.src = washUrl;
+      await washImg.decode();
+      var back = D.createElement('canvas');
+      back.width = washImg.naturalWidth; back.height = washImg.naturalHeight;
+      var bg2 = back.getContext('2d');
+      bg2.drawImage(washImg, 0, 0);
+      var px4 = bg2.getImageData(0, 0, back.width, back.height).data, step = 0;
+      for (var wy = 0; wy < back.height; wy++) {
+        for (var wx = 1; wx < back.width; wx++) {
+          var at = (wy * back.width + wx) * 4;
+          step = Math.max(step, Math.abs(px4[at] - px4[at - 4]));
+        }
+      }
+      t.check('and has no hard edges in it, whatever the cover', step < 64,
+              'neighbouring pixels ' + step + ' of 255 apart');
 
       W.App.theme.apply('green');
       await W.App.ui.repaintWash();

@@ -560,6 +560,11 @@
 
     function restoreAnchor(anchor) {
       if (!anchor || !content.children.length) return false;
+      /* Nothing of the first block has gone by, so this is the head of the
+       * chapter and the space above that block is part of it. Aligning to the
+       * block itself cut that space off: every re-render from the top of a
+       * chapter moved the text up under the reader, 27px on a desktop. */
+      if (anchor.index === 0 && !anchor.fraction) { scrollToStart(); return true; }
       var el = null;
       if (anchor.id) {
         try {

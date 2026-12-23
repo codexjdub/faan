@@ -20,8 +20,9 @@
        Your book never leaves this browser — nothing is uploaded.</p>
 
     <button type="button" id="dropzone" class="dropzone">
-      <strong data-i18n="landing.drop">Drop an EPUB here</strong>
-      <span data-i18n="landing.pick">or click to choose a file</span>
+      <strong class="for-mouse" data-i18n="landing.drop">Drop an EPUB here</strong>
+      <strong class="for-touch" data-i18n="landing.tap">Choose an EPUB</strong>
+      <span class="for-mouse" data-i18n="landing.pick">or click to choose a file</span>
     </button>
     <input type="file" id="fileInput" accept=".epub,application/epub+zip" hidden/>
 
@@ -40,7 +41,7 @@
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.36</p>
+      <p class="hint build">v1.36.37</p>
     </div>
     <div id="error" class="error hidden"></div>
     <div id="status" class="status"></div>
@@ -187,7 +188,7 @@
              action stays put instead of scrolling out of reach. -->
         <div class="shelf-foot">
           <button id="openNew" type="button" class="open-new" data-i18n="shelf.open">開啟新書…</button>
-          <p class="hint drag-hint" data-i18n="shelf.drag">也可以把 EPUB 拖進視窗</p>
+          <p class="hint drag-hint for-mouse" data-i18n="shelf.drag">也可以把 EPUB 拖進視窗</p>
         </div>
       </div>
     </div>

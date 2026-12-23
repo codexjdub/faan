@@ -192,6 +192,9 @@
         '<head><title>x</title></head><body><h1>第一章</h1>' + paras + '</body></html>');
     });
     var buf = await zip.generateAsync({ type: 'arraybuffer' });
+    /* Kept for reopening. Zipped again it would carry new timestamps, and
+       books are told apart by their contents -- so it would be another. */
+    W.sameBook = buf.slice(0);
     await W.App.ui.loadBuffer(buf, 'm.epub');
     await wait(120);
     return W;
@@ -1571,6 +1574,129 @@
               late.contentDocument.getElementById('sidebar').getBoundingClientRect().width > 200,
               Math.round(late.contentDocument.getElementById('sidebar').getBoundingClientRect().width) + 'px');
       late.remove();
+
+      /* ---- what a re-render does to a phone ----
+         The strips tuck on a downward scroll, and putting the reader back
+         where they were IS a downward scroll as far as the browser is
+         concerned. A frame of its own, since this one reopens books. */
+      var re = await mount(PHONE, 812);
+      var RW = await loadBook(re);
+      var RD = re.contentDocument;
+      var rBar = RD.getElementById('topbar');
+      var rNote = RD.getElementById('originalBanner');
+      var rTop = function () { return RD.scrollingElement.scrollTop; };
+      var tucked = function () { return rBar.classList.contains('tucked'); };
+      var press = async function (id) { RD.getElementById(id).click(); await wait(200); };
+      /* The words a reader has their eye on: the first block showing below
+         whatever is across the top. */
+      var rBlocks = function () {
+        return Array.prototype.slice.call(RW.App.ui.current.reader.content.children);
+      };
+
+      RW.scrollTo(0, 0); await wait(120);
+      await press('toggleMarks');
+      t.eq('showing the marks at the head of a chapter does not move it', rTop(), 0);
+      await press('toggleMarks');
+
+      RW.scrollTo(0, 700); await wait(120);
+      RW.scrollTo(0, 600); await wait(120);
+      t.check('part way through with the bars out', rTop() > 500 && !tucked(),
+              'at ' + rTop() + (tucked() ? ', tucked' : ''));
+      await press('toggleMarks');
+      t.check('showing the marks there keeps the bars', !tucked(), 'the bars went');
+      t.check('and the place', Math.abs(rTop() - 600) < 4, 'moved to ' + rTop());
+      await press('toggleMarks');
+
+      /* The notice over the original text. It lay under the fixed bar at the
+         head of a chapter and had scrolled away everywhere else. */
+      var eye = rBlocks().findIndex(function (b) { return px(b).top >= px(rBar).bottom; });
+      var eyeAt = px(rBlocks()[eye]).top;
+      await press('toggleSource');
+      var noteAt = px(rNote);
+      t.check('the original text says so, just under the bar',
+              noteAt.height > 0 && Math.abs(noteAt.top - px(rBar).bottom) < 2,
+              'notice at ' + Math.round(noteAt.top) + ', bar ends at ' + Math.round(px(rBar).bottom));
+      t.check('with the bars still there', !tucked(), 'the bars went');
+      t.check('and the line you were on below it',
+              px(rBlocks()[eye]).top >= noteAt.bottom - 1,
+              'line at ' + Math.round(px(rBlocks()[eye]).top) + ', notice ends at ' + Math.round(noteAt.bottom));
+      RW.scrollTo(0, 800); await wait(120);
+      t.check('it leaves with the bar', tucked() && px(rNote).bottom <= 0,
+              'notice still ends at ' + Math.round(px(rNote).bottom));
+      RW.scrollTo(0, 600); await wait(120);
+      t.check('and comes back with it',
+              !tucked() && Math.abs(px(rNote).top - px(rBar).bottom) < 2,
+              'notice at ' + Math.round(px(rNote).top));
+      await press('toggleSource');
+      /* Within a line: a position in the gap between two paragraphs is put
+         back to the start of the next one. */
+      t.check('and going back puts the line where it was',
+              Math.abs(px(rBlocks()[eye]).top - eyeAt) < 24,
+              'was at ' + Math.round(eyeAt) + ', now ' + Math.round(px(rBlocks()[eye]).top));
+
+      RW.scrollTo(0, 0); await wait(120);
+      await press('toggleSource');
+      t.check('at the head of a chapter the notice is clear of the bar too',
+              px(rNote).top >= px(rBar).bottom - 1 && !tucked(),
+              'notice at ' + Math.round(px(rNote).top));
+      t.check('and of the text', px(rBlocks()[0]).top >= px(rNote).bottom,
+              'text at ' + Math.round(px(rBlocks()[0]).top));
+      await press('toggleSource');
+
+      /* Reopening. 600ms is past the reader's own 400ms settle, which is what
+         writes the position down. After the notice has come and gone, on
+         purpose: a first version of it resized the reading box as it went, and
+         the reader stops recording a position once its box has moved. */
+      RW.scrollTo(0, 600); await wait(600);
+      await RW.App.ui.loadBuffer(RW.sameBook, 'm.epub'); await wait(300);
+      t.check('a reopened book is where you left it', Math.abs(rTop() - 600) < 4, 'at ' + rTop());
+      t.check('with the bars showing', !tucked(), 'nothing but text on the screen');
+
+      /* ---- the report ----
+         Read in the language you switched to, not the one the book was
+         converted under; and pointing at the button that draws the underlines
+         it goes on about, which are off until it is pressed. */
+      var rText = function () { return RD.getElementById('reportBody').textContent; };
+      var RS = RW.App.strings.get;
+      t.check('the marks are off to begin with, so there is nothing to tap yet',
+              !RW.App.ui.current.reader.state.showMarks, 'on');
+      t.has(rText(), RS('panel.marks.show'), 'the report names the button that shows them');
+      await press('lang');
+      t.has(rText(), RS('panel.marks.show'), 'and names it as the button is now labelled');
+      t.has(rText(), RS('preset.' + RW.App.ui.current.book.report.preset.id) + ' (',
+            'and the target in the language the interface now speaks');
+      await press('lang');
+
+      /* ---- a finger, not a mouse ----
+         This harness has a mouse, so the rules a touch screen gets are lifted
+         out of the media query that holds them and applied by hand. */
+      var shownIn = function (sel) {
+        return Array.prototype.filter.call(RD.querySelectorAll(sel), function (n) {
+          return RW.getComputedStyle(n).display !== 'none';
+        }).map(function (n) { return n.getAttribute('data-i18n'); }).join(',');
+      };
+      var touchCss = '';
+      Array.prototype.forEach.call(RD.styleSheets, function (sheet) {
+        Array.prototype.forEach.call(sheet.cssRules, function (rule) {
+          if (rule.media && /hover: none/.test(rule.media.mediaText) &&
+              /pointer: coarse/.test(rule.media.mediaText) && !/,/.test(rule.media.mediaText)) {
+            Array.prototype.forEach.call(rule.cssRules, function (r) { touchCss += r.cssText; });
+          }
+        });
+      });
+      var asTouch = RD.createElement('style');
+      asTouch.textContent = touchCss;
+      RD.head.appendChild(asTouch);
+      t.eq('a touch screen is asked to choose a file, not to drag one',
+           shownIn('#dropzone [data-i18n]'), 'landing.tap');
+      t.eq('and the shelf does not mention dragging either',
+           shownIn('.shelf-foot [data-i18n]'), 'shelf.open');
+      asTouch.remove();
+      if (!RW.matchMedia('(hover: none)').matches) {
+        t.eq('a mouse still gets both ways in',
+             shownIn('#dropzone [data-i18n]'), 'landing.drop,landing.pick');
+      }
+      re.remove();
 
       phone.remove();
       desk.remove();

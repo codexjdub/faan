@@ -192,9 +192,9 @@
 }
 
 /* Painted only under 封面, and everywhere that theme is on: the landing page
-   and the reading page both. The image is 24x36 and the browser's own
-   upscaling is the blur -- no filter, no backdrop-filter, ~1.8KB of data URI,
-   and nothing to revoke afterwards. A 60px blur would have cost a phone real
+   and the reading page both. The image is 24x36, softened once as it is made,
+   and the browser's own upscaling does the rest of the blur -- no filter, no
+   backdrop-filter, under 2KB of data URI, and nothing to revoke afterwards. A 60px blur would have cost a phone real
    work to arrive at the same picture.
 
    The reading column cannot opt out of this by painting itself a page: the
@@ -331,6 +331,14 @@ body {
   font-size: 18px; font-weight: 600; color: var(--accent);
 }
 .dropzone span { color: var(--muted); font-size: 14px; }
+/* Dragging is a mouse's gesture. A phone has nothing to drag from, and was
+   told to all the same, here and again at the foot of the shelf. Both halves
+   of the query: a touchscreen laptop still has the mouse. */
+.dropzone .for-touch { display: none; margin-bottom: 0; }
+@media (hover: none) and (pointer: coarse) {
+  .dropzone .for-touch { display: block; }
+  .dropzone .for-mouse, .shelf-panel .for-mouse { display: none; }
+}
 
 /* One column, one edge. The book list and the fine print shared a width; the
    drop zone was drawn to its own content at 245 and this row to its own at
@@ -362,6 +370,8 @@ select, button {
 }
 button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
 button:disabled { opacity: .5; cursor: default; }
+/* The browser's own ring is one blue for every theme. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* text-wrap: pretty helps the ENGLISH interface, where there are words to pull
    down onto a short last line. It does nothing for Chinese: every character is
    a break opportunity, so there is nothing to reflow. It was added for the
@@ -397,7 +407,9 @@ button:disabled { opacity: .5; cursor: default; }
 /* The same treatment as 書架, and for the same reason: uppercase does nothing
    to 目錄 and the letter-spacing only pushes its two characters apart. Both are
    English habits, and this app's headings are Chinese. */
-.sidebar h2 { font-size: 12px; color: var(--muted); margin: 4px 0 12px; }
+/* The 8px at the sides is the rows' own padding, so the heading starts where
+   the words under it do rather than where their highlight does. */
+.sidebar h2 { font-size: 12px; color: var(--muted); margin: 4px 8px 12px; }
 .toc ul { list-style: none; margin: 0; padding-left: 16px; }
 .toc > ul { padding-left: 0; }
 .toc a { display: block; padding: 4px 8px; border-radius: 8px; color: inherit;
@@ -991,7 +1003,7 @@ button.active { background: var(--accent); color: var(--accent-fg); border-color
    merely later, won the same way. !important so the next rule that animates a
    strip cannot quietly take this back either. */
 @media (prefers-reduced-motion: reduce) {
-  .pager, .topbar { transition: none !important; }
+  .pager, .topbar, .originalBanner { transition: none !important; }
 }
 
 /* ---- focus mode: the reading column and nothing else ----------------------
@@ -1049,6 +1061,11 @@ button.active { background: var(--accent); color: var(--accent-fg); border-color
      deliberate. On a desktop there is, which is why the base rule leaves it
      to its content. */
   .dropzone { padding: 24px 16px; width: 100%; }
+
+  /* Even lines, so the last one is not two characters by themselves. Only
+     here: at desktop width it is two lines either way, and evening them moves
+     the break into the middle of a word. */
+  .landing > p { text-wrap: balance; }
 
   /* Two settings, each on its own line and each centred by itself, put their
      controls at 141px and 169px with widths of 142 and 72: ragged, because
@@ -1122,6 +1139,27 @@ button.active { background: var(--accent); color: var(--accent-fg); border-color
      inset and writes the answer here. The literal survives only as a fallback
      for the first frame, before any measurement has run. */
   .reader-mount { padding-top: var(--chrome-top, 58px); }
+
+  /* The bar above is fixed and this was not, so at the head of a chapter it
+     lay underneath the bar and anywhere else it had scrolled off with the
+     page: on a phone the notice could not be seen at all. It hangs off the bar
+     now and comes and goes with it. Sticky rather than fixed, so it keeps its
+     place in the flow and the text starts below it however many lines it runs
+     to. The mount already reserves the bar's height, so the margin that puts
+     the notice below the bar is taken back underneath it. Dropping the mount's
+     padding instead looks the same and is not: that changes the size of the
+     box the reader watches, and it stops saving your place when that moves.
+     Not while pages are on: the bar is back in the flow there and the notice
+     already sits under it. */
+  .app:not(.paged) .originalBanner {
+    position: sticky; top: var(--chrome-top, 58px); z-index: 30;
+    margin: var(--chrome-top, 58px) 0 calc(-1 * var(--chrome-top, 58px));
+    transition: transform .18s ease, opacity .18s ease;
+  }
+  .app:not(.paged) .topbar.tucked ~ .originalBanner {
+    transform: translateY(calc(-100% - var(--chrome-top, 58px)));
+    opacity: 0; pointer-events: none;
+  }
 
   .bar-panel { left: 4px; right: 4px; min-width: 0; }
 
@@ -1287,8 +1325,9 @@ button.active { background: var(--accent); color: var(--accent-fg); border-color
        Your book never leaves this browser — nothing is uploaded.</p>
 
     <button type="button" id="dropzone" class="dropzone">
-      <strong data-i18n="landing.drop">Drop an EPUB here</strong>
-      <span data-i18n="landing.pick">or click to choose a file</span>
+      <strong class="for-mouse" data-i18n="landing.drop">Drop an EPUB here</strong>
+      <strong class="for-touch" data-i18n="landing.tap">Choose an EPUB</strong>
+      <span class="for-mouse" data-i18n="landing.pick">or click to choose a file</span>
     </button>
     <input type="file" id="fileInput" accept=".epub,application/epub+zip" hidden/>
 
@@ -1307,7 +1346,7 @@ button.active { background: var(--accent); color: var(--accent-fg); border-color
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.36</p>
+      <p class="hint build">v1.36.37</p>
     </div>
     <div id="error" class="error hidden"></div>
     <div id="status" class="status"></div>
@@ -1454,7 +1493,7 @@ button.active { background: var(--accent); color: var(--accent-fg); border-color
              action stays put instead of scrolling out of reach. -->
         <div class="shelf-foot">
           <button id="openNew" type="button" class="open-new" data-i18n="shelf.open">開啟新書…</button>
-          <p class="hint drag-hint" data-i18n="shelf.drag">也可以把 EPUB 拖進視窗</p>
+          <p class="hint drag-hint for-mouse" data-i18n="shelf.drag">也可以把 EPUB 拖進視窗</p>
         </div>
       </div>
     </div>
@@ -3776,6 +3815,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
     function restoreAnchor(anchor) {
       if (!anchor || !content.children.length) return false;
+      /* Nothing of the first block has gone by, so this is the head of the
+       * chapter and the space above that block is part of it. Aligning to the
+       * block itself cut that space off: every re-render from the top of a
+       * chapter moved the text up under the reader, 27px on a desktop. */
+      if (anchor.index === 0 && !anchor.fraction) { scrollToStart(); return true; }
       var el = null;
       if (anchor.id) {
         try {
@@ -5376,6 +5420,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
                       'Your book never leaves this browser — nothing is uploaded.'],
     'landing.drop': ['把 EPUB 拖到這裡', 'Drop an EPUB here'],
     'landing.pick': ['或點一下選擇檔案', 'or click to choose a file'],
+    'landing.tap': ['選擇 EPUB 檔案', 'Choose an EPUB'],
     'landing.convertTo': ['轉換為', 'Convert to'],
     'landing.theme': ['主題', 'Theme'],
     /* The same 書架 the bar button names, because it is the same list: the
@@ -5468,12 +5513,14 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     'report.marks': ['標記的一簡多繁字', 'Ambiguous characters marked'],
     'report.unmarked': ['未標記的節點', 'Nodes left unmarked'],
     'report.unmarked.why': ['{n}（長度已改變）', '{n} (length changed)'],
-    'report.marks.note': ['虛線底線標示有多個繁體寫法的字。點一下可循環選用其他寫法' +
+    /* Leads with the button, because the underlines are off until it is
+       pressed. Its name is quoted from panel.marks.show and has to match. */
+    'report.marks.note': ['按「顯示標記」，有多個繁體寫法的字會加上虛線底線。點一下可循環選用其他寫法' +
                           '——同一詞語中的每一處都會跟著改，匯出時也會保留。',
-                          'Dotted underlines mark characters with more than one traditional ' +
-                          'form. Click one to cycle through the alternatives — the choice ' +
-                          'applies to every occurrence in the same wording, and is carried ' +
-                          'into the exported file.'],
+                          'Press Show marks to underline characters with more than one ' +
+                          'traditional form. Click one to cycle through the alternatives — ' +
+                          'the choice applies to every occurrence in the same wording, and ' +
+                          'is carried into the exported file.'],
     'report.font.unreadable': ['無法讀取內嵌字型 {path}（{error}），匯出時會移除。',
                                'Embedded font {path} could not be read ({error}); ' +
                                'it will be dropped on export.'],
@@ -6394,7 +6441,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var dd = document.createElement('dd'); dd.textContent = value;
       dl.appendChild(dt); dl.appendChild(dd);
     }
-    row(S('report.target'), r.preset.label + ' (' + r.preset.lang + ')');
+    /* Looked up now, not r.preset.label: that was fixed in whichever language
+       the interface spoke when the book was converted. */
+    row(S('report.target'), S('preset.' + r.preset.id) + ' (' + r.preset.lang + ')');
     row(S('report.documents'), String(r.documents));
     row(S('report.nodes'), String(r.changedNodes));
     row(S('report.marks'), String(r.markCount));
@@ -6552,7 +6601,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          mode re-renders the chapter, which is how the strip it had just tucked
          came straight back. */
       if (api.tuckPager && !(api.focusOn && api.focusOn())) api.tuckPager(false);
-      lastViewerScroll = 0;
+      /* Where the render LEFT the page, not zero. The position has already been
+         put back by the time this fires, but its scroll event has not arrived
+         yet -- and measured against zero that event reads as the reader having
+         scrolled down the whole way, which tucked both strips. Reopening a
+         book part way through showed a phone nothing but text. */
+      lastViewerScroll = api.readingTop ? api.readingTop() : 0;
       renderPosition();
       highlightToc(e.path);
       renderBookmarks();
@@ -6836,7 +6890,22 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       cv.width = 24; cv.height = 36;
       var ctx = cv.getContext('2d');
       ctx.drawImage(bmp, 0, 0, 24, 36);
-      var uri = 'url(' + cv.toDataURL('image/jpeg', 0.72) + ')';
+      /* Then averaged with its own neighbours, 49 copies each a pixel apart.
+         The browser smooths this up to the whole window by drawing straight
+         lines between pixels, so one dark pixel beside a light one -- a stroke
+         of a large title -- came out as a hard-cornered blob fifty pixels
+         across, sitting behind the text. The nth copy goes on at 1/n, which is
+         a running mean. Six pixels oversize, so no offset uncovers an edge. */
+      var soft = document.createElement('canvas');
+      soft.width = 24; soft.height = 36;
+      var sctx = soft.getContext('2d'), n = 0;
+      for (var dy = -6; dy <= 0; dy++) {
+        for (var dx = -6; dx <= 0; dx++) {
+          sctx.globalAlpha = 1 / ++n;
+          sctx.drawImage(cv, dx, dy, 30, 42);
+        }
+      }
+      var uri = 'url(' + soft.toDataURL('image/jpeg', 0.9) + ')';
       /* Checked again on the way OUT, not just on the way in. Decoding is
          asynchronous and the theme can change while it runs, so a paint begun
          for 封面 can land after you have already left it: clearing first cannot
@@ -7277,6 +7346,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     window.addEventListener('scroll', onReadingScroll, { passive: true });
 
     api.tuckPager = tuckPager;
+    api.readingTop = function () { return readingScroll().top; };
 
     /* ---- focus mode ----
      *

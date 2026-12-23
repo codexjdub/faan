@@ -338,7 +338,9 @@
       var dd = document.createElement('dd'); dd.textContent = value;
       dl.appendChild(dt); dl.appendChild(dd);
     }
-    row(S('report.target'), r.preset.label + ' (' + r.preset.lang + ')');
+    /* Looked up now, not r.preset.label: that was fixed in whichever language
+       the interface spoke when the book was converted. */
+    row(S('report.target'), S('preset.' + r.preset.id) + ' (' + r.preset.lang + ')');
     row(S('report.documents'), String(r.documents));
     row(S('report.nodes'), String(r.changedNodes));
     row(S('report.marks'), String(r.markCount));
@@ -496,7 +498,12 @@
          mode re-renders the chapter, which is how the strip it had just tucked
          came straight back. */
       if (api.tuckPager && !(api.focusOn && api.focusOn())) api.tuckPager(false);
-      lastViewerScroll = 0;
+      /* Where the render LEFT the page, not zero. The position has already been
+         put back by the time this fires, but its scroll event has not arrived
+         yet -- and measured against zero that event reads as the reader having
+         scrolled down the whole way, which tucked both strips. Reopening a
+         book part way through showed a phone nothing but text. */
+      lastViewerScroll = api.readingTop ? api.readingTop() : 0;
       renderPosition();
       highlightToc(e.path);
       renderBookmarks();
@@ -780,7 +787,22 @@
       cv.width = 24; cv.height = 36;
       var ctx = cv.getContext('2d');
       ctx.drawImage(bmp, 0, 0, 24, 36);
-      var uri = 'url(' + cv.toDataURL('image/jpeg', 0.72) + ')';
+      /* Then averaged with its own neighbours, 49 copies each a pixel apart.
+         The browser smooths this up to the whole window by drawing straight
+         lines between pixels, so one dark pixel beside a light one -- a stroke
+         of a large title -- came out as a hard-cornered blob fifty pixels
+         across, sitting behind the text. The nth copy goes on at 1/n, which is
+         a running mean. Six pixels oversize, so no offset uncovers an edge. */
+      var soft = document.createElement('canvas');
+      soft.width = 24; soft.height = 36;
+      var sctx = soft.getContext('2d'), n = 0;
+      for (var dy = -6; dy <= 0; dy++) {
+        for (var dx = -6; dx <= 0; dx++) {
+          sctx.globalAlpha = 1 / ++n;
+          sctx.drawImage(cv, dx, dy, 30, 42);
+        }
+      }
+      var uri = 'url(' + soft.toDataURL('image/jpeg', 0.9) + ')';
       /* Checked again on the way OUT, not just on the way in. Decoding is
          asynchronous and the theme can change while it runs, so a paint begun
          for 封面 can land after you have already left it: clearing first cannot
@@ -1221,6 +1243,7 @@
     window.addEventListener('scroll', onReadingScroll, { passive: true });
 
     api.tuckPager = tuckPager;
+    api.readingTop = function () { return readingScroll().top; };
 
     /* ---- focus mode ----
      *

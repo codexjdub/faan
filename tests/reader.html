@@ -409,6 +409,20 @@
            ar.content.children[ar.captureAnchor().index].textContent.slice(0, 12), blockBefore);
 
       t.check('a missing anchor is handled', ar.restoreAnchor(null) === false, 'did not return false');
+
+      /* The head of a chapter includes the space above its first block. Put
+         back to the block itself, every re-render from the top moved the text
+         up. The space is made here, since whether a book has any is its own
+         affair -- and shown to be there, or staying at 0 would prove nothing. */
+      ar.mount.style.paddingTop = '40px';
+      ar.scrollToStart();
+      t.check('there is space above the first block to lose',
+              ar.content.children[0].getBoundingClientRect().top -
+              anchorHost.getBoundingClientRect().top >= 20, 'the block starts at the edge');
+      await ar.setShowMarks(true);
+      t.eq('a re-render at the head of a chapter stays at the head', ar.scrollPosition(), 0);
+      await ar.setShowMarks(false);
+      t.eq('and going back again does too', ar.scrollPosition(), 0);
       ar.destroy();
       anchorHost.remove();
 

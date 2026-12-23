@@ -37,6 +37,7 @@
                       'Your book never leaves this browser — nothing is uploaded.'],
     'landing.drop': ['把 EPUB 拖到這裡', 'Drop an EPUB here'],
     'landing.pick': ['或點一下選擇檔案', 'or click to choose a file'],
+    'landing.tap': ['選擇 EPUB 檔案', 'Choose an EPUB'],
     'landing.convertTo': ['轉換為', 'Convert to'],
     'landing.theme': ['主題', 'Theme'],
     /* The same 書架 the bar button names, because it is the same list: the
@@ -129,12 +130,14 @@
     'report.marks': ['標記的一簡多繁字', 'Ambiguous characters marked'],
     'report.unmarked': ['未標記的節點', 'Nodes left unmarked'],
     'report.unmarked.why': ['{n}（長度已改變）', '{n} (length changed)'],
-    'report.marks.note': ['虛線底線標示有多個繁體寫法的字。點一下可循環選用其他寫法' +
+    /* Leads with the button, because the underlines are off until it is
+       pressed. Its name is quoted from panel.marks.show and has to match. */
+    'report.marks.note': ['按「顯示標記」，有多個繁體寫法的字會加上虛線底線。點一下可循環選用其他寫法' +
                           '——同一詞語中的每一處都會跟著改，匯出時也會保留。',
-                          'Dotted underlines mark characters with more than one traditional ' +
-                          'form. Click one to cycle through the alternatives — the choice ' +
-                          'applies to every occurrence in the same wording, and is carried ' +
-                          'into the exported file.'],
+                          'Press Show marks to underline characters with more than one ' +
+                          'traditional form. Click one to cycle through the alternatives — ' +
+                          'the choice applies to every occurrence in the same wording, and ' +
+                          'is carried into the exported file.'],
     'report.font.unreadable': ['無法讀取內嵌字型 {path}（{error}），匯出時會移除。',
                                'Embedded font {path} could not be read ({error}); ' +
                                'it will be dropped on export.'],
