@@ -2,7 +2,7 @@
 
 Convert a simplified Chinese EPUB to traditional and read it in the browser.
 
-**[codexjdub.github.io/epubsSCtoTC](https://codexjdub.github.io/epubsSCtoTC/)**
+**[codexjdub.github.io/faan](https://codexjdub.github.io/faan/)**
 
 Or download `dist/index.html` and open it from disk — one self-contained file,
 ~1.7 MB, no install, works offline. Either way: drop in an EPUB, read it

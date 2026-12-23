@@ -17,6 +17,7 @@ node_modules/
 # Agent instructions — local only
 CLAUDE.md
 AGENTS.md
+TODO.md
 
 # epubcheck harness output
 tmp-validate/
