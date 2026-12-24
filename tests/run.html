@@ -318,6 +318,35 @@
       check('and Chinese is unbothered either way',
             App.strings.get('shelf.count', { n: 1 }) === '這部裝置存了 1 本書。',
             App.strings.get('shelf.count', { n: 1 }));
+      /* ---- a byte order mark at the head of every file ----
+         Allowed, and written by some Windows tools. Safari's XML parser refuses
+         a document that starts with one, and Chrome's, which is what runs this
+         page, does not mind -- so opening such a book proves nothing here. What
+         is checked is that the parser is never handed one. */
+      var marked = await new JSZip().loadAsync(await App.fixtures.buildSections());
+      var markedNames = Object.keys(marked.files).filter(function (n) { return /\.(xml|opf|ncx|xhtml)$/.test(n); });
+      for (var mi = 0; mi < markedNames.length; mi++) {
+        marked.file(markedNames[mi], '\uFEFF' + await marked.file(markedNames[mi]).async('string'));
+      }
+      var realParseString = DOMParser.prototype.parseFromString, parsedDocs = 0, refused = [];
+      DOMParser.prototype.parseFromString = function (text) {
+        parsedDocs++;
+        if (text.charCodeAt(0) === 0xFEFF) refused.push(text.slice(1, 60));
+        return realParseString.apply(this, arguments);
+      };
+      var markedBook = null;
+      try {
+        markedBook = await App.parse.load(await marked.generateAsync({ type: 'arraybuffer' }));
+        await App.convert.book(markedBook, 'hk');
+        await App.zip.inspectEncryption(new JSZip().file('META-INF/encryption.xml',
+          '\uFEFF<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container"/>'));
+      } finally { DOMParser.prototype.parseFromString = realParseString; }
+      check('a book whose files start with a byte order mark opens',
+            !!markedBook && markedBook.spine.items.length === 1 && markedNames.length === 4,
+            markedNames.join());
+      check('and none of them reaches the parser with it on',
+            parsedDocs >= 5 && refused.length === 0, parsedDocs + ' parsed, marked: ' + refused.join(' | '));
+
       /* Left as the app ships: Chinese, with nothing stored. This preference is
          shared by every test page on this origin. */
       try { window.localStorage.removeItem('epub-tc:lang'); } catch (e) { /* ignore */ }

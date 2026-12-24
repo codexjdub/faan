@@ -88,12 +88,20 @@
     return zip;
   }
 
+  /* Every text file in a book is read through here, because it may open with a
+   * byte order mark. That is allowed, and some Windows tools write one into
+   * every file; Chrome's XML parser steps over it and Safari's calls the file
+   * malformed, so a sound book was turned away as damaged on an iPhone only. */
+  async function readText(zipObj) {
+    return (await zipObj.async('string')).replace(/^\uFEFF/, '');
+  }
+
   /* DRM and IDPF font obfuscation both announce themselves here. Font
    * obfuscation is recoverable (see convert/fonts.js); real DRM is not. */
   async function inspectEncryption(zip) {
     var f = zip.file('META-INF/encryption.xml');
     if (!f) return { encrypted: false, obfuscatedFonts: [], drm: false };
-    var xml = await f.async('string');
+    var xml = await readText(f);
     var doc = new DOMParser().parseFromString(xml, 'application/xml');
     var refs = doc.getElementsByTagNameNS('*', 'CipherReference');
     var methods = doc.getElementsByTagNameNS('*', 'EncryptionMethod');
@@ -135,7 +143,7 @@
   }
 
   async function loadText(entry) {
-    if (entry.text === null) entry.text = await entry.zipObj.async('string');
+    if (entry.text === null) entry.text = await readText(entry.zipObj);
     return entry.text;
   }
 
@@ -169,6 +177,7 @@
     open: open,
     readEntries: readEntries,
     inspectEncryption: inspectEncryption,
+    readText: readText,
     loadText: loadText,
     loadBytes: loadBytes,
     write: write,

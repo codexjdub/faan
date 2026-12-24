@@ -44,7 +44,7 @@
   }
 
   async function findOpfPath(zip) {
-    var text = await Z.lookup(zip, 'META-INF/container.xml').async('string');
+    var text = await Z.readText(Z.lookup(zip, 'META-INF/container.xml'));
     var doc = parseXml(text, 'META-INF/container.xml');
     var roots = tags(doc, 'rootfile');
     for (var i = 0; i < roots.length; i++) {
