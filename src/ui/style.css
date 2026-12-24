@@ -238,6 +238,12 @@
    says why in its own rule. */
 :root { --column: 560px; }
 
+/* What the pager keeps clear at its foot for an iPhone's home indicator, and
+   so what everything standing on the pager adds to its height. One name for
+   it: the bar, the end of the chapter and the two things that float above the
+   bar have to agree, and a phone takes less than iOS offers (see below). */
+:root { --home: env(safe-area-inset-bottom); }
+
 * { box-sizing: border-box; }
 
 /* Both of these exist for iOS, and neither has any effect on a desktop engine.
@@ -654,11 +660,11 @@ button:disabled { opacity: .5; cursor: default; }
 .reader-mount {
   min-height: 100%;
   padding-top: var(--chrome-top, 58px);
-  padding-bottom: calc(var(--chrome-bottom, 58px) + env(safe-area-inset-bottom));
+  padding-bottom: calc(var(--chrome-bottom, 58px) + var(--home));
 }
 
 .pager { bottom: 0; gap: 12px; justify-content: center;
-         padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+         padding: 12px 12px calc(12px + var(--home));
          box-shadow: 0 -1px 12px rgba(0, 0, 0, .1); }
 
 /* The bar IS the measure: its whole ground fills from the left as the book
@@ -684,7 +690,7 @@ button:disabled { opacity: .5; cursor: default; }
 
 /* ---- report ---- */
 .report { position: fixed; right: max(16px, env(safe-area-inset-right)); z-index: 34; width: 420px;
-          bottom: calc(var(--chrome-bottom, 58px) + env(safe-area-inset-bottom) + 16px);
+          bottom: calc(var(--chrome-bottom, 58px) + var(--home) + 16px);
           padding: 16px; border: 1px solid var(--line); border-radius: 12px;
           background: var(--panel); box-shadow: 0 12px 34px rgba(0, 0, 0, .28);
           max-height: 60vh; max-height: 60dvh; overflow-y: auto; }
@@ -1068,7 +1074,7 @@ button.active { color: var(--accent); }
    markup, so it is still seen while the bars are away. */
 .status-line {
   position: fixed; left: 50%; z-index: 32; transform: translateX(-50%);
-  bottom: calc(var(--chrome-bottom, 58px) + env(safe-area-inset-bottom) + 8px);
+  bottom: calc(var(--chrome-bottom, 58px) + var(--home) + 8px);
   width: max-content; max-width: calc(100% - 32px);
   padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
@@ -1266,7 +1272,11 @@ button.active { color: var(--accent); }
   }
   .drawer-backdrop.hidden { display: none !important; }
 
-  .pager { padding: 4px 12px calc(4px + env(safe-area-inset-bottom)); gap: 8px; }
+  /* iOS offers 34px and the indicator itself sits in the lowest 13. The words
+     are centred in 44px buttons, so 20 still leaves them well above it, and
+     the bar was 86px tall with most of that empty. */
+  :root { --home: max(0px, calc(env(safe-area-inset-bottom) - 14px)); }
+  .pager { padding: 0 12px var(--home); gap: 8px; }
   .pager .pos { font-size: 12px; min-width: 6ch; }
   /* A sheet over the foot of the screen: over the pager, under the drawer's
      backdrop (35) and the drawer. */

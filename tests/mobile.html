@@ -435,6 +435,21 @@
       t.check('chrome takes under a fifth of the screen', chrome / W.innerHeight < 0.2,
               Math.round(chrome / W.innerHeight * 100) + '%');
 
+      /* No frame here has a home indicator, so --home, which is what the
+         stylesheet makes of one, is set by hand. The end of the chapter has to
+         clear the bar as it then stands, and by no more than that. */
+      var foot = D.querySelector('.pager'), footWas = foot.offsetHeight;
+      D.documentElement.style.setProperty('--home', '20px');
+      W.dispatchEvent(new W.Event('resize'));
+      await wait(200);
+      t.eq('the pager stands clear of a home indicator', foot.offsetHeight - footWas, 20);
+      t.eq('and the chapter ends clear of the pager, and no further',
+           Math.round(parseFloat(W.getComputedStyle(D.querySelector('.reader-mount')).paddingBottom)),
+           foot.offsetHeight);
+      D.documentElement.style.removeProperty('--home');
+      W.dispatchEvent(new W.Event('resize'));
+      await wait(200);
+
       /* ---- the conversion report, on a phone ----
          In the flow it landed after the whole chapter -- on this 40-paragraph
          fixture, far below the fold -- so pressing 轉換報告 showed nothing.
