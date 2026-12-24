@@ -311,6 +311,14 @@ body {
   display: flex; flex-direction: column; gap: 8px;
 }
 .landing .foot .hint { font-size: 12px; max-width: none; }
+/* The version at one end and the other language at the other: a word and not a
+   button to look at, being pressed once if at all. 中文 is 28px wide, hence the
+   width. */
+.landing .ends { display: flex; justify-content: space-between; align-items: center; }
+.landing .ends button {
+  min-width: 44px; min-height: 44px; padding: 12px 0; border: 0;
+  background: none; color: var(--accent); text-align: right;
+}
 
 /* A real <button>, not a div with a click handler: the file input beside it is
    hidden, so this was the only way in and the keyboard could not reach it.
@@ -1349,7 +1357,13 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.60</p>
+      <!-- The same switch as the one in Aa, which cannot be reached before there
+           is a book open. -->
+      <div class="ends">
+        <p class="hint build">v1.36.61</p>
+        <button id="langLanding" type="button"
+                data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
+      </div>
     </div>
   </div>
 
@@ -7231,6 +7245,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.toggleFocus = $('toggleFocus');
     el.togglePaged = $('togglePaged');
     el.lang = $('lang');
+    el.langLanding = $('langLanding');
     el.app = $('app');
     el.fontStyle = $('fontStyle');
     el.lineHeight = $('lineHeight');
@@ -7913,10 +7928,13 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     }
 
     /* One button, two languages: press it and you are in the other one. Its own
-       label is filled by apply() during relabel(), like every other label. */
-    el.lang.addEventListener('click', function () {
-      App.strings.setLocale(App.strings.locale() === 'zh' ? 'en' : 'zh');
-      relabel();
+       label is filled by apply() during relabel(), like every other label. In
+       two places, because Aa is out of reach on the front page. */
+    [el.lang, el.langLanding].forEach(function (button) {
+      button.addEventListener('click', function () {
+        App.strings.setLocale(App.strings.locale() === 'zh' ? 'en' : 'zh');
+        relabel();
+      });
     });
 
     /* "Publisher" is the default and the honest one: most EPUBs set their own

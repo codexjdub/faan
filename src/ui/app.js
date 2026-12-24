@@ -1025,6 +1025,7 @@
     el.toggleFocus = $('toggleFocus');
     el.togglePaged = $('togglePaged');
     el.lang = $('lang');
+    el.langLanding = $('langLanding');
     el.app = $('app');
     el.fontStyle = $('fontStyle');
     el.lineHeight = $('lineHeight');
@@ -1707,10 +1708,13 @@
     }
 
     /* One button, two languages: press it and you are in the other one. Its own
-       label is filled by apply() during relabel(), like every other label. */
-    el.lang.addEventListener('click', function () {
-      App.strings.setLocale(App.strings.locale() === 'zh' ? 'en' : 'zh');
-      relabel();
+       label is filled by apply() during relabel(), like every other label. In
+       two places, because Aa is out of reach on the front page. */
+    [el.lang, el.langLanding].forEach(function (button) {
+      button.addEventListener('click', function () {
+        App.strings.setLocale(App.strings.locale() === 'zh' ? 'en' : 'zh');
+        relabel();
+      });
     });
 
     /* "Publisher" is the default and the honest one: most EPUBs set their own

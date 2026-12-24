@@ -299,6 +299,14 @@ body {
   display: flex; flex-direction: column; gap: 8px;
 }
 .landing .foot .hint { font-size: 12px; max-width: none; }
+/* The version at one end and the other language at the other: a word and not a
+   button to look at, being pressed once if at all. 中文 is 28px wide, hence the
+   width. */
+.landing .ends { display: flex; justify-content: space-between; align-items: center; }
+.landing .ends button {
+  min-width: 44px; min-height: 44px; padding: 12px 0; border: 0;
+  background: none; color: var(--accent); text-align: right;
+}
 
 /* A real <button>, not a div with a click handler: the file input beside it is
    hidden, so this was the only way in and the keyboard could not reach it.

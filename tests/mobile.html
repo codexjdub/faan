@@ -1032,6 +1032,50 @@
 
 
       // ================= interface language =================
+      /* On the front page first, where a reader who has no Chinese arrives with
+         no book open, and so with no Aa to change it from. */
+      var fl = await mount(PHONE, 812);
+      var FLW = fl.contentWindow, FLD = fl.contentDocument;
+      var flWord = function () { return FLD.getElementById('langLanding'); };
+      /* All of it but the books, whose titles are their own. */
+      var flText = function () {
+        return Array.prototype.map.call(
+          FLD.querySelectorAll('.landing > p, .dropzone, .options, .library h2, #libraryNote, .foot'),
+          function (part) { return part.innerText; }).join('\n');
+      };
+      for (var hold = 0; hold < 40 && FLD.getElementById('landing').classList.contains('pending'); hold++) await wait(50);
+      t.eq('the front page offers the other language', flWord().textContent, 'English');
+      var flAt = px(flWord()), flBuild = px(FLD.querySelector('.build')), flFoot = px(FLD.querySelector('.foot'));
+      t.check('big enough for a thumb', flAt.width >= 44 && flAt.height >= 44,
+              Math.round(flAt.width) + ' by ' + Math.round(flAt.height));
+      t.check('at the end of the line the version is on',
+              flBuild.top >= flAt.top && flBuild.bottom <= flAt.bottom &&
+              Math.abs(flAt.right - flFoot.right) < 1 && Math.abs(flBuild.left - flFoot.left) < 1,
+              [flAt.top, flBuild.top, flAt.right, flFoot.right, flBuild.left, flFoot.left].map(Math.round).join());
+      flWord().focus();
+      flWord().click();
+      await wait(200);
+      t.eq('and gives it', FLW.App.strings.locale(), 'en');
+      t.check('on the whole page but for the way back',
+              /Theme/.test(flText()) && !/[\u4e00-\u9fff]/.test(flText().replace('中文', '')), flText());
+      t.eq('and on the tab', FLD.title, '繁花似錦 — ' + FLW.App.strings.get('app.tagline'));
+      t.eq('and then offers the way back', flWord().textContent, '中文');
+      t.eq('as the one in Aa does', FLD.getElementById('lang').textContent, '中文');
+      t.eq('with the keyboard still on it', FLD.activeElement.id, 'langLanding');
+      t.check('and no smaller for being shorter', px(flWord()).width >= 44, px(flWord()).width);
+      fl.remove();
+      fl = await mount(PHONE, 812); FLW = fl.contentWindow; FLD = fl.contentDocument;
+      t.eq('it is remembered', FLW.App.strings.locale() + ' ' + flWord().textContent, 'en 中文');
+      await loadBook(fl);
+      FLD.getElementById('toShelf').click(); await wait(500);
+      t.check('with books it says the shelf in the language too', /reading/i.test(
+        FLD.getElementById('libraryList').innerText), FLD.getElementById('libraryList').innerText);
+      flWord().click(); await wait(300);
+      t.check('and changes it where it stands', /閱讀中/.test(FLD.getElementById('libraryList').innerText),
+              FLD.getElementById('libraryList').innerText);
+      t.eq('back in Chinese', FLW.App.strings.locale(), 'zh');
+      fl.remove();
+
       var lang = await mount(DESKTOP, 800);
       var LW = lang.contentWindow, LD = lang.contentDocument;
       await loadBook(lang);
