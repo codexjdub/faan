@@ -203,7 +203,7 @@
     el.toggleSource.setAttribute('aria-pressed', String(!!original));
     el.banner.classList.toggle('hidden', !original);
     el.toggleMarks.disabled = original;
-    if (current.book) {
+    if (current.reader) {
       buildToc(current.book, current.reader, original);
       highlightToc(current.reader.state.path || '');
     }
@@ -540,7 +540,6 @@
     });
 
     buildToc(book, reader, reader.state.source === 'original');
-    setShelfOpen(false);
     /* Kept, so a language switch can rebuild the panel: the report is built
        in JS, and its heading is a data-i18n attribute, so without this the
        panel showed a translated heading over an untranslated body. */
@@ -553,7 +552,7 @@
       App.library.requestPersistence();
       App.library.save(book, buffer, filename).then(function (r) {
         if (!r.saved && r.reason) setStatus(r.reason, WARN_MS);
-        return renderLibrary().then(renderShelf);
+        return renderLibrary();
       });
     }
 
@@ -604,7 +603,7 @@
     setStatus(S('status.opening', { title: entry.title }));
     var ok = false;
     try {
-      var bytes = await App.library.load(entry.id);
+      var bytes = isCurrent(entry.id) ? current.buffer : await App.library.load(entry.id);
       if (!bytes) throw new Error(S('error.gone'));
       await loadBuffer(bytes, entry.title);
       ok = true;
@@ -617,8 +616,23 @@
     return ok;
   }
 
-  async function storedBooks() {
-    try { return await App.library.list(); } catch (e) { return []; }
+  function isCurrent(id) {
+    return !!current.book && App.library.idFor(current.book) === id;
+  }
+
+  /* Every book there is to open: the stored ones, and the one you are in when
+     the browser would not store it. Without that, leaving it for the front
+     page would be losing it. */
+  async function allBooks() {
+    var books = [];
+    try { books = await App.library.list(); } catch (e) { /* none, then */ }
+    if (!current.book || books.some(function (b) { return isCurrent(b.id); })) return books;
+    return [currentEntry()].concat(books);
+  }
+  function currentEntry() {
+    var meta = current.book.metadata;
+    return { id: App.library.idFor(current.book), title: meta.title || current.filename,
+             language: meta.language, size: current.buffer.byteLength, unsaved: true };
   }
 
   /* The character that stands in for a missing cover.
@@ -671,23 +685,19 @@
     return (Array.from(t)[0] || '').toUpperCase();
   }
 
-  /* The landing page's library and the reader's shelf are one list in two
-   * sets of clothes: same rows, same removal, different class names, subtitle
-   * and pick action. The class names stay distinct because the two are
-   * styled — and tested — separately. */
-  /* Blob URLs are per render and per list -- the two lists render
-     independently. Kept out of renderRows so the paths that return WITHOUT
-     rendering can release the previous batch too: removing your last book
-     returns early on an empty list, which used to leave that book's cover
+  /* Blob URLs are per render. Kept out of renderRows so the path that returns
+     WITHOUT rendering can release the previous batch too: removing your last
+     book returns early on an empty list, which used to leave that book's cover
      decoded and pinned for the life of the page. */
-  function releaseCovers(list) {
-    (list.__covers || []).forEach(URL.revokeObjectURL);
-    list.__covers = [];
+  var coverUrls = [];
+  function releaseCovers() {
+    coverUrls.forEach(URL.revokeObjectURL);
+    coverUrls = [];
   }
 
-  function renderRows(config, books, currentId) {
-    releaseCovers(config.list);
-    config.list.textContent = '';
+  function renderRows(books) {
+    releaseCovers();
+    el.libraryList.textContent = '';
     books.forEach(function (entry) {
       /* What this book is called, decided once. The initial used to come from
          the raw title while the name beside it used the fallback, so an
@@ -696,11 +706,11 @@
       var shown = entry.title || S('shelf.untitled');
 
       var row = document.createElement('div');
-      row.className = config.row + (entry.id === currentId ? ' current' : '');
+      row.className = 'library-row';
 
       var pick = document.createElement('button');
       pick.type = 'button';
-      pick.className = config.pick;
+      pick.className = 'open';
 
       /* byteLength, not truthiness: a zero-length Uint8Array is an object and
          so is truthy, and a 0-byte cover.png in the manifest would take the
@@ -713,14 +723,12 @@
         img.loading = 'lazy';
         var url = URL.createObjectURL(
           new Blob([entry.cover], { type: entry.coverType || 'image/jpeg' }));
-        config.list.__covers.push(url);
+        coverUrls.push(url);
         img.src = url;
         pick.appendChild(img);
       } else {
-        /* A book with no cover still occupies the cover's box. Leaving it out
-           started the title 46px left of its neighbours' in the library list
-           and 34px in the shelf, so a list holding both kinds had no straight
-           edge to read down. */
+        /* A book with no cover still occupies the cover's box, or it would
+           not stand on the shelf with the others. */
         var blank = document.createElement('span');
         blank.className = 'cover blank';
         blank.setAttribute('aria-hidden', 'true');   /* the title is right beside it */
@@ -728,37 +736,36 @@
         pick.appendChild(blank);
       }
 
-      /* Title and subtitle share a column so the cover can sit beside them
-         rather than above: the shelf's button stacks its children. */
       var text = document.createElement('span');
       text.className = 'text';
       var name = document.createElement('span');
-      name.className = config.name;
+      name.className = 'name';
       name.textContent = shown;
       var meta = document.createElement('span');
-      meta.className = config.meta;
-      meta.textContent = config.subtitle(entry, currentId);
+      meta.className = 'meta';
+      var when = isCurrent(entry.id) ? S('shelf.reading') : formatWhen(entry.lastOpenedAt);
+      meta.textContent = formatSize(entry.size) + (when ? ' · ' + when : '');
       text.appendChild(name);
       text.appendChild(meta);
       pick.appendChild(text);
-      pick.addEventListener('click', function () { config.onPick(entry, row); });
+      pick.addEventListener('click', function () { openStored(entry, row); });
 
       var drop = document.createElement('button');
       drop.type = 'button';
-      drop.className = config.drop;
+      drop.className = 'remove';
       drop.textContent = '×';
       drop.title = S('shelf.remove');
       drop.setAttribute('aria-label', S('shelf.removeNamed', { title: shown }));
       drop.addEventListener('click', async function (ev) {
         ev.stopPropagation();
         await App.library.remove(entry.id);
+        if (isCurrent(entry.id)) current.book = current.buffer = null;
         await renderLibrary();
-        await renderShelf();
       });
 
       row.appendChild(pick);
       row.appendChild(drop);
-      config.list.appendChild(row);
+      el.libraryList.appendChild(row);
     });
   }
 
@@ -790,7 +797,7 @@
 
   async function paintWash(books) {
     if (App.theme.current() !== 'cover') { clearWash(); return; }
-    if (!books) books = await storedBooks();
+    if (!books) books = await allBooks();
     /* The book you are in, and only that one: list() is sorted
        most-recently-opened first, so it is the first record. This used to walk
        on past a book with no cover to the next one that had one, which washed
@@ -851,26 +858,13 @@
   }
 
   async function renderLibrary() {
-    if (!App.library.available()) {
-      releaseCovers(el.libraryList); show(el.library, false); settleLanding(false);
-      await paintWash([]); return;
-    }
-
-    var books = await storedBooks();
+    var books = await allBooks();
     if (!books.length) {
-      releaseCovers(el.libraryList); show(el.library, false); settleLanding(false);
+      releaseCovers(); show(el.library, false); settleLanding(false);
       await paintWash([]); return;
     }
 
-    renderRows({
-      list: el.libraryList,
-      row: 'library-row', pick: 'open', name: 'name', meta: 'meta', drop: 'remove',
-      subtitle: function (entry) {
-        return formatSize(entry.size) +
-          (entry.lastOpenedAt ? ' · ' + formatWhen(entry.lastOpenedAt) : '');
-      },
-      onPick: openStored
-    }, books, null);
+    renderRows(books);
 
     /* Added up from the rows above, so the total IS the rows and can be
        checked by eye. It used to come from navigator.storage.estimate(),
@@ -880,11 +874,12 @@
        a line that says it is reporting the books. Covers are stored beside a
        book but are not counted: they are not the book, and counting them
        would break the match with the rows. */
-    var bytes = books.reduce(function (n, b) { return n + (b.size || 0); }, 0);
-    el.libraryNote.textContent = S('library.count', {
-      n: books.length,
+    var stored = books.filter(function (b) { return !b.unsaved; });
+    var bytes = stored.reduce(function (n, b) { return n + (b.size || 0); }, 0);
+    el.libraryNote.textContent = stored.length ? S('library.count', {
+      n: stored.length,
       size: bytes ? S('library.usage', { size: formatSize(bytes) }) : ''
-    });
+    }) : App.library.reason();
     show(el.library, true);
     settleLanding(true);
     /* Handed the list this function already read, rather than reading it
@@ -892,51 +887,34 @@
     await paintWash(books);
   }
 
-  /* ---- the shelf, inside the reader ----
+  function nameLanding() { document.title = '繁花似錦 — ' + S('app.tagline'); }
+
+  /* ---- 書架: back to the front page ----
    *
-   * A window of its own rather than a part of the contents, though its button
-   * is there: "where am I in this book" and "which book" are different
-   * questions.
+   * The book is closed on the way, not left open behind it. On a phone the one
+   * document scrolls both, and a reader still listening would take the front
+   * page's scrolling for its own and save that as your place. Opening a book
+   * again takes about a tenth of a second.
+   *
+   * What it was made from stays in `current`: that is how the page knows which
+   * book you came from, and how one the browser would not store can still be
+   * gone back to.
    */
-  function setShelfOpen(open) {
-    el.shelfPanel.classList.toggle('hidden', !open);
-    el.toggleShelf.classList.toggle('active', open);
-    el.toggleShelf.setAttribute('aria-expanded', String(open));
-    if (open) renderShelf();
-  }
-
-  async function switchToBook(entry) {
-    if (current.book && App.library.idFor(current.book) === entry.id) {
-      setShelfOpen(false);
-      return;
-    }
-    if (await openStored(entry)) setShelfOpen(false);
-  }
-
-  async function renderShelf() {
-    if (!el.shelfPanel) return;
-    if (!App.library.available()) {
-      releaseCovers(el.shelfList);
-      el.shelfList.textContent = '';
-      el.shelfNote.textContent = App.library.reason();
-      return;
-    }
-
-    var books = await storedBooks();
-    var currentId = current.book ? App.library.idFor(current.book) : null;
-
-    renderRows({
-      list: el.shelfList,
-      row: 'shelf-row', pick: 'pick', name: 't', meta: 's', drop: 'drop',
-      subtitle: function (entry, id) {
-        return formatSize(entry.size) + (entry.id === id ? ' · ' + S('shelf.reading') : '');
-      },
-      onPick: switchToBook
-    }, books, currentId);
-
-    el.shelfNote.textContent = books.length
-      ? S('shelf.count', { n: books.length })
-      : S('shelf.empty');
+  async function showLanding() {
+    /* Drawn first, so the covers do not blink; but not waited for long, since
+       a browser may never answer about the shelf. */
+    await Promise.race([renderLibrary(),
+                        new Promise(function (r) { setTimeout(r, 500); })]);
+    if (!current.reader) return;
+    current.reader.destroy();
+    current.reader = null;
+    setStatus('');
+    show(el.chrome, false);
+    show(el.landing, true);
+    el.app.classList.remove('paged');
+    nameLanding();
+    window.scrollTo(0, 0);
+    el.landing.focus({ preventScroll: true });
   }
 
   function readFile(file) {
@@ -998,11 +976,6 @@
     el.bookmarkList = $('bookmarkList');
     el.toggleBookmark = $('toggleBookmark');
     el.bookmarkWord = $('bookmarkWord');
-    el.shelfPanel = $('shelfPanel');
-    el.shelfList = $('shelfList');
-    el.shelfNote = $('shelfNote');
-    el.toggleShelf = $('toggleShelf');
-    el.openNew = $('openNew');
     el.contents = $('contents');
     el.prev = $('prev');
     el.slip = $('slip');
@@ -1039,7 +1012,7 @@
     try { window.history.scrollRestoration = 'manual'; } catch (e) { /* ignore */ }
     App.strings.markDocument();
     App.strings.apply(document);
-    document.title = '繁花似錦 — ' + S('app.tagline');
+    nameLanding();
 
     /* Every option list is a named function, because each one has to be built
        twice: once at startup, and again whenever the interface language
@@ -1103,13 +1076,6 @@
     populatePresets();
 
     el.dropzone.addEventListener('click', function () { el.fileInput.click(); });
-    /* The shelf answers "which book", and opening a file is the same question.
-       The panel stays open behind the picker; loadBuffer closes it. */
-    el.openNew.addEventListener('click', function () { el.fileInput.click(); });
-    /* Opening the picker programmatically dispatches a click on the input,
-       which bubbles to the document handler and closed the shelf underneath.
-       Nothing needs this event beyond the input itself. */
-    el.fileInput.addEventListener('click', function (ev) { ev.stopPropagation(); });
     el.fileInput.addEventListener('change', function () {
       if (el.fileInput.files[0]) readFile(el.fileInput.files[0]);
       /* Or choosing the same file again would be no change, and say nothing. */
@@ -1139,12 +1105,11 @@
     /* Should the browser never answer about the shelf, the page still opens. */
     setTimeout(function () { el.landing.classList.remove('pending'); }, 1500);
 
-    /* Five windows in one place, so they share the rules: one open at a time,
-       any outside click closes them, and a click inside keeps them open. Three
+    /* Four windows in one place, so they share the rules: one open at a time,
+       any outside click closes them, and a click inside keeps them open. Two
        of the buttons are inside another window, which closes as theirs opens. */
     var dropdowns = [
       { btn: el.toggleContents, panel: el.contents, onOpen: revealCurrentInToc },
-      { btn: el.toggleShelf, panel: el.shelfPanel, onOpen: renderShelf },
       { btn: el.aaBtn, panel: el.aaPanel },
       { btn: el.docBtn, panel: el.docPanel },
       { btn: el.toggleReport, panel: el.reportPanel }
@@ -1183,6 +1148,10 @@
       entry.panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
     });
     document.addEventListener('click', function () { closeDropdowns(null); });
+    $('toShelf').addEventListener('click', function () {
+      closeDropdowns(null);
+      showLanding();
+    });
 
     /* A control that changes what you are looking at closes the panel, so you
        can see what it did. One that is adjusted by degrees -- the font size
@@ -1196,7 +1165,9 @@
       });
     });
 
-    el.preset.addEventListener('change', function () { current.presetId = el.preset.value; });
+    el.preset.addEventListener('change', function () {
+      current.presetId = el.presetTop.value = el.preset.value;
+    });
     /* For the page and for the file: what is exported is what was read. */
     el.toggleQuotes.addEventListener('click', function () {
       if (!current.reader) return;
@@ -1667,8 +1638,7 @@
       syncBookmark();
       if (api.renderPosition) api.renderPosition();
       renderLibrary();
-      renderShelf();
-      if (!current.reader) document.title = '繁花似錦 — ' + S('app.tagline');
+      if (!current.reader) nameLanding();
     }
 
     /* One button, two languages: press it and you are in the other one. Its own
@@ -1743,6 +1713,11 @@
     });
 
     document.addEventListener('keydown', function (ev) {
+      /* From the front page, back to the book it was opened from. */
+      if (ev.key === 'Escape' && !current.reader && current.book) {
+        openStored(currentEntry());
+        return;
+      }
       if (!current.reader || !el.landing.classList.contains('hidden')) return;
       if (current.keys && current.keys.helpVisible()) return;
       /* Escape, and nothing else. The arrows and PageUp/PageDown were bound
@@ -1775,9 +1750,8 @@
              contentsOpen: function () { return !el.contents.classList.contains('hidden'); },
              focusOn: function () { return !!api.focusOn && api.focusOn(); },
              setFocus: function (on) { if (api.setFocus) api.setFocus(on); },
-             renderLibrary: renderLibrary, renderShelf: renderShelf,
-             initialOf: initialOf, repaintWash: paintWash,
-             setShelfOpen: setShelfOpen, switchToBook: switchToBook };
+             renderLibrary: renderLibrary, showLanding: showLanding,
+             initialOf: initialOf, repaintWash: paintWash };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

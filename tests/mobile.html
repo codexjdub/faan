@@ -355,7 +355,7 @@
 
       /* One place, one width, one at a time. The contents were a page from the
          left and the settings a window, for no reason a reader could give. */
-      var WINDOWS = [['toggleContents', 'contents'], ['toggleShelf', 'shelfPanel'], ['aaBtn', 'aaPanel'],
+      var WINDOWS = [['toggleContents', 'contents'], ['aaBtn', 'aaPanel'],
                      ['docBtn', 'docPanel'], ['toggleReport', 'reportPanel']];
       var windowsAgree = function (win, where) {
         var d = win.document, foot = d.getElementById('slip');
@@ -371,7 +371,7 @@
         d.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         t.eq('opening each window closes the last' + where,
              seen.map(function (x) { return x.open; }).join(' '), seen.map(function (x) { return x.want; }).join(' '));
-        t.eq('and all five stand in one place, at one width' + where,
+        t.eq('and all four stand in one place, at one width' + where,
              seen.map(function (x) { return x.at; }).filter(function (x) { return x !== seen[0].at; }).join(' | '), '');
         t.check('just above the slip, and on the screen' + where,
                 seen.every(function (x) { return x.gap >= 4 && x.gap <= 16 && x.top >= 0; }),
@@ -496,9 +496,9 @@
       t.check('one press opens them', W.App.ui.contentsOpen() && px(contents).width > 200,
               Math.round(px(contents).width) + 'px');
       t.eq('and no line of the page moves', firstLine(), lineWas);
-      t.eq('the shelf, the bookmark and 文稿 are the first things in them',
+      t.eq('the shelf, the bookmark and 轉換與匯出 are the first things in them',
            Array.prototype.map.call(contents.querySelectorAll('button'), function (b) { return b.id; })
-             .slice(0, 3).join(), 'toggleShelf,toggleBookmark,docBtn');
+             .slice(0, 3).join(), 'toShelf,toggleBookmark,docBtn');
       var tilesSmall = Array.prototype.filter.call(contents.querySelectorAll('.tools button'), function (b) {
         return px(b).height < 44 || px(b).width < 44;
       });
@@ -531,10 +531,10 @@
       /* The button that opened a window from inside another has gone with it,
          and the keyboard would be left standing on nothing. */
       D.getElementById('toggleContents').click();
-      D.getElementById('toggleShelf').focus();
-      D.getElementById('toggleShelf').click();
+      D.getElementById('docBtn').focus();
+      D.getElementById('docBtn').click();
       t.check('the keyboard goes with you from one window to the next',
-              D.getElementById('shelfPanel').contains(D.activeElement),
+              D.getElementById('docPanel').contains(D.activeElement),
               'on ' + (D.activeElement.id || D.activeElement.localName));
       D.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       t.eq('and back to the slip when it closes', D.activeElement.id, 'toggleContents');
@@ -650,7 +650,8 @@
       /* The button is a way into the window, not the action, so it reads the
          same at every width; the format is named on the button that actually
          writes the file, where the format is chosen. */
-      t.eq('the document button is named 文稿', DD.getElementById('docBtn').textContent.trim(), '文稿');
+      t.eq('the document button names both halves of its window',
+           DD.getElementById('docBtn').textContent.trim(), '轉換與匯出');
       DD.getElementById('docBtn').click();
       await wait(80);
       t.check('pressing it opens the document panel',
@@ -1022,7 +1023,7 @@
       t.check('the language control is offered', !!pick, 'no control');
       t.eq('Chinese is the default', LW.App.strings.locale(), 'zh');
       t.eq('and the document says so', LD.documentElement.getAttribute('lang'), 'zh-Hant');
-      t.eq('the contents start Chinese', LD.getElementById('toggleShelf').textContent.trim(), '書架');
+      t.eq('the contents start Chinese', LD.getElementById('toShelf').textContent.trim(), '書架');
       /* The button names the way OUT, not the room you are in. */
       t.eq('and the switch offers the other language', pick.textContent, 'English');
 
@@ -1036,12 +1037,12 @@
              return LD.getElementById(id).getAttribute('aria-label');
            }).join(), 'Contents,Previous chapter,Next chapter,Back');
       t.eq('and the words under the others',
-           ['toggleShelf', 'toggleBookmark', 'docBtn'].map(function (id) {
+           ['toShelf', 'toggleBookmark', 'docBtn'].map(function (id) {
              return LD.getElementById(id).textContent.trim();
-           }).join(), 'Shelf,Bookmark,Document');
+           }).join(), 'Shelf,Bookmark,Convert & export');
       t.eq('and what the spine says', LD.getElementById('spine').getAttribute('aria-label'), '0% read');
       t.eq('and the title a pointer is given',
-           LD.getElementById('toggleShelf').getAttribute('title'), 'Books saved on this device');
+           LD.getElementById('toShelf').getAttribute('title'), 'Books saved on this device');
       t.eq('and the action inside it', LD.getElementById('exportRun').textContent, 'Export EPUB');
       t.eq('and the reading settings', LD.getElementById('toggleFocus').textContent, 'Focus');
       t.eq('including the pagination toggle',
@@ -1079,23 +1080,21 @@
       /* The sweep that catches whatever the list above forgot. Every button on
          the slip and in its windows is a pure label, so none may still be Chinese
          -- unlike the typeface names and 「 」, which are Chinese on purpose.
-         The shelf rows are excluded because they carry BOOK TITLES: those are
-         the reader's data, and a Chinese book keeps its Chinese name in an
-         English interface. */
+         */
       var cjk = /[\u4e00-\u9fff]/;
       var stragglers = Array.prototype.filter.call(
         LD.querySelectorAll('.slip button, .window button'),
         function (b) {
           /* #lang is Chinese here ON PURPOSE -- it names the language it would
              switch to, which from English is 中文. Asserted just above. */
-          return b.id !== 'lang' && !b.closest('.shelf-row') && cjk.test(b.textContent);
+          return b.id !== 'lang' && cjk.test(b.textContent);
         }).map(
         function (b) { return (b.id || b.className) + ': ' + b.textContent; });
       t.eq('and none of them is left in Chinese', stragglers.join(' | '), '');
       t.check('while a Chinese book keeps its Chinese title',
-              Array.prototype.some.call(LD.querySelectorAll('.shelf-row .pick'),
+              Array.prototype.some.call(LD.querySelectorAll('.library-row .open'),
                 function (b) { return cjk.test(b.textContent); }),
-              'no Chinese title on the shelf; the exclusion above proves nothing');
+              'no Chinese title on the shelf');
 
       /* Built entirely in JS with no markup to relabel, so it is filled afresh
          every time it opens rather than once at startup. */
@@ -1125,7 +1124,7 @@
       pick.click();
       await wait(350);
       t.eq('and switching back restores Chinese',
-           LD.getElementById('toggleShelf').textContent.trim() + LD.getElementById('next').getAttribute('aria-label'),
+           LD.getElementById('toShelf').textContent.trim() + LD.getElementById('next').getAttribute('aria-label'),
            '書架下一章');
 
       /* ---- the smallest screen ----
@@ -1146,12 +1145,6 @@
       t.check('with nothing pushed out of it',
               tKids.every(function (n) { return px(n).left >= px(tSlip).left && px(n).right <= px(tSlip).right; }) &&
               px(TD.getElementById('position')).height < 30, 'something overflows');
-      /* The workaround has to go WITH the width that needed it. Left behind,
-         it would be a button in the shelf opening a window the contents already
-         opens, at every width. */
-      t.check('and the shelf carries no second way to export',
-              !TD.getElementById('exportFromShelf'),
-              'the 340px workaround outlived the width it was for');
       tiny.remove();
 
       var ordinary = await mount(PHONE, 700);
@@ -1166,7 +1159,7 @@
       await checkMarkFits(t, OD, 'back', 'the return mark', ' at 375px');
       OD.getElementById('toggleContents').click();
       await checkMarkFits(t, OD, 'toggleBookmark', 'the ribbon', ' at 375px');
-      await checkMarkFits(t, OD, 'toggleShelf', 'the shelf mark', ' at 375px');
+      await checkMarkFits(t, OD, 'toShelf', 'the shelf mark', ' at 375px');
       await checkMarkFits(t, OD, 'docBtn', 'the document mark', ' at 375px');
       ordinary.remove();
 
@@ -1381,7 +1374,7 @@
       LD.getElementById('toggleContents').click();
       await checkMarkFits(t, LD, 'toggleContents', 'the contents mark', '');
       await checkMarkFits(t, LD, 'toggleBookmark', 'the ribbon', '');
-      await checkMarkFits(t, LD, 'toggleShelf', 'the shelf mark', '');
+      await checkMarkFits(t, LD, 'toShelf', 'the shelf mark', '');
       await checkMarkFits(t, LD, 'docBtn', 'the document mark', '');
 
       /* Heaviest against lightest, not each against the mean. Written the second
@@ -1389,7 +1382,7 @@
          mean towards the odd one, so a mark 6.8% lighter than its heaviest
          neighbour sits only 3.9% off the average and slips under any tolerance
          loose enough to allow the ribbon's own 2.7%. */
-      var weights = ['toggleShelf', 'toggleContents', 'toggleBookmark', 'docBtn', 'prev', 'next', 'back']
+      var weights = ['toShelf', 'toggleContents', 'toggleBookmark', 'docBtn', 'prev', 'next', 'back']
         .map(function (id) { return markWeight(LD, id); });
       var spread = weights.every(function (w) { return w; })
         ? Math.max.apply(null, weights) / Math.min.apply(null, weights) : 0;
@@ -1566,13 +1559,14 @@
       var keptLang = await mount(DESKTOP, 800);
       await loadBook(keptLang);
       t.eq('a remembered language opens in it',
-           keptLang.contentDocument.getElementById('toggleShelf').textContent.trim(), 'Shelf');
+           keptLang.contentDocument.getElementById('toShelf').textContent.trim(), 'Shelf');
       keptLang.remove();
       window.localStorage.removeItem('epub-tc:lang');
 
       /* English labels run longer than Chinese ones, and the tightest place for
          that is the three at the head of the contents, a third of a phone wide
-         each. Marked as well as unmarked, since the word changes. */
+         each: the longest takes two lines there, and has to stay in its tile.
+         Marked as well as unmarked, since the word changes. */
       var enPhone = await mount(320, 700);
       await loadBook(enPhone);
       var ep = enPhone.contentDocument;
@@ -1580,7 +1574,8 @@
       var tilesFit = function () {
         return Array.prototype.filter.call(ep.querySelectorAll('.tools button'), function (b) {
           var word = px(b.querySelector('span')), box = px(b);
-          return word.width <= 0 || word.left < box.left || word.right > box.right || word.height > 24;
+          return word.width <= 0 || word.left < box.left || word.right > box.right ||
+                 word.bottom > box.bottom - 2;
         }).map(function (b) { return b.textContent.trim(); }).join();
       };
       t.eq('three words fit under their marks at 320px', tilesFit(), '');
@@ -1710,6 +1705,58 @@
       t.has(rText(), RS('preset.' + RW.App.ui.current.book.report.preset.id) + ' (',
             'and the target in the language the interface now speaks');
       await press('lang');
+
+      /* ---- to the front page and back ----
+         On a phone one document scrolls both, and the place is saved from where
+         that has got to. Left within the 400ms it takes to settle, and with the
+         front page scrolled as well, which a reader still listening would have
+         taken for the book. */
+      for (var size of [[PHONE, 812, 'phone'], [DESKTOP, 800, 'desktop']]) {
+        var fr = await mount(size[0], size[1]);
+        var FW = await loadBook(fr), FD = fr.contentDocument;
+        var fScroll = function () {
+          return size[2] === 'phone' ? FD.scrollingElement : FD.getElementById('viewer');
+        };
+        /* Ten pixels into a paragraph: a place in the gap between two is
+           always given back as the start of the second. */
+        var fMount = FW.App.ui.current.reader.mount;
+        var fTop = parseFloat(FW.getComputedStyle(fMount).paddingTop);
+        var fBlock = Array.prototype.filter.call(FW.App.ui.current.reader.content.children,
+          function (b) { return px(b).top > 600 && px(b).height > 20; })[0];
+        fScroll().scrollTop += px(fBlock).top - fTop + 10;
+        var fWas = fScroll().scrollTop;
+        await wait(60);
+        FD.getElementById('toShelf').click();
+        await wait(200);
+        t.check('the front page opens at its top on a ' + size[2],
+                px(FD.getElementById('landing')).top === 0 && FD.scrollingElement.scrollTop === 0,
+                'at ' + px(FD.getElementById('landing')).top);
+        FD.getElementById('libraryList').style.minHeight = '2000px';
+        FW.scrollTo(0, 300);
+        await wait(500);
+        Array.prototype.filter.call(FD.querySelectorAll('.library-row'), function (r) {
+          return /閱讀中/.test(r.textContent);
+        })[0].querySelector('.open').click();
+        await wait(500);
+        t.check('and the book comes back where it was', fWas > 400 && Math.abs(fScroll().scrollTop - fWas) <= 2,
+                'at ' + fScroll().scrollTop + ', left at ' + fWas);
+
+        /* Pages give the app a box of fixed height, and the front page is not
+           to be cut off by it. */
+        FD.getElementById('togglePaged').click();
+        await wait(250);
+        FD.getElementById('toShelf').click();
+        await wait(200);
+        t.check('a book in pages leaves the front page free to scroll',
+                !FD.getElementById('app').classList.contains('paged'), 'still boxed');
+        FD.dispatchEvent(new FW.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await wait(400);
+        t.check('and is in pages again after', FD.getElementById('app').classList.contains('paged'),
+                'scrolling');
+        FD.getElementById('togglePaged').click();
+        await wait(150);
+        fr.remove();
+      }
 
       /* ---- the slip on a desktop ----
          It lies over the page and leaves it alone: away while the mouse is on
@@ -1988,8 +2035,6 @@
       RD.getElementById('landing').classList.remove('has-books');
       t.eq('a touch screen is asked to choose a file, not to drag one',
            shownIn('#dropzone [data-i18n]'), 'landing.tap');
-      t.eq('and the shelf does not mention dragging either',
-           shownIn('.shelf-foot [data-i18n]'), 'shelf.open');
       asTouch.remove();
       if (!RW.matchMedia('(hover: none)').matches) {
         t.eq('a mouse still gets both ways in',

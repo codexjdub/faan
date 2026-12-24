@@ -52,9 +52,9 @@
  * themes, lighter in the dark ones, where going darker than #171614 tops out
  * at 1.16 even at pure black. They sat at 1.04 to 1.15 until 2026-09-08, which
  * is to say the chrome and the page were the same colour and every edge in the
- * app was carried by a hairline. Two marks were drawn in that gap and so could
- * not be seen at all: .toc a.current and .shelf-row.current both paint --bg on
- * a --panel ground. tests/library.html holds the three numbers.
+ * app was carried by a hairline. A mark was drawn in that gap and so could
+ * not be seen at all: .toc a.current paints --bg on a --panel ground.
+ * tests/library.html holds the three numbers.
  */
 /* Bare :root is 封面, the default, and 封面 asks for dark controls. Every theme
    on a light ground therefore has to ask for light ones, or it inherits those.
@@ -375,12 +375,12 @@ body {
 }
 .dropzone span { color: var(--muted); font-size: 14px; }
 /* Dragging is a mouse's gesture. A phone has nothing to drag from, and was
-   told to all the same, here and again at the foot of the shelf. Both halves
-   of the query: a touchscreen laptop still has the mouse. */
+   told to all the same. Both halves of the query: a touchscreen laptop still
+   has the mouse. */
 .dropzone .for-touch { display: none; margin-bottom: 0; }
 @media (hover: none) and (pointer: coarse) {
   .dropzone .for-touch { display: block; }
-  .dropzone .for-mouse, .shelf-panel .for-mouse { display: none; }
+  .dropzone .for-mouse { display: none; }
 }
 
 /* Once there are books they come first: the name and one button above them, the
@@ -581,9 +581,9 @@ button:disabled { opacity: .5; cursor: default; }
 
 /* ---- the windows ----
  *
- * The contents, the shelf, Aa, 文稿 and the report: one place, one width, one
- * look. The contents used to be a page from the left and the report a sheet
- * from below, for no reason that a reader could have given. */
+ * The contents, Aa, 轉換與匯出 and the report: one place, one width, one look.
+ * The contents used to be a page from the left and the report a sheet from
+ * below, for no reason that a reader could have given. */
 .window {
   --width: min(369px, calc(100vw - 24px));
   --stands: calc(var(--slip-top) + 12px);
@@ -598,7 +598,7 @@ button:disabled { opacity: .5; cursor: default; }
   overflow-y: auto; overscroll-behavior: contain;
 }
 /* Focused by the script, to put the keyboard inside it. Not a control. */
-.window:focus-visible { outline: none; }
+.window:focus-visible, .landing:focus-visible { outline: none; }
 
 /* ---- the contents ---- */
 .contents { display: flex; flex-direction: column; overflow: hidden; }
@@ -607,6 +607,8 @@ button:disabled { opacity: .5; cursor: default; }
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 4px; height: 66px; padding: 0; border: 0; border-radius: 12px;
   background: var(--bg); font-size: 12px;
+  /* The longest name takes two lines in English on the smallest screens. */
+  line-height: 1.35; text-align: center;
 }
 .tools button:hover { color: var(--accent); }
 /* To the window's own edges, so that rows go under them and not into thin air. */
@@ -684,7 +686,7 @@ button:disabled { opacity: .5; cursor: default; }
    those drafts also came close to 山 and 川 -- a hazard particular to a
    Chinese interface, where a mark that resembles a character is worse than one
    that resembles nothing. */
-#toggleShelf::before {
+#toShelf::before {
   --mark-ink: .7875;                                    /* 18.9 of 24 across */
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 7.6C9.8 5.6 6.4 5 3.6 5.4v12.4c2.8-.4 6.2.2 8.4 2.2'/%3E%3Cpath d='M12 7.6c2.2-2 5.6-2.6 8.4-2.2v12.4c-2.8-.4-6.2.2-8.4 2.2'/%3E%3Cpath d='M12 7.6V20'/%3E%3C/g%3E%3C/svg%3E");
 }
@@ -704,7 +706,7 @@ button:disabled { opacity: .5; cursor: default; }
   --mark-ink: .5958;                                    /* 14.3 of 24 across */
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 2.6h12v19l-6-5-6 5z' fill='none' stroke='%23000' stroke-width='2.3' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
-/* A page with its corner turned, which is what 文稿 names. Three other
+/* A page with its corner turned, for 轉換與匯出. Three other
    readings were drawn and each said something the panel does not: two offset
    pages is the universal COPY mark, not the original beside the conversion; a
    page with a downward arrow is DOWNLOAD, which is the half of this panel
@@ -848,7 +850,7 @@ button.active { color: var(--accent); }
 .keyhelp-panel dd { margin: 0; color: var(--fg); }
 .keyhelp-panel p { margin: 0; font-size: 12px; color: var(--muted); }
 
-/* ---- the reading settings and 文稿 ---- */
+/* ---- the reading settings and 轉換與匯出 ---- */
 .bar-panel { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 /* One row to a setting: its name on the left, and on the right whatever sets
    it. Under three headings, since what these change is the text, the page or
@@ -940,10 +942,7 @@ button.active { color: var(--accent); }
    drawn shelf edge; the books make it. The 1px frame gives way to a shadow
    for the same reason: cover art arrives with its own edge, and the shadow
    is what makes it read as an object standing up rather than a tile lying
-   flat.
-
-   The drawer's shelf is deliberately none of this -- see .shelf-row below.
-   That panel is where you switch books, not where you browse them. */
+   flat. */
 .library-list {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   /* stretch, not start: every card in a row is the row's height, which is
@@ -983,8 +982,8 @@ button.active { color: var(--accent); }
      lazily-loaded covers started as a row of empty cells and jumped as each
      one landed. */
   aspect-ratio: auto 2 / 3;
-  width: auto; max-width: 100%; height: 180px;
-  border: 0; background: none;
+  flex: 0 0 auto; width: auto; max-width: 100%; height: 180px;
+  object-fit: cover; border-radius: 3px;
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .25));
 }
 /* Pinned to the size of a plausible cover instead of being left to fill its
@@ -999,8 +998,10 @@ button.active { color: var(--accent); }
      flat 120 spanned its whole track and the books missing their artwork
      became the widest things on the shelf: the one state the note below says
      this rule exists to prevent, reached at a real device width. */
-  width: min(120px, 95%); height: 180px; font-size: 26px;
+  width: min(120px, 95%); font-size: 26px; font-weight: 600; color: var(--muted);
   border: 1px solid var(--line); background: var(--panel);
+  /* Clipped, because a phone may inflate a glyph past its box. */
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .18));
 }
 .library-row .text {
@@ -1046,59 +1047,7 @@ button.active { color: var(--accent); }
 }
 .library-row .remove:hover { color: var(--warn); }
 
-/* ---- the shelf, while reading ---- */
-.shelf-panel .hint { margin: 8px 4px 4px; text-align: left; font-size: 12px; }
-
-.shelf-row {
-  display: flex; align-items: center; gap: 4px;
-  border-radius: 8px; margin-bottom: 4px;
-}
-.shelf-row.current { background: var(--bg); outline: 1px solid var(--line); }
-.shelf-row .pick {
-  flex: 1 1 auto; min-width: 0; text-align: left;
-  border: 0; background: none; padding: 8px; font-size: 14px;
-  display: flex; align-items: center; gap: 8px;
-}
-.shelf-row .pick .text {
-  flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px;
-}
-.shelf-row .pick .t {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600;
-}
-.shelf-row .pick .s { font-size: 12px; color: var(--muted); }
-.shelf-row .drop {
-  flex: 0 0 auto; border: 0; background: none; color: var(--muted);
-  padding: 8px 12px; font-size: 18px; line-height: 1;
-}
-.shelf-row .drop:hover { color: var(--warn); }
-
 .hint.build { opacity: .55; letter-spacing: .04em; }
-
-/* Cover thumbnails. object-fit keeps an odd aspect ratio from distorting;
-   the background shows while a large JPEG decodes.
-
-   Unscoped, so the SIZE travels with the class. renderRows is deliberately one
-   function serving two lists, and it hard-codes class="cover" with no size of
-   its own; when the dimensions lived only under .library-row and .shelf-row, a
-   third list using that same function would have got a placeholder collapsed
-   to nothing and the misalignment back, with nothing in the JS to say why. The
-   row rule below only ADJUSTS the default. */
-.cover {
-  flex: 0 0 auto; object-fit: cover; border-radius: 3px;
-  background: var(--bg); border: 1px solid var(--line);
-  width: 36px; height: 52px;
-}
-.shelf-row .cover { width: 26px; height: 38px; }
-
-/* No cover: the same frame with the title's first character in it, so a mixed
-   list keeps one left edge. Clipped, because a phone may inflate a glyph past
-   a box this small -- the bar's marks were exactly that bug. */
-.cover.blank {
-  display: flex; align-items: center; justify-content: center;
-  overflow: hidden; font-weight: 600; color: var(--muted);
-  font-size: 18px;
-}
-.shelf-row .cover.blank { font-size: 12px; }
 
 /* The reader's own status line. Empty most of the time, and floating just
    above the slip's place rather than sitting in it. Beside the slip in the
@@ -1114,24 +1063,6 @@ button.active { color: var(--accent); }
 }
 .status-line:empty { display: none; }
 .status-line.warn { background: var(--warn-bg); color: var(--warn); }
-
-/* Opening a file from the shelf. Sticky at the foot: the panel scrolls past
-   roughly six books, and a button that scrolls away is missing exactly when a
-   long library makes it most useful. The background is opaque so rows pass
-   underneath rather than through it. */
-.shelf-foot {
-  position: sticky; bottom: -16px; z-index: 1;
-  margin: 4px -16px -16px; padding: 8px 16px 16px;
-  background: var(--panel); border-top: 1px solid var(--line);
-}
-.shelf-panel .open-new {
-  width: 100%; justify-content: center; text-align: center;
-  border-color: transparent; background: transparent; font-weight: 600;
-}
-.shelf-panel .open-new:hover { background: var(--bg); color: var(--accent); }
-.shelf-panel .drag-hint {
-  margin: 8px 4px 0; text-align: center; font-size: 12px;
-}
 
 /* A user's standing preference, so it outranks the layout rules that set these
    transitions -- not a specificity race it can only keep losing. The phone's
@@ -1275,5 +1206,4 @@ button.active { color: var(--accent); }
   /* Width too, now that it is an icon floating in a corner rather than a
      full-width row: min-height alone left it 27px across. */
   .library-row .remove { min-width: 44px; }
-  .shelf-row .pick, .shelf-row .drop { min-height: 44px; }
 }

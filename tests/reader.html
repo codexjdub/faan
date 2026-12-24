@@ -264,7 +264,7 @@
       var STR = App.strings;
       t.check('a missing key shows itself rather than blank',
               STR.get('no.such.key') === 'no.such.key', STR.get('no.such.key'));
-      t.eq('placeholders are filled', STR.get('shelf.count', { n: 3 }), '這部裝置存了 3 本書。');
+      t.eq('placeholders are filled', STR.get('library.count', { n: 3, size: '' }), '這部裝置存了 3 本書。書不會離開這部裝置。');
       t.eq('an unknown placeholder is left alone',
            STR.get('status.opening', {}), '開啟《{title}》…');
       t.check('themes, presets and typefaces all resolve through it',

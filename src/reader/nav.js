@@ -1332,7 +1332,8 @@
         window.removeEventListener('touchstart', onTouchStart);
         window.removeEventListener('touchmove', onTouchMove);
         window.removeEventListener('touchend', onTouchEnd);
-        if (scrollTimer) { clearTimeout(scrollTimer); scrollTimer = null; }
+        /* Still waiting for the scroll to settle: that place is not saved yet. */
+        if (scrollTimer) { clearTimeout(scrollTimer); scrollTimer = null; persist(); }
         resources.revokeAll();
         mount.remove();
       }

@@ -64,9 +64,9 @@
  * themes, lighter in the dark ones, where going darker than #171614 tops out
  * at 1.16 even at pure black. They sat at 1.04 to 1.15 until 2026-09-08, which
  * is to say the chrome and the page were the same colour and every edge in the
- * app was carried by a hairline. Two marks were drawn in that gap and so could
- * not be seen at all: .toc a.current and .shelf-row.current both paint --bg on
- * a --panel ground. tests/library.html holds the three numbers.
+ * app was carried by a hairline. A mark was drawn in that gap and so could
+ * not be seen at all: .toc a.current paints --bg on a --panel ground.
+ * tests/library.html holds the three numbers.
  */
 /* Bare :root is 封面, the default, and 封面 asks for dark controls. Every theme
    on a light ground therefore has to ask for light ones, or it inherits those.
@@ -387,12 +387,12 @@ body {
 }
 .dropzone span { color: var(--muted); font-size: 14px; }
 /* Dragging is a mouse's gesture. A phone has nothing to drag from, and was
-   told to all the same, here and again at the foot of the shelf. Both halves
-   of the query: a touchscreen laptop still has the mouse. */
+   told to all the same. Both halves of the query: a touchscreen laptop still
+   has the mouse. */
 .dropzone .for-touch { display: none; margin-bottom: 0; }
 @media (hover: none) and (pointer: coarse) {
   .dropzone .for-touch { display: block; }
-  .dropzone .for-mouse, .shelf-panel .for-mouse { display: none; }
+  .dropzone .for-mouse { display: none; }
 }
 
 /* Once there are books they come first: the name and one button above them, the
@@ -593,9 +593,9 @@ button:disabled { opacity: .5; cursor: default; }
 
 /* ---- the windows ----
  *
- * The contents, the shelf, Aa, 文稿 and the report: one place, one width, one
- * look. The contents used to be a page from the left and the report a sheet
- * from below, for no reason that a reader could have given. */
+ * The contents, Aa, 轉換與匯出 and the report: one place, one width, one look.
+ * The contents used to be a page from the left and the report a sheet from
+ * below, for no reason that a reader could have given. */
 .window {
   --width: min(369px, calc(100vw - 24px));
   --stands: calc(var(--slip-top) + 12px);
@@ -610,7 +610,7 @@ button:disabled { opacity: .5; cursor: default; }
   overflow-y: auto; overscroll-behavior: contain;
 }
 /* Focused by the script, to put the keyboard inside it. Not a control. */
-.window:focus-visible { outline: none; }
+.window:focus-visible, .landing:focus-visible { outline: none; }
 
 /* ---- the contents ---- */
 .contents { display: flex; flex-direction: column; overflow: hidden; }
@@ -619,6 +619,8 @@ button:disabled { opacity: .5; cursor: default; }
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 4px; height: 66px; padding: 0; border: 0; border-radius: 12px;
   background: var(--bg); font-size: 12px;
+  /* The longest name takes two lines in English on the smallest screens. */
+  line-height: 1.35; text-align: center;
 }
 .tools button:hover { color: var(--accent); }
 /* To the window's own edges, so that rows go under them and not into thin air. */
@@ -696,7 +698,7 @@ button:disabled { opacity: .5; cursor: default; }
    those drafts also came close to 山 and 川 -- a hazard particular to a
    Chinese interface, where a mark that resembles a character is worse than one
    that resembles nothing. */
-#toggleShelf::before {
+#toShelf::before {
   --mark-ink: .7875;                                    /* 18.9 of 24 across */
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 7.6C9.8 5.6 6.4 5 3.6 5.4v12.4c2.8-.4 6.2.2 8.4 2.2'/%3E%3Cpath d='M12 7.6c2.2-2 5.6-2.6 8.4-2.2v12.4c-2.8-.4-6.2.2-8.4 2.2'/%3E%3Cpath d='M12 7.6V20'/%3E%3C/g%3E%3C/svg%3E");
 }
@@ -716,7 +718,7 @@ button:disabled { opacity: .5; cursor: default; }
   --mark-ink: .5958;                                    /* 14.3 of 24 across */
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 2.6h12v19l-6-5-6 5z' fill='none' stroke='%23000' stroke-width='2.3' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
-/* A page with its corner turned, which is what 文稿 names. Three other
+/* A page with its corner turned, for 轉換與匯出. Three other
    readings were drawn and each said something the panel does not: two offset
    pages is the universal COPY mark, not the original beside the conversion; a
    page with a downward arrow is DOWNLOAD, which is the half of this panel
@@ -860,7 +862,7 @@ button.active { color: var(--accent); }
 .keyhelp-panel dd { margin: 0; color: var(--fg); }
 .keyhelp-panel p { margin: 0; font-size: 12px; color: var(--muted); }
 
-/* ---- the reading settings and 文稿 ---- */
+/* ---- the reading settings and 轉換與匯出 ---- */
 .bar-panel { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 /* One row to a setting: its name on the left, and on the right whatever sets
    it. Under three headings, since what these change is the text, the page or
@@ -952,10 +954,7 @@ button.active { color: var(--accent); }
    drawn shelf edge; the books make it. The 1px frame gives way to a shadow
    for the same reason: cover art arrives with its own edge, and the shadow
    is what makes it read as an object standing up rather than a tile lying
-   flat.
-
-   The drawer's shelf is deliberately none of this -- see .shelf-row below.
-   That panel is where you switch books, not where you browse them. */
+   flat. */
 .library-list {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   /* stretch, not start: every card in a row is the row's height, which is
@@ -995,8 +994,8 @@ button.active { color: var(--accent); }
      lazily-loaded covers started as a row of empty cells and jumped as each
      one landed. */
   aspect-ratio: auto 2 / 3;
-  width: auto; max-width: 100%; height: 180px;
-  border: 0; background: none;
+  flex: 0 0 auto; width: auto; max-width: 100%; height: 180px;
+  object-fit: cover; border-radius: 3px;
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .25));
 }
 /* Pinned to the size of a plausible cover instead of being left to fill its
@@ -1011,8 +1010,10 @@ button.active { color: var(--accent); }
      flat 120 spanned its whole track and the books missing their artwork
      became the widest things on the shelf: the one state the note below says
      this rule exists to prevent, reached at a real device width. */
-  width: min(120px, 95%); height: 180px; font-size: 26px;
+  width: min(120px, 95%); font-size: 26px; font-weight: 600; color: var(--muted);
   border: 1px solid var(--line); background: var(--panel);
+  /* Clipped, because a phone may inflate a glyph past its box. */
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .18));
 }
 .library-row .text {
@@ -1058,59 +1059,7 @@ button.active { color: var(--accent); }
 }
 .library-row .remove:hover { color: var(--warn); }
 
-/* ---- the shelf, while reading ---- */
-.shelf-panel .hint { margin: 8px 4px 4px; text-align: left; font-size: 12px; }
-
-.shelf-row {
-  display: flex; align-items: center; gap: 4px;
-  border-radius: 8px; margin-bottom: 4px;
-}
-.shelf-row.current { background: var(--bg); outline: 1px solid var(--line); }
-.shelf-row .pick {
-  flex: 1 1 auto; min-width: 0; text-align: left;
-  border: 0; background: none; padding: 8px; font-size: 14px;
-  display: flex; align-items: center; gap: 8px;
-}
-.shelf-row .pick .text {
-  flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px;
-}
-.shelf-row .pick .t {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600;
-}
-.shelf-row .pick .s { font-size: 12px; color: var(--muted); }
-.shelf-row .drop {
-  flex: 0 0 auto; border: 0; background: none; color: var(--muted);
-  padding: 8px 12px; font-size: 18px; line-height: 1;
-}
-.shelf-row .drop:hover { color: var(--warn); }
-
 .hint.build { opacity: .55; letter-spacing: .04em; }
-
-/* Cover thumbnails. object-fit keeps an odd aspect ratio from distorting;
-   the background shows while a large JPEG decodes.
-
-   Unscoped, so the SIZE travels with the class. renderRows is deliberately one
-   function serving two lists, and it hard-codes class="cover" with no size of
-   its own; when the dimensions lived only under .library-row and .shelf-row, a
-   third list using that same function would have got a placeholder collapsed
-   to nothing and the misalignment back, with nothing in the JS to say why. The
-   row rule below only ADJUSTS the default. */
-.cover {
-  flex: 0 0 auto; object-fit: cover; border-radius: 3px;
-  background: var(--bg); border: 1px solid var(--line);
-  width: 36px; height: 52px;
-}
-.shelf-row .cover { width: 26px; height: 38px; }
-
-/* No cover: the same frame with the title's first character in it, so a mixed
-   list keeps one left edge. Clipped, because a phone may inflate a glyph past
-   a box this small -- the bar's marks were exactly that bug. */
-.cover.blank {
-  display: flex; align-items: center; justify-content: center;
-  overflow: hidden; font-weight: 600; color: var(--muted);
-  font-size: 18px;
-}
-.shelf-row .cover.blank { font-size: 12px; }
 
 /* The reader's own status line. Empty most of the time, and floating just
    above the slip's place rather than sitting in it. Beside the slip in the
@@ -1126,24 +1075,6 @@ button.active { color: var(--accent); }
 }
 .status-line:empty { display: none; }
 .status-line.warn { background: var(--warn-bg); color: var(--warn); }
-
-/* Opening a file from the shelf. Sticky at the foot: the panel scrolls past
-   roughly six books, and a button that scrolls away is missing exactly when a
-   long library makes it most useful. The background is opaque so rows pass
-   underneath rather than through it. */
-.shelf-foot {
-  position: sticky; bottom: -16px; z-index: 1;
-  margin: 4px -16px -16px; padding: 8px 16px 16px;
-  background: var(--panel); border-top: 1px solid var(--line);
-}
-.shelf-panel .open-new {
-  width: 100%; justify-content: center; text-align: center;
-  border-color: transparent; background: transparent; font-weight: 600;
-}
-.shelf-panel .open-new:hover { background: var(--bg); color: var(--accent); }
-.shelf-panel .drag-hint {
-  margin: 8px 4px 0; text-align: center; font-size: 12px;
-}
 
 /* A user's standing preference, so it outranks the layout rules that set these
    transitions -- not a specificity race it can only keep losing. The phone's
@@ -1287,7 +1218,6 @@ button.active { color: var(--accent); }
   /* Width too, now that it is an icon floating in a corner rather than a
      full-width row: min-height alone left it 27px across. */
   .library-row .remove { min-width: 44px; }
-  .shelf-row .pick, .shelf-row .drop { min-height: 44px; }
 }
 
 </style>
@@ -1300,7 +1230,7 @@ button.active { color: var(--accent); }
 <div id="wash" aria-hidden="true"></div>
 <div class="app" id="app">
 
-  <div id="landing" class="landing pending">
+  <div id="landing" class="landing pending" tabindex="-1">
     <h1>繁花似錦</h1>
     <p data-i18n="landing.blurb">Convert a simplified Chinese EPUB to traditional and read it right here.
        Your book never leaves this browser — nothing is uploaded.</p>
@@ -1328,7 +1258,7 @@ button.active { color: var(--accent); }
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.47</p>
+      <p class="hint build">v1.36.48</p>
     </div>
     <div id="error" class="error hidden"></div>
     <div id="status" class="status"></div>
@@ -1361,24 +1291,24 @@ button.active { color: var(--accent); }
     </div>
     <div class="ground fade" aria-hidden="true"></div>
 
-    <!-- Five windows, and they are the same window: one place, one width, one
+    <!-- Four windows, and they are the same window: one place, one width, one
          open at a time. -->
     <div class="window contents hidden" id="contents">
       <!-- Outside the part that scrolls. The list follows the chapter you are
            in, and at chapter 52 of 60 it would have taken these with it. -->
       <div class="tools">
-        <button id="toggleShelf" class="mark" type="button" aria-expanded="false"
-                aria-controls="shelfPanel" data-i18n-title="bar.shelf.title"><span
+        <button id="toShelf" class="mark" type="button"
+                data-i18n-title="bar.shelf.title"><span
                 data-i18n="bar.shelf">書架</span></button>
         <button id="toggleBookmark" class="mark" type="button" aria-pressed="false"
                 data-i18n-title="bar.bookmark.title"><span id="bookmarkWord"
                 data-i18n="bar.bookmark">加書籤</span></button>
-        <!-- 文稿: one button where 轉換 and 匯出 were two. They are one question
+        <!-- One button where 轉換 and 匯出 were two. They are one question
              asked twice: which written form of this book am I reading, and can
              I have a copy of it. -->
         <button id="docBtn" class="mark" type="button" aria-expanded="false"
-                aria-controls="docPanel" data-i18n-title="bar.doc.title"><span
-                data-i18n="bar.doc">文稿</span></button>
+                aria-controls="docPanel"><span
+                data-i18n="bar.doc">轉換與匯出</span></button>
       </div>
       <div class="lists" id="lists">
         <!-- ABOVE the contents, and hidden until there is one. Underneath, it
@@ -1443,24 +1373,6 @@ button.active { color: var(--accent); }
       <div class="split"></div>
       <label><span data-i18n="panel.format.title">匯出格式</span> <select id="exportFormat"></select></label>
       <button id="exportRun" class="primary" type="button" data-i18n="panel.export.run">匯出檔案</button>
-    </div>
-
-    <div class="window shelf-panel hidden" id="shelfPanel" tabindex="-1">
-      <div id="shelfList"></div>
-      <p class="hint" id="shelfNote"></p>
-      <!-- The only click or keyboard route to the file picker once a book is
-           open: the landing page holds the dropzone, and it is hidden while
-           reading. Dropping a file on the window has always worked, but
-           nothing said so.
-
-           Anchored to the foot of the panel, which scrolls once there are
-           more than about six books: the list leads, because the shelf sorts
-           most-recent-first and that is usually what you came for, and the
-           action stays put instead of scrolling out of reach. -->
-      <div class="shelf-foot">
-        <button id="openNew" type="button" class="open-new" data-i18n="shelf.open">開啟新書…</button>
-        <p class="hint drag-hint for-mouse" data-i18n="shelf.drag">也可以把 EPUB 拖進視窗</p>
-      </div>
     </div>
 
     <div id="reportPanel" class="window report hidden" tabindex="-1">
@@ -4545,7 +4457,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         window.removeEventListener('touchstart', onTouchStart);
         window.removeEventListener('touchmove', onTouchMove);
         window.removeEventListener('touchend', onTouchEnd);
-        if (scrollTimer) { clearTimeout(scrollTimer); scrollTimer = null; }
+        /* Still waiting for the scroll to settle: that place is not saved yet. */
+        if (scrollTimer) { clearTimeout(scrollTimer); scrollTimer = null; persist(); }
         resources.revokeAll();
         mount.remove();
       }
@@ -5399,13 +5312,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     'bar.shelf.title': ['已存的書', 'Books saved on this device'],
     'bar.toc': ['目錄', 'Contents'],
     'bar.aa.title': ['閱讀設定', 'Reading settings'],
-    /* One name for the conversion and the export together, since they are one
-       question: what this book is, and what you can take away. 轉換 named
-       only the first half and 匯出 only the second, and neither could hold
-       both. This button opens the window; the one inside writes the file,
-       and names the format, so this label does not. */
-    'bar.doc': ['文稿', 'Document'],
-    'bar.doc.title': ['轉換與匯出', 'Conversion and export'],
+    /* Both halves of the window, by name. It was 文稿, one word meant to hold
+       the two, and it told a reader neither. This button opens the window; the
+       one inside writes the file, and names the format, so this label does
+       not. */
+    'bar.doc': ['轉換與匯出', 'Convert & export'],
     'panel.export.run': ['匯出 {format}', 'Export {format}'],
     'panel.format.title': ['匯出格式', 'Export format'],
     'format.epub': ['EPUB', 'EPUB'],
@@ -5515,20 +5426,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     'toc.empty': ['這本書沒有目錄。', 'This book has no table of contents.'],
 
     /* ---- the shelf ---- */
-    'shelf.open': ['開啟新書…', 'Open a book…'],
-    'shelf.drag': ['也可以把 EPUB 拖進視窗', 'You can also drop an EPUB anywhere on this page'],
-    'shelf.count': ['這部裝置存了 {n} 本書。', '{n} books saved on this device.'],
-    'shelf.count.one': ['這部裝置存了 1 本書。', '1 book saved on this device.'],
-    'shelf.empty': ['還沒有存書。開過的書會留在這裡。',
-                    'No books yet. The ones you open are kept here.'],
     'shelf.remove': ['從這部裝置移除', 'Remove from this device'],
     /* Named, because the tooltip is not read aloud and "remove" on its own
        gives a screen reader no way to tell one row's button from another's. */
     'shelf.removeNamed': ['移除《{title}》', 'Remove {title}'],
     'shelf.reading': ['閱讀中', 'reading now'],
     'shelf.untitled': ['（未命名）', '(untitled)'],
-    /* The landing page's own note. Longer than the shelf's because there is
-       room for it there, and because it is the first thing a new reader sees. */
     'library.count': ['這部裝置存了 {n} 本書{size}。書不會離開這部裝置。',
                       '{n} books stored in this browser{size}. They never leave this device.'],
     'library.count.one': ['這部裝置存了 1 本書{size}。書不會離開這部裝置。',
@@ -6264,7 +6167,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.toggleSource.setAttribute('aria-pressed', String(!!original));
     el.banner.classList.toggle('hidden', !original);
     el.toggleMarks.disabled = original;
-    if (current.book) {
+    if (current.reader) {
       buildToc(current.book, current.reader, original);
       highlightToc(current.reader.state.path || '');
     }
@@ -6601,7 +6504,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     });
 
     buildToc(book, reader, reader.state.source === 'original');
-    setShelfOpen(false);
     /* Kept, so a language switch can rebuild the panel: the report is built
        in JS, and its heading is a data-i18n attribute, so without this the
        panel showed a translated heading over an untranslated body. */
@@ -6614,7 +6516,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       App.library.requestPersistence();
       App.library.save(book, buffer, filename).then(function (r) {
         if (!r.saved && r.reason) setStatus(r.reason, WARN_MS);
-        return renderLibrary().then(renderShelf);
+        return renderLibrary();
       });
     }
 
@@ -6665,7 +6567,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     setStatus(S('status.opening', { title: entry.title }));
     var ok = false;
     try {
-      var bytes = await App.library.load(entry.id);
+      var bytes = isCurrent(entry.id) ? current.buffer : await App.library.load(entry.id);
       if (!bytes) throw new Error(S('error.gone'));
       await loadBuffer(bytes, entry.title);
       ok = true;
@@ -6678,8 +6580,23 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return ok;
   }
 
-  async function storedBooks() {
-    try { return await App.library.list(); } catch (e) { return []; }
+  function isCurrent(id) {
+    return !!current.book && App.library.idFor(current.book) === id;
+  }
+
+  /* Every book there is to open: the stored ones, and the one you are in when
+     the browser would not store it. Without that, leaving it for the front
+     page would be losing it. */
+  async function allBooks() {
+    var books = [];
+    try { books = await App.library.list(); } catch (e) { /* none, then */ }
+    if (!current.book || books.some(function (b) { return isCurrent(b.id); })) return books;
+    return [currentEntry()].concat(books);
+  }
+  function currentEntry() {
+    var meta = current.book.metadata;
+    return { id: App.library.idFor(current.book), title: meta.title || current.filename,
+             language: meta.language, size: current.buffer.byteLength, unsaved: true };
   }
 
   /* The character that stands in for a missing cover.
@@ -6732,23 +6649,19 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return (Array.from(t)[0] || '').toUpperCase();
   }
 
-  /* The landing page's library and the reader's shelf are one list in two
-   * sets of clothes: same rows, same removal, different class names, subtitle
-   * and pick action. The class names stay distinct because the two are
-   * styled — and tested — separately. */
-  /* Blob URLs are per render and per list -- the two lists render
-     independently. Kept out of renderRows so the paths that return WITHOUT
-     rendering can release the previous batch too: removing your last book
-     returns early on an empty list, which used to leave that book's cover
+  /* Blob URLs are per render. Kept out of renderRows so the path that returns
+     WITHOUT rendering can release the previous batch too: removing your last
+     book returns early on an empty list, which used to leave that book's cover
      decoded and pinned for the life of the page. */
-  function releaseCovers(list) {
-    (list.__covers || []).forEach(URL.revokeObjectURL);
-    list.__covers = [];
+  var coverUrls = [];
+  function releaseCovers() {
+    coverUrls.forEach(URL.revokeObjectURL);
+    coverUrls = [];
   }
 
-  function renderRows(config, books, currentId) {
-    releaseCovers(config.list);
-    config.list.textContent = '';
+  function renderRows(books) {
+    releaseCovers();
+    el.libraryList.textContent = '';
     books.forEach(function (entry) {
       /* What this book is called, decided once. The initial used to come from
          the raw title while the name beside it used the fallback, so an
@@ -6757,11 +6670,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var shown = entry.title || S('shelf.untitled');
 
       var row = document.createElement('div');
-      row.className = config.row + (entry.id === currentId ? ' current' : '');
+      row.className = 'library-row';
 
       var pick = document.createElement('button');
       pick.type = 'button';
-      pick.className = config.pick;
+      pick.className = 'open';
 
       /* byteLength, not truthiness: a zero-length Uint8Array is an object and
          so is truthy, and a 0-byte cover.png in the manifest would take the
@@ -6774,14 +6687,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         img.loading = 'lazy';
         var url = URL.createObjectURL(
           new Blob([entry.cover], { type: entry.coverType || 'image/jpeg' }));
-        config.list.__covers.push(url);
+        coverUrls.push(url);
         img.src = url;
         pick.appendChild(img);
       } else {
-        /* A book with no cover still occupies the cover's box. Leaving it out
-           started the title 46px left of its neighbours' in the library list
-           and 34px in the shelf, so a list holding both kinds had no straight
-           edge to read down. */
+        /* A book with no cover still occupies the cover's box, or it would
+           not stand on the shelf with the others. */
         var blank = document.createElement('span');
         blank.className = 'cover blank';
         blank.setAttribute('aria-hidden', 'true');   /* the title is right beside it */
@@ -6789,37 +6700,36 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         pick.appendChild(blank);
       }
 
-      /* Title and subtitle share a column so the cover can sit beside them
-         rather than above: the shelf's button stacks its children. */
       var text = document.createElement('span');
       text.className = 'text';
       var name = document.createElement('span');
-      name.className = config.name;
+      name.className = 'name';
       name.textContent = shown;
       var meta = document.createElement('span');
-      meta.className = config.meta;
-      meta.textContent = config.subtitle(entry, currentId);
+      meta.className = 'meta';
+      var when = isCurrent(entry.id) ? S('shelf.reading') : formatWhen(entry.lastOpenedAt);
+      meta.textContent = formatSize(entry.size) + (when ? ' · ' + when : '');
       text.appendChild(name);
       text.appendChild(meta);
       pick.appendChild(text);
-      pick.addEventListener('click', function () { config.onPick(entry, row); });
+      pick.addEventListener('click', function () { openStored(entry, row); });
 
       var drop = document.createElement('button');
       drop.type = 'button';
-      drop.className = config.drop;
+      drop.className = 'remove';
       drop.textContent = '×';
       drop.title = S('shelf.remove');
       drop.setAttribute('aria-label', S('shelf.removeNamed', { title: shown }));
       drop.addEventListener('click', async function (ev) {
         ev.stopPropagation();
         await App.library.remove(entry.id);
+        if (isCurrent(entry.id)) current.book = current.buffer = null;
         await renderLibrary();
-        await renderShelf();
       });
 
       row.appendChild(pick);
       row.appendChild(drop);
-      config.list.appendChild(row);
+      el.libraryList.appendChild(row);
     });
   }
 
@@ -6851,7 +6761,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
   async function paintWash(books) {
     if (App.theme.current() !== 'cover') { clearWash(); return; }
-    if (!books) books = await storedBooks();
+    if (!books) books = await allBooks();
     /* The book you are in, and only that one: list() is sorted
        most-recently-opened first, so it is the first record. This used to walk
        on past a book with no cover to the next one that had one, which washed
@@ -6912,26 +6822,13 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   }
 
   async function renderLibrary() {
-    if (!App.library.available()) {
-      releaseCovers(el.libraryList); show(el.library, false); settleLanding(false);
-      await paintWash([]); return;
-    }
-
-    var books = await storedBooks();
+    var books = await allBooks();
     if (!books.length) {
-      releaseCovers(el.libraryList); show(el.library, false); settleLanding(false);
+      releaseCovers(); show(el.library, false); settleLanding(false);
       await paintWash([]); return;
     }
 
-    renderRows({
-      list: el.libraryList,
-      row: 'library-row', pick: 'open', name: 'name', meta: 'meta', drop: 'remove',
-      subtitle: function (entry) {
-        return formatSize(entry.size) +
-          (entry.lastOpenedAt ? ' · ' + formatWhen(entry.lastOpenedAt) : '');
-      },
-      onPick: openStored
-    }, books, null);
+    renderRows(books);
 
     /* Added up from the rows above, so the total IS the rows and can be
        checked by eye. It used to come from navigator.storage.estimate(),
@@ -6941,11 +6838,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
        a line that says it is reporting the books. Covers are stored beside a
        book but are not counted: they are not the book, and counting them
        would break the match with the rows. */
-    var bytes = books.reduce(function (n, b) { return n + (b.size || 0); }, 0);
-    el.libraryNote.textContent = S('library.count', {
-      n: books.length,
+    var stored = books.filter(function (b) { return !b.unsaved; });
+    var bytes = stored.reduce(function (n, b) { return n + (b.size || 0); }, 0);
+    el.libraryNote.textContent = stored.length ? S('library.count', {
+      n: stored.length,
       size: bytes ? S('library.usage', { size: formatSize(bytes) }) : ''
-    });
+    }) : App.library.reason();
     show(el.library, true);
     settleLanding(true);
     /* Handed the list this function already read, rather than reading it
@@ -6953,51 +6851,34 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     await paintWash(books);
   }
 
-  /* ---- the shelf, inside the reader ----
+  function nameLanding() { document.title = '繁花似錦 — ' + S('app.tagline'); }
+
+  /* ---- 書架: back to the front page ----
    *
-   * A window of its own rather than a part of the contents, though its button
-   * is there: "where am I in this book" and "which book" are different
-   * questions.
+   * The book is closed on the way, not left open behind it. On a phone the one
+   * document scrolls both, and a reader still listening would take the front
+   * page's scrolling for its own and save that as your place. Opening a book
+   * again takes about a tenth of a second.
+   *
+   * What it was made from stays in `current`: that is how the page knows which
+   * book you came from, and how one the browser would not store can still be
+   * gone back to.
    */
-  function setShelfOpen(open) {
-    el.shelfPanel.classList.toggle('hidden', !open);
-    el.toggleShelf.classList.toggle('active', open);
-    el.toggleShelf.setAttribute('aria-expanded', String(open));
-    if (open) renderShelf();
-  }
-
-  async function switchToBook(entry) {
-    if (current.book && App.library.idFor(current.book) === entry.id) {
-      setShelfOpen(false);
-      return;
-    }
-    if (await openStored(entry)) setShelfOpen(false);
-  }
-
-  async function renderShelf() {
-    if (!el.shelfPanel) return;
-    if (!App.library.available()) {
-      releaseCovers(el.shelfList);
-      el.shelfList.textContent = '';
-      el.shelfNote.textContent = App.library.reason();
-      return;
-    }
-
-    var books = await storedBooks();
-    var currentId = current.book ? App.library.idFor(current.book) : null;
-
-    renderRows({
-      list: el.shelfList,
-      row: 'shelf-row', pick: 'pick', name: 't', meta: 's', drop: 'drop',
-      subtitle: function (entry, id) {
-        return formatSize(entry.size) + (entry.id === id ? ' · ' + S('shelf.reading') : '');
-      },
-      onPick: switchToBook
-    }, books, currentId);
-
-    el.shelfNote.textContent = books.length
-      ? S('shelf.count', { n: books.length })
-      : S('shelf.empty');
+  async function showLanding() {
+    /* Drawn first, so the covers do not blink; but not waited for long, since
+       a browser may never answer about the shelf. */
+    await Promise.race([renderLibrary(),
+                        new Promise(function (r) { setTimeout(r, 500); })]);
+    if (!current.reader) return;
+    current.reader.destroy();
+    current.reader = null;
+    setStatus('');
+    show(el.chrome, false);
+    show(el.landing, true);
+    el.app.classList.remove('paged');
+    nameLanding();
+    window.scrollTo(0, 0);
+    el.landing.focus({ preventScroll: true });
   }
 
   function readFile(file) {
@@ -7059,11 +6940,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.bookmarkList = $('bookmarkList');
     el.toggleBookmark = $('toggleBookmark');
     el.bookmarkWord = $('bookmarkWord');
-    el.shelfPanel = $('shelfPanel');
-    el.shelfList = $('shelfList');
-    el.shelfNote = $('shelfNote');
-    el.toggleShelf = $('toggleShelf');
-    el.openNew = $('openNew');
     el.contents = $('contents');
     el.prev = $('prev');
     el.slip = $('slip');
@@ -7100,7 +6976,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     try { window.history.scrollRestoration = 'manual'; } catch (e) { /* ignore */ }
     App.strings.markDocument();
     App.strings.apply(document);
-    document.title = '繁花似錦 — ' + S('app.tagline');
+    nameLanding();
 
     /* Every option list is a named function, because each one has to be built
        twice: once at startup, and again whenever the interface language
@@ -7164,13 +7040,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     populatePresets();
 
     el.dropzone.addEventListener('click', function () { el.fileInput.click(); });
-    /* The shelf answers "which book", and opening a file is the same question.
-       The panel stays open behind the picker; loadBuffer closes it. */
-    el.openNew.addEventListener('click', function () { el.fileInput.click(); });
-    /* Opening the picker programmatically dispatches a click on the input,
-       which bubbles to the document handler and closed the shelf underneath.
-       Nothing needs this event beyond the input itself. */
-    el.fileInput.addEventListener('click', function (ev) { ev.stopPropagation(); });
     el.fileInput.addEventListener('change', function () {
       if (el.fileInput.files[0]) readFile(el.fileInput.files[0]);
       /* Or choosing the same file again would be no change, and say nothing. */
@@ -7200,12 +7069,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* Should the browser never answer about the shelf, the page still opens. */
     setTimeout(function () { el.landing.classList.remove('pending'); }, 1500);
 
-    /* Five windows in one place, so they share the rules: one open at a time,
-       any outside click closes them, and a click inside keeps them open. Three
+    /* Four windows in one place, so they share the rules: one open at a time,
+       any outside click closes them, and a click inside keeps them open. Two
        of the buttons are inside another window, which closes as theirs opens. */
     var dropdowns = [
       { btn: el.toggleContents, panel: el.contents, onOpen: revealCurrentInToc },
-      { btn: el.toggleShelf, panel: el.shelfPanel, onOpen: renderShelf },
       { btn: el.aaBtn, panel: el.aaPanel },
       { btn: el.docBtn, panel: el.docPanel },
       { btn: el.toggleReport, panel: el.reportPanel }
@@ -7244,6 +7112,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       entry.panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
     });
     document.addEventListener('click', function () { closeDropdowns(null); });
+    $('toShelf').addEventListener('click', function () {
+      closeDropdowns(null);
+      showLanding();
+    });
 
     /* A control that changes what you are looking at closes the panel, so you
        can see what it did. One that is adjusted by degrees -- the font size
@@ -7257,7 +7129,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       });
     });
 
-    el.preset.addEventListener('change', function () { current.presetId = el.preset.value; });
+    el.preset.addEventListener('change', function () {
+      current.presetId = el.presetTop.value = el.preset.value;
+    });
     /* For the page and for the file: what is exported is what was read. */
     el.toggleQuotes.addEventListener('click', function () {
       if (!current.reader) return;
@@ -7728,8 +7602,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       syncBookmark();
       if (api.renderPosition) api.renderPosition();
       renderLibrary();
-      renderShelf();
-      if (!current.reader) document.title = '繁花似錦 — ' + S('app.tagline');
+      if (!current.reader) nameLanding();
     }
 
     /* One button, two languages: press it and you are in the other one. Its own
@@ -7804,6 +7677,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     });
 
     document.addEventListener('keydown', function (ev) {
+      /* From the front page, back to the book it was opened from. */
+      if (ev.key === 'Escape' && !current.reader && current.book) {
+        openStored(currentEntry());
+        return;
+      }
       if (!current.reader || !el.landing.classList.contains('hidden')) return;
       if (current.keys && current.keys.helpVisible()) return;
       /* Escape, and nothing else. The arrows and PageUp/PageDown were bound
@@ -7836,9 +7714,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
              contentsOpen: function () { return !el.contents.classList.contains('hidden'); },
              focusOn: function () { return !!api.focusOn && api.focusOn(); },
              setFocus: function (on) { if (api.setFocus) api.setFocus(on); },
-             renderLibrary: renderLibrary, renderShelf: renderShelf,
-             initialOf: initialOf, repaintWash: paintWash,
-             setShelfOpen: setShelfOpen, switchToBook: switchToBook };
+             renderLibrary: renderLibrary, showLanding: showLanding,
+             initialOf: initialOf, repaintWash: paintWash };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

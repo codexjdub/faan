@@ -19,7 +19,7 @@
 <div id="wash" aria-hidden="true"></div>
 <div class="app" id="app">
 
-  <div id="landing" class="landing pending">
+  <div id="landing" class="landing pending" tabindex="-1">
     <h1>繁花似錦</h1>
     <p data-i18n="landing.blurb">Convert a simplified Chinese EPUB to traditional and read it right here.
        Your book never leaves this browser — nothing is uploaded.</p>
@@ -47,7 +47,7 @@
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.47</p>
+      <p class="hint build">v1.36.48</p>
     </div>
     <div id="error" class="error hidden"></div>
     <div id="status" class="status"></div>
@@ -80,24 +80,24 @@
     </div>
     <div class="ground fade" aria-hidden="true"></div>
 
-    <!-- Five windows, and they are the same window: one place, one width, one
+    <!-- Four windows, and they are the same window: one place, one width, one
          open at a time. -->
     <div class="window contents hidden" id="contents">
       <!-- Outside the part that scrolls. The list follows the chapter you are
            in, and at chapter 52 of 60 it would have taken these with it. -->
       <div class="tools">
-        <button id="toggleShelf" class="mark" type="button" aria-expanded="false"
-                aria-controls="shelfPanel" data-i18n-title="bar.shelf.title"><span
+        <button id="toShelf" class="mark" type="button"
+                data-i18n-title="bar.shelf.title"><span
                 data-i18n="bar.shelf">書架</span></button>
         <button id="toggleBookmark" class="mark" type="button" aria-pressed="false"
                 data-i18n-title="bar.bookmark.title"><span id="bookmarkWord"
                 data-i18n="bar.bookmark">加書籤</span></button>
-        <!-- 文稿: one button where 轉換 and 匯出 were two. They are one question
+        <!-- One button where 轉換 and 匯出 were two. They are one question
              asked twice: which written form of this book am I reading, and can
              I have a copy of it. -->
         <button id="docBtn" class="mark" type="button" aria-expanded="false"
-                aria-controls="docPanel" data-i18n-title="bar.doc.title"><span
-                data-i18n="bar.doc">文稿</span></button>
+                aria-controls="docPanel"><span
+                data-i18n="bar.doc">轉換與匯出</span></button>
       </div>
       <div class="lists" id="lists">
         <!-- ABOVE the contents, and hidden until there is one. Underneath, it
@@ -162,24 +162,6 @@
       <div class="split"></div>
       <label><span data-i18n="panel.format.title">匯出格式</span> <select id="exportFormat"></select></label>
       <button id="exportRun" class="primary" type="button" data-i18n="panel.export.run">匯出檔案</button>
-    </div>
-
-    <div class="window shelf-panel hidden" id="shelfPanel" tabindex="-1">
-      <div id="shelfList"></div>
-      <p class="hint" id="shelfNote"></p>
-      <!-- The only click or keyboard route to the file picker once a book is
-           open: the landing page holds the dropzone, and it is hidden while
-           reading. Dropping a file on the window has always worked, but
-           nothing said so.
-
-           Anchored to the foot of the panel, which scrolls once there are
-           more than about six books: the list leads, because the shelf sorts
-           most-recent-first and that is usually what you came for, and the
-           action stays put instead of scrolling out of reach. -->
-      <div class="shelf-foot">
-        <button id="openNew" type="button" class="open-new" data-i18n="shelf.open">開啟新書…</button>
-        <p class="hint drag-hint for-mouse" data-i18n="shelf.drag">也可以把 EPUB 拖進視窗</p>
-      </div>
     </div>
 
     <div id="reportPanel" class="window report hidden" tabindex="-1">

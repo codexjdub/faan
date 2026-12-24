@@ -56,13 +56,11 @@
     'bar.shelf.title': ['已存的書', 'Books saved on this device'],
     'bar.toc': ['目錄', 'Contents'],
     'bar.aa.title': ['閱讀設定', 'Reading settings'],
-    /* One name for the conversion and the export together, since they are one
-       question: what this book is, and what you can take away. 轉換 named
-       only the first half and 匯出 only the second, and neither could hold
-       both. This button opens the window; the one inside writes the file,
-       and names the format, so this label does not. */
-    'bar.doc': ['文稿', 'Document'],
-    'bar.doc.title': ['轉換與匯出', 'Conversion and export'],
+    /* Both halves of the window, by name. It was 文稿, one word meant to hold
+       the two, and it told a reader neither. This button opens the window; the
+       one inside writes the file, and names the format, so this label does
+       not. */
+    'bar.doc': ['轉換與匯出', 'Convert & export'],
     'panel.export.run': ['匯出 {format}', 'Export {format}'],
     'panel.format.title': ['匯出格式', 'Export format'],
     'format.epub': ['EPUB', 'EPUB'],
@@ -172,20 +170,12 @@
     'toc.empty': ['這本書沒有目錄。', 'This book has no table of contents.'],
 
     /* ---- the shelf ---- */
-    'shelf.open': ['開啟新書…', 'Open a book…'],
-    'shelf.drag': ['也可以把 EPUB 拖進視窗', 'You can also drop an EPUB anywhere on this page'],
-    'shelf.count': ['這部裝置存了 {n} 本書。', '{n} books saved on this device.'],
-    'shelf.count.one': ['這部裝置存了 1 本書。', '1 book saved on this device.'],
-    'shelf.empty': ['還沒有存書。開過的書會留在這裡。',
-                    'No books yet. The ones you open are kept here.'],
     'shelf.remove': ['從這部裝置移除', 'Remove from this device'],
     /* Named, because the tooltip is not read aloud and "remove" on its own
        gives a screen reader no way to tell one row's button from another's. */
     'shelf.removeNamed': ['移除《{title}》', 'Remove {title}'],
     'shelf.reading': ['閱讀中', 'reading now'],
     'shelf.untitled': ['（未命名）', '(untitled)'],
-    /* The landing page's own note. Longer than the shelf's because there is
-       room for it there, and because it is the first thing a new reader sees. */
     'library.count': ['這部裝置存了 {n} 本書{size}。書不會離開這部裝置。',
                       '{n} books stored in this browser{size}. They never leave this device.'],
     'library.count.one': ['這部裝置存了 1 本書{size}。書不會離開這部裝置。',

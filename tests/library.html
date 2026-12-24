@@ -225,9 +225,13 @@
       t.check('both books opened in the frame', !!W.App.ui.current.book,
               'loadBuffer failed: ' + (D.getElementById('error').textContent || 'no error shown'));
 
-      var rows = function () { return Array.prototype.slice.call(D.querySelectorAll('.shelf-row')); };
-      var titles = function () { return rows().map(function (r) { return r.querySelector('.t').textContent; }); };
-      var panel = function () { return D.getElementById('shelfPanel'); };
+      var rows = function () { return Array.prototype.slice.call(D.querySelectorAll('.library-row')); };
+      var titles = function () { return rows().map(function (r) { return r.querySelector('.name').textContent; }); };
+      var landing = D.getElementById('landing');
+      var onFront = function () {
+        return !landing.classList.contains('hidden') && D.getElementById('chrome').classList.contains('hidden');
+      };
+      var toFront = async function () { D.getElementById('toShelf').click(); await wait(200); };
 
       /* Labels come from one table: the markup carries keys and apply() fills
          them, so a second language is a column rather than a hunt. */
@@ -262,7 +266,7 @@
       });
       /* With the room for a word, the word is there to be seen, and is the
          name: a second one in aria-label could only come to disagree. */
-      ['toggleShelf', 'toggleBookmark', 'docBtn'].forEach(function (id) {
+      ['toShelf', 'toggleBookmark', 'docBtn'].forEach(function (id) {
         var tile = D.getElementById(id);
         t.check(id + ' shows its name', tile.textContent.trim() && !tile.hasAttribute('aria-label'),
                 tile.textContent.trim() || 'no word');
@@ -397,63 +401,26 @@
            D.getElementById('slip').textContent.indexOf('%'), -1);
 
       t.eq('the shelf comes first among the contents',
-           D.querySelector('.contents button').id, 'toggleShelf');
-      t.check('the shelf starts closed', panel().classList.contains('hidden'), 'open at load');
+           D.querySelector('.contents button').id, 'toShelf');
+      t.check('a book is open, so the front page is away', !onFront(), 'both showing');
+      D.getElementById('toggleContents').click();
+      await toFront();
+      t.check('its button goes to the front page', onFront(), 'still in the book');
+      t.check('and puts the contents away', !W.App.ui.contentsOpen(), 'still open');
+      t.eq('both books are there, the one you came from first', titles().join(), '第二本書,第一本書');
+      t.eq('and only that one is marked',
+           rows().map(function (r) { return /閱讀中/.test(r.textContent); }).join(), 'true,false');
+      t.check('the tab is named for the app again', /^繁花似錦 — /.test(D.title), D.title);
+      t.eq('and the keyboard has come along', D.activeElement.id, 'landing');
 
-      D.getElementById('toggleShelf').click();
-      await wait(200);
-      t.check('the button opens it', !panel().classList.contains('hidden'), 'did not open');
-      t.check('in place of the contents', !W.App.ui.contentsOpen(), 'both are open');
-      t.eq('both books are on the shelf', rows().length, 2);
-      t.check('the book being read is marked',
-              rows().some(function (r) { return r.classList.contains('current'); }), 'none marked');
-
-      /* A book with no cover still takes the cover's box, or the titles in a
-         mixed list start at two different x positions -- 34px apart here (a
-         26px thumbnail and an 8px gap; it is 46px in the library list, whose
-         cover and gap are both bigger), which is every row without artwork
-         jutting left. Row is compared against row inside one render rather
-         than against a pixel figure, so the machine's fonts cannot decide it;
-         and the width is asserted FIRST because two rows in a hidden panel
-         both measure zero and would agree perfectly.
-
-         The measuring is inside the shape check because t.check RECORDS a
-         failure and returns -- it does not throw. A missing row would
-         therefore reach getBoundingClientRect on undefined, and that
-         TypeError unwinds to the page's catch, taking the ~25 assertions
-         after this one with it. */
-      var covered = rows().filter(function (r) { return !!r.querySelector('img.cover'); })[0];
-      var bare = rows().filter(function (r) { return !r.querySelector('img.cover'); })[0];
-      t.check('the two fixtures differ: one has a cover, one has none',
-              !!covered && !!bare, 'both rows came out the same');
-      if (covered && bare) {
-        var titleLeft = function (r) { return r.querySelector('.t').getBoundingClientRect().left; };
-        t.check('the shelf is really laid out', titleLeft(covered) > 0, 'rows measure zero');
-        t.eq('a coverless title lines up with a covered one',
-             Math.round(titleLeft(bare)), Math.round(titleLeft(covered)));
-        t.check('because the empty slot is still drawn',
-                !!bare.querySelector('.cover.blank'), 'no placeholder in the row');
-      }
-
-      /* The other half of renderRows. The library list has its own cover size
-         and its own gap, so a rule scoped to .shelf-row could keep this green
-         while the landing page came apart. It is hidden once a book is open --
-         and a hidden row measures zero, which would agree with anything -- so
-         it is shown for the measurement and put back. */
-      await W.App.ui.renderLibrary();
-      var landing = D.getElementById('landing');
-      var landingWasHidden = landing.classList.contains('hidden');
-      landing.classList.remove('hidden');
       var libRows = Array.prototype.slice.call(D.querySelectorAll('.library-row'));
       var libCovered = libRows.filter(function (r) { return !!r.querySelector('img.cover'); })[0];
       var libBare = libRows.filter(function (r) { return !r.querySelector('img.cover'); })[0];
       t.check('the landing list holds one of each as well',
               !!libCovered && !!libBare, libRows.length + ' row(s)');
       if (libCovered && libBare) {
-        /* The landing list is a shelf, not rows, so "lines up" means something
-           different here than it does in the window above: the two books are
-           in different grid cells and their titles are SUPPOSED to start at
-           different x. What has to hold is the shelf line -- every cover slot,
+        /* A shelf, not rows: the two books are in different grid cells and
+           their titles are SUPPOSED to start at different x. What has to hold is the shelf line -- every cover slot,
            art or placeholder, the same height and ending at the same y, which
            is what makes them read as standing on something. */
         var slot = function (r) { return r.querySelector('.cover').getBoundingClientRect(); };
@@ -554,13 +521,6 @@
         drop.blur();
         libCovered.querySelector('.open').blur();
       }
-      /* The shelf opened while reading is the other half of renderRows and must NOT have become a
-         shelf: it is a narrow panel for switching books, and a grid in it
-         would be a worse list. */
-      t.eq('the one opened while reading keeps its list',
-           W.getComputedStyle(D.getElementById('shelfList')).display, 'block');
-      if (landingWasHidden) landing.classList.add('hidden');
-
       /* A 0-byte cover.png is still an object, so a truthiness test took the
          image branch and drew an empty frame with no initial in it -- the
          degraded row this change exists to remove. The list is stubbed rather
@@ -571,13 +531,13 @@
         return [{ id: 'zero', title: '空封面', size: 1,
                   cover: new W.Uint8Array(0), coverType: 'image/png' }];
       };
-      await W.App.ui.renderShelf();
-      var zeroRow = D.querySelector('.shelf-row');
+      await W.App.ui.renderLibrary();
+      var zeroRow = rows()[titles().indexOf('空封面')];
       t.check('a zero-byte cover falls back to the placeholder',
               !!(zeroRow && zeroRow.querySelector('.cover.blank')),
               'drew an empty image instead');
       W.App.library.list = realList;
-      await W.App.ui.renderShelf();
+      await W.App.ui.renderLibrary();
       t.eq('and the real shelf comes back', rows().length, 2);
 
       /* 《圍城》 filed under 《, and every English title that opens with an
@@ -617,83 +577,86 @@
 
       // switch
       var target = rows()[titles().indexOf('第一本書')];
-      target.querySelector('.pick').click();
+      target.querySelector('.open').click();
       await wait(900);
       t.eq('picking another book switches to it',
            W.App.ui.current.book.metadata.title, '第一本書');
-      t.check('and closes the shelf behind it',
-              panel().classList.contains('hidden'), 'shelf stayed open');
+      t.check('and the front page goes', !onFront(), 'stayed');
 
-      // clicking away dismisses it
-      D.getElementById('toggleShelf').click();
-      await wait(120);
-      D.body.click();
-      await wait(120);
-      t.check('clicking outside closes the shelf',
-              panel().classList.contains('hidden'), 'still open');
+      /* A press on the book you came from, and Escape, both go back to it. */
+      await toFront();
+      rows()[0].querySelector('.open').click();
+      await wait(500);
+      t.eq('the book you came from opens again',
+           !onFront() && W.App.ui.current.book.metadata.title, '第一本書');
+      await toFront();
+      D.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(500);
+      t.eq('and Escape goes back to it too',
+           !onFront() && W.App.ui.current.book.metadata.title, '第一本書');
+
+      /* What the front page is set to convert to is what the book opens in, and
+         轉換與匯出 has to say the same. It went on naming the one before. */
+      await toFront();
+      var preset = D.getElementById('preset'), presetWas = preset.value;
+      preset.value = Array.prototype.filter.call(preset.options, function (o) {
+        return o.value !== presetWas;
+      })[0].value;
+      preset.dispatchEvent(new W.Event('change'));
+      t.eq('轉換與匯出 names the conversion the front page was set to',
+           D.getElementById('presetTop').value, preset.value);
+      preset.value = presetWas;
+      preset.dispatchEvent(new W.Event('change'));
 
       // remove one that is not open
-      D.getElementById('toggleShelf').click();
-      await wait(200);
       var other = rows()[titles().indexOf('第二本書')];
-      other.querySelector('.drop').click();
+      other.querySelector('.remove').click();
       await wait(400);
-      t.eq('removing a book drops it from the shelf', rows().length, 1);
-      t.eq('and the current book keeps reading',
-           W.App.ui.current.book.metadata.title, '第一本書');
+      t.eq('removing a book drops it from the shelf', titles().join(), '第一本書');
+      t.check('and the other is still the one you came from',
+              /閱讀中/.test(rows()[0].textContent), rows()[0].textContent);
 
-      // remove the one being read
-      rows()[0].querySelector('.drop').click();
+      // remove the one you came from
+      rows()[0].querySelector('.remove').click();
       await wait(400);
-      t.eq('the open book can be removed too', rows().length, 0);
-      t.check('and the reader carries on',
-              !!W.App.ui.current.reader.content.querySelector('p'), 'reader broke');
-      /* The landing page holds the dropzone and is hidden while reading, so the
-         shelf carries the only click or keyboard route to the file picker.
-         Opening it programmatically dispatches a click on the input, which
-         bubbles -- and used to close the shelf out from under the button. */
-      /* Toggling blind depends on whatever the previous assertion left open. */
-      var setShelf = function (open) {
-        if (panel().classList.contains('hidden') === open) {
-          D.getElementById('toggleShelf').click();
-        }
-      };
-      setShelf(true);
-      await wait(150);
-      var openNew = D.getElementById('openNew');
+      t.eq('that one can be removed too', rows().filter(function (r) { return r.getClientRects().length; }).length, 0);
+      t.check('leaving the empty front page', onFront() && !landing.classList.contains('has-books'),
+              landing.className);
+      D.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(200);
+      t.check('and nothing to go back to', onFront(), 'a removed book came back');
+
+      /* A book the browser would not store: too large, or no storage at all.
+         Leaving it for the front page must not be losing it. */
+      var realSave = W.App.library.save;
+      W.App.library.save = async function () { return { saved: false, reason: 'no room' }; };
+      await W.App.ui.loadBuffer(await make('存不下的書', 6, null, W.JSZip), 'big.epub');
+      await wait(200);
+      await toFront();
+      t.eq('a book that could not be stored is still there', titles().join(), '存不下的書');
+      t.check('and is not counted as stored',
+              !/存了/.test(D.getElementById('libraryNote').textContent),
+              D.getElementById('libraryNote').textContent);
+      rows()[0].querySelector('.open').click();
+      await wait(500);
+      t.eq('and can be gone back to',
+           !onFront() && W.App.ui.current.book.metadata.title, '存不下的書');
+      W.App.library.save = realSave;
+      await toFront();
+      rows()[0].querySelector('.remove').click();
+      await wait(200);
+
       var picks = 0;
-      D.getElementById('fileInput').addEventListener('click', function () { picks++; });
-      t.check('the shelf offers a way to open a file',
-              !!openNew && openNew.getClientRects().length > 0, 'missing or hidden');
-      /* At the foot, and sticky: the panel scrolls past roughly six books, so a
-         button at either plain end goes missing -- the top one when you scroll
-         down, the bottom one until you do. The list leads because the shelf is
-         sorted most-recent-first. */
-      var foot = D.querySelector('.shelf-foot');
-      t.check('it sits below the list', !!foot &&
-              (foot.compareDocumentPosition(D.getElementById('shelfList')) &
-               Node.DOCUMENT_POSITION_PRECEDING) !== 0,
-              'the action is above the books');
-      t.eq('and stays put while the list scrolls',
-           W.getComputedStyle(foot).position, 'sticky');
-      openNew.click();
-      await wait(150);
-      t.eq('it opens the picker', picks, 1);
-      t.check('and the shelf stays open behind it',
-              !panel().classList.contains('hidden'), 'shelf closed itself');
-
-      setShelf(true);
-      await wait(120);
-      t.check('the empty shelf explains itself',
-              /還沒有存書/.test(D.getElementById('shelfNote').textContent),
-              D.getElementById('shelfNote').textContent);
+      D.getElementById('fileInput').addEventListener('click', function (ev) { picks++; ev.preventDefault(); });
+      D.getElementById('dropzone').click();
+      t.eq('the front page opens the picker', picks, 1);
 
       /* ---- the palette scale ----
          Every theme has to hold the same three relationships or the chrome and
          the page are the same colour and every edge in the app rests on a
          hairline, which is what all seven did until 2026-09-08: panel/bg ran
          from 1.04 in 明亮 to 1.15, and the two marks drawn in that gap --
-         .toc a.current and .shelf-row.current, both --bg on a --panel ground --
+         .toc a.current, --bg on a --panel ground --
          could not be seen at all.
 
          Read out of the stylesheet rather than off a rendered element, because
