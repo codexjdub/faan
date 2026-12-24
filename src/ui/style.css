@@ -239,14 +239,16 @@
    On a phone this reader deliberately lets the DOCUMENT scroll, so that Safari
    collapses its own chrome -- and a document sitting at scroll-top is exactly
    what iOS turns into pull-to-refresh, so scrolling up out of a chapter
-   reloaded the app. `contain` keeps the rubber band and stops the reload.
+   reloaded the app. `contain` would stop the reload and keep the rubber band;
+   `none` drops the band too, because a swipe at the foot of a chapter had to
+   wait most of a second for it to spring back before the next could open.
 
    overflow-anchor is off for the neighbouring reason: crossing a chapter
    boundary replaces the content underneath the scroller, and a browser that
    re-anchors to what used to be there puts the reader somewhere in the middle
    of a chapter it has never seen. */
 html {
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: none;
   overflow-anchor: none;
 }
 
@@ -736,7 +738,10 @@ button:disabled { opacity: .5; cursor: default; }
   min-height: 100%;
   padding-top: calc(var(--cap) + 12px);
   padding-bottom: calc(var(--slip-top) + 20px);
+  transition: opacity .1s;
 }
+/* On its way out, for the chapter after it. */
+.reader-mount.leaving { opacity: 0; }
 
 /* ---- report ---- */
 .report-head {
@@ -1078,7 +1083,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
    rules come later in the file and won it that way. !important so the next
    rule that animates a strip cannot quietly take this back either. */
 @media (prefers-reduced-motion: reduce) {
-  .slip, .fade, .originalBanner { transition: none !important; }
+  .slip, .fade, .originalBanner, .reader-mount { transition: none !important; }
 }
 
 /* ---------------------------------------------------------------------------

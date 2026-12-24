@@ -251,14 +251,16 @@
    On a phone this reader deliberately lets the DOCUMENT scroll, so that Safari
    collapses its own chrome -- and a document sitting at scroll-top is exactly
    what iOS turns into pull-to-refresh, so scrolling up out of a chapter
-   reloaded the app. `contain` keeps the rubber band and stops the reload.
+   reloaded the app. `contain` would stop the reload and keep the rubber band;
+   `none` drops the band too, because a swipe at the foot of a chapter had to
+   wait most of a second for it to spring back before the next could open.
 
    overflow-anchor is off for the neighbouring reason: crossing a chapter
    boundary replaces the content underneath the scroller, and a browser that
    re-anchors to what used to be there puts the reader somewhere in the middle
    of a chapter it has never seen. */
 html {
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: none;
   overflow-anchor: none;
 }
 
@@ -748,7 +750,10 @@ button:disabled { opacity: .5; cursor: default; }
   min-height: 100%;
   padding-top: calc(var(--cap) + 12px);
   padding-bottom: calc(var(--slip-top) + 20px);
+  transition: opacity .1s;
 }
+/* On its way out, for the chapter after it. */
+.reader-mount.leaving { opacity: 0; }
 
 /* ---- report ---- */
 .report-head {
@@ -1090,7 +1095,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
    rules come later in the file and won it that way. !important so the next
    rule that animates a strip cannot quietly take this back either. */
 @media (prefers-reduced-motion: reduce) {
-  .slip, .fade, .originalBanner { transition: none !important; }
+  .slip, .fade, .originalBanner, .reader-mount { transition: none !important; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -1343,7 +1348,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.56</p>
+      <p class="hint build">v1.36.57</p>
     </div>
   </div>
 
@@ -4319,6 +4324,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       /* Swiping again because nothing has happened yet is not a change of mind. */
       pull = waiting && inReader(ev.target) ? need : 0;
       waiting = false;
+      if (!pull) fadeOut(false);
       chosen = selected();
     }
     function onTouchMove(ev) {
@@ -4334,19 +4340,33 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       onTouchCancel();
       /* Dragging a selection out is not a swipe; swiping with one made earlier is. */
       var text = far && selected();
-      if (far && (!text || text === chosen)) atRest(turnByTouch);
+      var turning = far && (!text || text === chosen);
+      fadeOut(turning);
+      if (turning) atRest(turnByTouch);
     }
     /* The phone took the gesture for its own, going to the Home Screen say. */
-    function onTouchCancel() { touchY = null; pull = 0; }
+    function onTouchCancel() { touchY = null; pull = 0; fadeOut(false); }
+
+    /* The answer to letting go, given at once: how long the page then takes to
+       come to rest is up to the phone. */
+    function fadeOut(on) { mount.classList.toggle('leaving', on); }
 
     function atRest(then) {
       var touch = touches, from = state.index, was = null, looks = 0;
       waiting = true;
       (function look() {
         if (touch !== touches) return;
-        if (!mount.isConnected || state.index !== from || !atChapterEnd()) { waiting = false; return; }
+        if (!mount.isConnected || state.index !== from || !atChapterEnd()) {
+          waiting = false;
+          fadeOut(false);
+          return;
+        }
         var at = scroll.top();
-        if ((at === was && !scroll.stretched()) || ++looks > 16) { waiting = false; return then(); }
+        /* A tenth of a second at the least: the time the text takes to go. */
+        if ((++looks > 2 && at === was && !scroll.stretched()) || looks > 16) {
+          waiting = false;
+          return then();
+        }
         was = at;
         setTimeout(look, 50);
       })();
@@ -4359,7 +4379,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       frozen = scroll;
       frozen.freeze(true);
       thaw = setTimeout(unfreeze, EDGE_HOLD);
-      next();
+      /* Whether or not there was a chapter to be had, or the page stays blank. */
+      next().finally(function () { fadeOut(false); });
     }
     function unfreeze() {
       clearTimeout(thaw);

@@ -1109,6 +1109,7 @@
       /* Swiping again because nothing has happened yet is not a change of mind. */
       pull = waiting && inReader(ev.target) ? need : 0;
       waiting = false;
+      if (!pull) fadeOut(false);
       chosen = selected();
     }
     function onTouchMove(ev) {
@@ -1124,19 +1125,33 @@
       onTouchCancel();
       /* Dragging a selection out is not a swipe; swiping with one made earlier is. */
       var text = far && selected();
-      if (far && (!text || text === chosen)) atRest(turnByTouch);
+      var turning = far && (!text || text === chosen);
+      fadeOut(turning);
+      if (turning) atRest(turnByTouch);
     }
     /* The phone took the gesture for its own, going to the Home Screen say. */
-    function onTouchCancel() { touchY = null; pull = 0; }
+    function onTouchCancel() { touchY = null; pull = 0; fadeOut(false); }
+
+    /* The answer to letting go, given at once: how long the page then takes to
+       come to rest is up to the phone. */
+    function fadeOut(on) { mount.classList.toggle('leaving', on); }
 
     function atRest(then) {
       var touch = touches, from = state.index, was = null, looks = 0;
       waiting = true;
       (function look() {
         if (touch !== touches) return;
-        if (!mount.isConnected || state.index !== from || !atChapterEnd()) { waiting = false; return; }
+        if (!mount.isConnected || state.index !== from || !atChapterEnd()) {
+          waiting = false;
+          fadeOut(false);
+          return;
+        }
         var at = scroll.top();
-        if ((at === was && !scroll.stretched()) || ++looks > 16) { waiting = false; return then(); }
+        /* A tenth of a second at the least: the time the text takes to go. */
+        if ((++looks > 2 && at === was && !scroll.stretched()) || looks > 16) {
+          waiting = false;
+          return then();
+        }
         was = at;
         setTimeout(look, 50);
       })();
@@ -1149,7 +1164,8 @@
       frozen = scroll;
       frozen.freeze(true);
       thaw = setTimeout(unfreeze, EDGE_HOLD);
-      next();
+      /* Whether or not there was a chapter to be had, or the page stays blank. */
+      next().finally(function () { fadeOut(false); });
     }
     function unfreeze() {
       clearTimeout(thaw);
