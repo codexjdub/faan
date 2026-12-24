@@ -1014,8 +1014,10 @@
        room and has to decide whether to stop dead or carry on. A different
        question from atBookEnd, which asks about the last chapter. */
     function atChapterEnd() {
-      if (scroll.kind === 'paged') return atLastPage();
-      return scroll.top() + scroll.extent() >= scroll.contentExtent() - 2;
+      /* Not from extent(), which leaves out the room kept clear above the text:
+         on a phone the sum came up short by that much, and the foot of a chapter
+         was never reached. */
+      return scroll.kind === 'paged' ? atLastPage() : scroll.atEnd();
     }
 
     function atChapterStart() { return scroll.top() <= 2; }
@@ -1268,9 +1270,7 @@
     }
 
     /* The foot of the last chapter, however the book is being read. */
-    function finished() {
-      return atBookEnd() && (scroll.atEnd ? scroll.atEnd() : atLastPage());
-    }
+    function finished() { return atBookEnd() && atChapterEnd(); }
 
     return {
       state: state,

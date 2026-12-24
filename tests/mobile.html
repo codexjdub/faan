@@ -1730,6 +1730,38 @@
 
       RW.scrollTo(0, RD.documentElement.scrollHeight); await wait(600);
       var rEnd = rTop();
+      /* Pulling on past the foot of a chapter, on a page with room kept clear
+         above its text. Without that room this always worked, which is how it
+         came to be broken on every phone and in no test. */
+      var pull = async function (px) {
+        var m = RW.App.ui.current.reader.mount;
+        var send = function (type, y) {
+          var ev = new RW.Event(type, { bubbles: true });
+          ev.touches = y === null ? [] : [{ clientY: y }];
+          m.dispatchEvent(ev);
+        };
+        send('touchstart', 700);
+        for (var y = 0; y <= px; y += 20) send('touchmove', 700 - y);
+        send('touchend', null);
+        await wait(250);
+        return RW.App.ui.current.reader.state.index;
+      };
+      await RW.App.ui.current.reader.show(0); await wait(120);
+      t.check('the page keeps some room clear above the text',
+              parseFloat(RW.getComputedStyle(RW.App.ui.current.reader.mount).paddingTop) > 2, 'none');
+      RW.scrollTo(0, 300); await wait(120);
+      t.eq('a pull part way through a chapter only scrolls', await pull(400), 0);
+      RW.scrollTo(0, RD.scrollingElement.scrollHeight); await wait(120);
+      t.eq('a short one at the foot of it does nothing', await pull(100), 0);
+      await wait(600);          // long enough for the two not to be added up
+      t.eq('a long one goes on into the next', await pull(260), 1);
+      t.eq('at its head', rTop(), 0);
+      RW.scrollTo(0, 500); await wait(120);
+      t.eq('and is held there against what is left of the movement', rTop(), 0);
+      await pull(0);
+      RW.scrollTo(0, 500); await wait(120);
+      t.eq('until the next touch', rTop(), 500);
+
       /* The end of the book: petals, once. This one has a chapter, and the foot
          of it is where the reader now is. */
       var petals = function () { return RD.querySelectorAll('.petal').length; };

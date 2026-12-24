@@ -1343,7 +1343,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.53</p>
+      <p class="hint build">v1.36.54</p>
     </div>
   </div>
 
@@ -4224,8 +4224,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
        room and has to decide whether to stop dead or carry on. A different
        question from atBookEnd, which asks about the last chapter. */
     function atChapterEnd() {
-      if (scroll.kind === 'paged') return atLastPage();
-      return scroll.top() + scroll.extent() >= scroll.contentExtent() - 2;
+      /* Not from extent(), which leaves out the room kept clear above the text:
+         on a phone the sum came up short by that much, and the foot of a chapter
+         was never reached. */
+      return scroll.kind === 'paged' ? atLastPage() : scroll.atEnd();
     }
 
     function atChapterStart() { return scroll.top() <= 2; }
@@ -4478,9 +4480,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     }
 
     /* The foot of the last chapter, however the book is being read. */
-    function finished() {
-      return atBookEnd() && (scroll.atEnd ? scroll.atEnd() : atLastPage());
-    }
+    function finished() { return atBookEnd() && atChapterEnd(); }
 
     return {
       state: state,
