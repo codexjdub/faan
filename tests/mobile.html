@@ -1733,34 +1733,62 @@
       /* Pulling on past the foot of a chapter, on a page with room kept clear
          above its text. Without that room this always worked, which is how it
          came to be broken on every phone and in no test. */
-      var pull = async function (px) {
-        var m = RW.App.ui.current.reader.mount;
-        var send = function (type, y) {
-          var ev = new RW.Event(type, { bubbles: true });
-          ev.touches = y === null ? [] : [{ clientY: y }];
-          m.dispatchEvent(ev);
-        };
-        send('touchstart', 700);
-        for (var y = 0; y <= px; y += 20) send('touchmove', 700 - y);
-        send('touchend', null);
-        await wait(250);
+      var finger = function (type, y) {
+        var ev = new RW.Event(type, { bubbles: true });
+        ev.touches = y === undefined ? [] : [{ clientY: y }];
+        RW.App.ui.current.reader.mount.dispatchEvent(ev);
+      };
+      var drag = function (px) {
+        finger('touchstart', 700);
+        for (var y = 0; y <= px; y += 20) finger('touchmove', 700 - y);
+      };
+      var chapterAfter = async function (ms) {
+        await wait(ms);
         return RW.App.ui.current.reader.state.index;
       };
+      var rDoc = RD.scrollingElement;
+      var toFoot = async function () { RW.scrollTo(0, rDoc.scrollHeight); await wait(120); };
       await RW.App.ui.current.reader.show(0); await wait(120);
       t.check('the page keeps some room clear above the text',
               parseFloat(RW.getComputedStyle(RW.App.ui.current.reader.mount).paddingTop) > 2, 'none');
       RW.scrollTo(0, 300); await wait(120);
-      t.eq('a pull part way through a chapter only scrolls', await pull(400), 0);
-      RW.scrollTo(0, RD.scrollingElement.scrollHeight); await wait(120);
-      t.eq('a short one at the foot of it does nothing', await pull(100), 0);
-      await wait(600);          // long enough for the two not to be added up
-      t.eq('a long one goes on into the next', await pull(260), 1);
+      drag(400); finger('touchend');
+      t.eq('a pull part way through a chapter only scrolls', await chapterAfter(300), 0);
+      await toFoot();
+      drag(100); finger('touchend'); drag(100); finger('touchend');
+      t.eq('two short ones at the foot of it are not a long one', await chapterAfter(300), 0);
+      drag(260); finger('touchmove', 690); finger('touchend');
+      t.eq('one taken back before letting go does nothing', await chapterAfter(300), 0);
+      drag(260); finger('touchcancel'); finger('touchend');
+      t.eq('nor one the phone took for itself', await chapterAfter(300), 0);
+
+      /* The page belongs to the phone until it stops. This one says it is still
+         stretched past its end, as an iPhone's does while it springs back. */
+      drag(260);
+      t.eq('a long one turns nothing while the finger is down', await chapterAfter(300), 0);
+      var past = rTop() + 60, putBack = 0;
+      Object.defineProperty(rDoc, 'scrollTop', { configurable: true,
+        get: function () { return past; }, set: function () { putBack++; } });
+      finger('touchend');
+      t.eq('nor while the page springs back', await chapterAfter(300), 0);
+      t.eq('and nothing pushes it about meanwhile', putBack, 0);
+      delete rDoc.scrollTop;
+      t.eq('and then goes on into the next', await chapterAfter(300), 1);
       t.eq('at its head', rTop(), 0);
+      t.eq('where a glide cannot carry it off', RW.getComputedStyle(rDoc).overflowY, 'hidden');
+      finger('touchstart', 700); finger('touchend');
+      t.check('until the next touch', RW.getComputedStyle(rDoc).overflowY !== 'hidden', 'still held');
       RW.scrollTo(0, 500); await wait(120);
-      t.eq('and is held there against what is left of the movement', rTop(), 0);
-      await pull(0);
-      RW.scrollTo(0, 500); await wait(120);
-      t.eq('until the next touch', rTop(), 500);
+      t.eq('and nobody puts it back', rTop(), 500);
+
+      await RW.App.ui.current.reader.show(0); await toFoot();
+      drag(260); finger('touchend'); finger('touchstart', 400); finger('touchend');
+      t.eq('a new touch calls the turn off', await chapterAfter(300), 0);
+      drag(260); finger('touchend');
+      t.eq('and the next pull makes it', await chapterAfter(300), 1);
+      await wait(700);
+      t.check('after which the page is let go by itself',
+              RW.getComputedStyle(rDoc).overflowY !== 'hidden', 'still held');
 
       /* The end of the book: petals, once. This one has a chapter, and the foot
          of it is where the reader now is. */

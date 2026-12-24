@@ -1343,7 +1343,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.54</p>
+      <p class="hint build">v1.36.55</p>
     </div>
   </div>
 
@@ -3351,7 +3351,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   var EDGE_PUSH = 180;      /* px of push against the edge before it gives */
   var EDGE_IDLE = 500;      /* ms of quiet that resets the accumulator */
   var EDGE_COOLDOWN = 700;  /* ms after a crossing when nothing else crosses */
-  var EDGE_HOLD = 1200;     /* ms of holding the landing against a live fling */
+  var EDGE_HOLD = 600;      /* ms after a turn by finger when a glide is not followed */
 
   function createStore(key) {
     var memory = {};
@@ -3417,6 +3417,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       extent: function () { return element.clientHeight; },
       contentExtent: function () { return element.scrollHeight; },
       atEnd: function () { return element.scrollTop + element.clientHeight >= element.scrollHeight - 2; },
+      stretched: function () { return element.scrollTop + element.clientHeight > element.scrollHeight + 1; },
+      freeze: function (on) { element.style.overflow = on ? 'hidden' : ''; },
       viewportRect: function () {
         var r = element.getBoundingClientRect(), top = r.top + chrome();
         return { top: top, left: r.left, right: r.right, bottom: r.bottom,
@@ -3453,6 +3455,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       extent: function () { return window.innerHeight - top(); },
       contentExtent: function () { return doc.scrollHeight; },
       atEnd: function () { return doc.scrollTop + window.innerHeight >= doc.scrollHeight - 2; },
+      /* An iPhone pulls the page past its end and lets it spring back, and says
+         so: the position is further on than there is page for. */
+      stretched: function () { return doc.scrollTop + window.innerHeight > doc.scrollHeight + 1; },
+      freeze: function (on) { doc.style.overflow = on ? 'hidden' : ''; },
       /* The visible window, inset by the chrome -- NOT the element's own rect,
        * which for the document is the whole page. */
       viewportRect: function () {
@@ -4056,7 +4062,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
      * its own store from a detached mount. */
     var scrollTimer = null;
     function onScroll() {
-      applyLanding();
       emit('progress', { fraction: progress() });
       if (scrollTimer) clearTimeout(scrollTimer);
       scrollTimer = setTimeout(persist, 400);
@@ -4066,6 +4071,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchmove', onTouchMove, { passive: true });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('touchcancel', onTouchCancel, { passive: true });
 
     shadow.addEventListener('click', function (ev) {
       var path = ev.composedPath ? ev.composedPath() : [ev.target];
@@ -4242,34 +4248,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
        a reader who overshot once would keep falling. */
     var edgePush = 0, edgeAt = 0, lastCross = 0;
 
-    /* Landing somewhere is not the same as staying there. show() ends by
-       setting the scroll position once, and on iOS a fling still in flight
-       overrides that assignment rather than being cancelled by it: a hard push
-       arrived in the next chapter and the leftover momentum carried it
-       straight to that chapter's foot. So the position is HELD -- put back on
-       every scroll event -- until the fling dies or a new touch takes over.
-
-       Only for crossings made by touch. A wheel has no momentum the browser
-       keeps applying after the fact, and holding a desktop reader's position
-       for a second after a crossing would fight someone who simply carried on
-       scrolling. Desktop works today and must keep working. */
-    var landing = null;
-
-    function holdLanding(at) {
-      landing = { at: at, until: Date.now() + EDGE_HOLD };
-    }
-
-    function applyLanding() {
-      if (!landing) return;
-      if (Date.now() > landing.until) { landing = null; return; }
-      if (landing.at === 'start') {
-        if (scroll.top() > 2) scrollToStart();
-      } else if (scroll.top() + scroll.extent() < scroll.contentExtent() - 2) {
-        scrollToEnd();
-      }
-    }
-
-    function pushEdge(delta, byTouch) {
+    function pushEdge(delta) {
       if (scroll.kind === 'paged' || !delta) return;
       var now = Date.now();
       if (now - lastCross < EDGE_COOLDOWN) return;
@@ -4277,15 +4256,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       edgeAt = now;
 
       var forward = delta > 0;
-      /* Forward only, by finger. At the foot of a document an upward drag is
-         just a drag, and iOS delivers it; at the HEAD, a downward drag is the
-         gesture Safari keeps for itself -- pull-to-refresh, and before that
-         re-expanding the chrome it hid while you read. overscroll-behavior
-         stops the reload but does not hand the gesture back, so going back a
-         chapter this way could not be made to work from here. Forward is the
-         direction that removes the repeated pressing; 上一章 is still in the
-         slip, a thumb away, for the rarer other one. A wheel keeps both. */
-      if (byTouch && !forward) { edgePush = 0; return; }
       if (forward ? !atChapterEnd() : !atChapterStart()) { edgePush = 0; return; }
       if (edgePush !== 0 && (edgePush > 0) !== forward) edgePush = 0;
       edgePush += delta;
@@ -4295,14 +4265,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       if (forward) {
         if (atBookEnd()) return;
         lastCross = now;
-        next().then(function () { if (byTouch) holdLanding('start'); });
+        next();
       } else {
         if (atBookStart()) return;
         lastCross = now;
-        prev().then(function () {
-          scrollToEnd();
-          if (byTouch) holdLanding('end');
-        });
+        prev().then(scrollToEnd);
       }
     }
 
@@ -4315,22 +4282,71 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     function onWheel(ev) {
       if (mount.isConnected && inReader(ev.target)) pushEdge(ev.deltaY);
     }
-    var touchY = null;
+
+    /* A finger turns the chapter by letting go, and not before the page has
+       come to rest. While it is held, and while it glides or springs back
+       afterwards, the page is the phone's to move: a new chapter put under it
+       then is carried off, and putting it back on every scroll event, as this
+       once did, shook the whole screen until the movement died.
+
+       Forward only. At the foot of a document an upward drag is just a drag,
+       and iOS delivers it; at the HEAD, a downward drag is the gesture Safari
+       keeps for itself -- pull-to-refresh, and before that re-expanding the
+       chrome it hid while you read. overscroll-behavior stops the reload but
+       does not hand the gesture back, so going back a chapter this way could
+       not be made to work from here. 上一章 is still in the slip, a thumb away.
+       A wheel keeps both. */
+    var touchY = null, pull = 0;    /* where the finger was; how far past the foot */
+    var touches = 0;                /* so that a new touch calls off a turn */
+    var frozen = null, thaw = null;
+
     function onTouchStart(ev) {
-      /* A finger on the glass is the reader taking over, so whatever the last
-         crossing was holding is released -- otherwise the hold would fight a
-         deliberate scroll for the rest of its second. */
-      landing = null;
+      touches++;
+      unfreeze();
       touchY = ev.touches && ev.touches.length === 1 ? ev.touches[0].clientY : null;
+      pull = 0;
     }
     function onTouchMove(ev) {
       if (touchY === null || !ev.touches || !ev.touches.length) return;
       if (!mount.isConnected || !inReader(ev.target)) return;
       var y = ev.touches[0].clientY;
-      pushEdge(touchY - y, true);   /* finger travelling up is forward, as it scrolls */
+      /* Finger travelling up is forward, as it scrolls. Back down takes it back. */
+      pull = scroll.kind !== 'paged' && atChapterEnd() ? Math.max(0, pull + touchY - y) : 0;
       touchY = y;
     }
-    function onTouchEnd() { touchY = null; }
+    function onTouchEnd() {
+      var far = touchY !== null && pull >= EDGE_PUSH && !atBookEnd();
+      onTouchCancel();
+      if (far) atRest(turnByTouch);
+    }
+    /* The phone took the gesture for its own, going to the Home Screen say. */
+    function onTouchCancel() { touchY = null; pull = 0; }
+
+    function atRest(then) {
+      var touch = touches, was = null, looks = 0;
+      (function look() {
+        if (touch !== touches || !mount.isConnected || !atChapterEnd()) return;
+        var at = scroll.top();
+        if ((at === was && !scroll.stretched()) || ++looks > 16) return then();
+        was = at;
+        setTimeout(look, 50);
+      })();
+    }
+
+    /* Some phones do not stretch, and go on gliding with nowhere to go. A page
+       that cannot scroll is not carried along. */
+    function turnByTouch() {
+      lastCross = Date.now();
+      frozen = scroll;
+      frozen.freeze(true);
+      thaw = setTimeout(unfreeze, EDGE_HOLD);
+      next();
+    }
+    function unfreeze() {
+      clearTimeout(thaw);
+      if (frozen) frozen.freeze(false);
+      frozen = null;
+    }
 
     function nextPage() {
       navigated();
@@ -4557,6 +4573,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         window.removeEventListener('touchstart', onTouchStart);
         window.removeEventListener('touchmove', onTouchMove);
         window.removeEventListener('touchend', onTouchEnd);
+        window.removeEventListener('touchcancel', onTouchCancel);
+        touches++;
+        unfreeze();
         /* Still waiting for the scroll to settle: that place is not saved yet. */
         if (scrollTimer) { clearTimeout(scrollTimer); scrollTimer = null; persist(); }
         resources.revokeAll();
