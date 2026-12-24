@@ -466,6 +466,10 @@
      * reports the top of the book. */
     var lastAnchor = null;
     var lastGeom = '';
+    /* The place last put back on screen: `from` is what was asked for, `at` what
+     * the reading box reports now that it is there. In pages they differ,
+     * because a page can only be named by what begins on it. */
+    var held = null;
     var mount = document.createElement('div');
     mount.className = 'reader-mount';
     host.appendChild(mount);
@@ -602,10 +606,19 @@
      *
      * So: trust the live one while the box still measures what it did when the
      * anchor was last settled, and fall back to that settled anchor when it
-     * does not. */
+     * does not.
+     *
+     * And if the reader is still on the page the last change put them on, then
+     * their place is the one they had before it, not the start of this page.
+     * Taking the start each time rounded back again on every turn of a phone:
+     * measured on a real book, four turns sideways and back lost 1,500
+     * characters. */
     function settledAnchor() {
-      if (lastAnchor && geometry() !== lastGeom) return lastAnchor;
-      return captureAnchor() || lastAnchor;
+      var at = lastAnchor && geometry() !== lastGeom
+        ? lastAnchor : captureAnchor() || lastAnchor;
+      return at && held && held.chapter === state.index &&
+        held.at.index === at.index && held.at.fraction === at.fraction
+        ? held.from : at;
     }
 
     /* ---- bookmarks ----
@@ -941,6 +954,8 @@
         var pending = restoreScroll;
         restoreScroll = null;
         if (!restoreAnchor(pending)) scrollToStart();
+        var landed = captureAnchor();
+        held = landed && { chapter: state.index, from: pending, at: landed };
       } else {
         scrollToStart();
       }

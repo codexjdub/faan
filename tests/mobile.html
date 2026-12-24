@@ -1028,6 +1028,49 @@
       t.eq('with the control showing it', 
            kept.contentDocument.getElementById('togglePaged').getAttribute('aria-pressed'), 'true');
       kept.remove();
+
+      /* A phone turned on its side breaks the chapter into other pages, and the
+         one that holds your place begins before it. Reading the place again off
+         that page, and again on the way back, walked backwards through the book.
+         From several pages, since whether one turn slips depends on where the
+         breaks fall, and so on the machine's fonts. */
+      var turned = await mount(PHONE, 812);
+      var TW = await loadBook(turned), TR = TW.App.ui.current.reader;
+      var turnPhone = async function () {
+        var w = turned.width; turned.width = turned.height; turned.height = w;
+        await wait(450);
+      };
+      var spot = function () { var a = TR.captureAnchor(); return TR.state.index + ':' + a.index + ':' + a.fraction; };
+      t.eq('a phone in pages', TR.scrollerKind(), 'paged');
+      var strayed = [], unseen = [];
+      for (var leaf = 1; leaf <= 4; leaf++) {
+        await TR.show(0);
+        for (var l = 0; l < leaf; l++) await TR.nextPage();
+        await wait(450);
+        var began = spot(), name = TR.captureAnchor().index;
+        for (var twice = 0; twice < 2; twice++) {
+          await turnPhone();
+          var box = px(TR.mount), first = TR.content.children[name].getClientRects()[0];
+          if (first.left < box.left || first.left >= box.right) unseen.push(began);
+          await turnPhone();
+        }
+        if (spot() !== began) strayed.push(began + ' became ' + spot());
+      }
+      t.eq('turned on its side, the page holds the place', unseen.join(), '');
+      t.eq('and turned back, twice over, it is the page it was', strayed.join(), '');
+
+      /* But a page turned while it is on its side is a new place. */
+      await TR.show(0); await TR.nextPage(); await wait(450);
+      name = TR.captureAnchor().index;
+      await turnPhone();
+      await TR.nextPage(); await TR.nextPage(); await wait(450);
+      var moved = TR.captureAnchor().index;
+      await turnPhone();
+      var movedBox = px(TR.mount), movedTo = TR.content.children[moved].getClientRects()[0];
+      t.check('and pages turned on its side are not undone',
+              moved > name && movedTo.left >= movedBox.left && movedTo.left < movedBox.right,
+              'from ' + name + ' to ' + moved + ', now at ' + spot());
+      turned.remove();
       window.localStorage.removeItem('epub-tc:paged');
 
 
