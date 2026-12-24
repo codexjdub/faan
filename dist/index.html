@@ -241,13 +241,15 @@
 #wash { display: none; }
 :root[data-theme="cover"] #wash { display: block; position: fixed; inset: 0; z-index: -2; }
 :root[data-theme="cover"] #wash,
-:root[data-theme="cover"] .ground {
+:root[data-theme="cover"] .ground::before {
   background-image: var(--wash, none);
   background-size: cover; background-position: center;
 }
+:root[data-theme="cover"] .ground::before,
+:root[data-theme="cover"] .ground::after { content: ''; position: absolute; }
+:root[data-theme="cover"] #wash::after { content: ''; position: absolute; inset: 0; }
 :root[data-theme="cover"] #wash::after,
 :root[data-theme="cover"] .ground::after {
-  content: ''; position: absolute; inset: 0;
   background: var(--bg); opacity: var(--scrim);
 }
 
@@ -258,7 +260,7 @@
    photograph goes. */
 @media (prefers-reduced-transparency: reduce) {
   :root[data-theme="cover"] #wash { display: none; }
-  :root[data-theme="cover"] .ground { background-image: none; }
+  :root[data-theme="cover"] .ground::before { background-image: none; }
 }
 
 /* The landing page is one column, and this is how wide it is. The settings
@@ -524,20 +526,30 @@ button:disabled { opacity: .5; cursor: default; }
 /* ---- the page, over the text ----
  *
  * The same ground as the page and, under 封面, the same picture in the same
- * place, cut down to the two strips that need it. Whole and then cut, so that
+ * place: drawn at the size of the screen and cut down to the strip, so that
  * nothing has to work out which slice of the picture belongs there. Both stop
- * short of the spine and its petals. */
+ * short of the spine and its petals.
+ *
+ * The BOX is only as big as the strip, and that is not tidiness. iOS colours
+ * the band behind its clock from whatever is fixed at the top of the screen,
+ * and when that fills the screen it keeps the first colour it saw: these did,
+ * so the band stayed in the theme the app was opened with. */
 .ground {
-  position: fixed; inset: 0; z-index: 28; pointer-events: none; background-color: var(--bg);
-}
-.cap { clip-path: inset(0 calc(var(--spine) + 14px) calc(100% - var(--cap)) 0); }
-.fade {
+  position: fixed; left: 0; right: 0; z-index: 28; pointer-events: none;
+  background-color: var(--bg);
   clip-path: inset(0 calc(var(--spine) + 14px) 0 0);
+}
+.ground::before, .ground::after { left: 0; right: 0; height: 100vh; height: 100dvh; }
+.cap { top: 0; height: var(--cap); }
+.cap::before, .cap::after { top: 0; clip-path: inset(0 0 calc(100% - var(--cap)) 0); }
+.fade {
   --above: calc(var(--slip-top) + 36px);
-  -webkit-mask-image: linear-gradient(to top, #000 calc(var(--above) * .38), transparent var(--above));
-  mask-image: linear-gradient(to top, #000 calc(var(--above) * .38), transparent var(--above));
+  bottom: 0; height: var(--above);
+  -webkit-mask-image: linear-gradient(to top, #000 38%, transparent);
+  mask-image: linear-gradient(to top, #000 38%, transparent);
   transition: opacity .2s ease;
 }
+.fade::before, .fade::after { bottom: 0; clip-path: inset(calc(100% - var(--above)) 0 0 0); }
 .slip.tucked ~ .fade { opacity: 0; }
 
 /* ---- the slip ----
@@ -808,11 +820,13 @@ button.active { color: var(--accent); }
 /* Across the top of the page, and it comes and goes with the slip. */
 .originalBanner {
   position: fixed; left: 0; right: calc(var(--spine) + 14px); top: var(--cap); z-index: 30;
-  transition: transform .2s ease, opacity .2s ease;
+  transition: transform .2s ease, opacity .2s ease, visibility .2s;
 }
+/* Hidden as well as see-through: iOS goes on colouring the band behind its
+   clock from a notice it can still find, wherever it has slid to. */
 .slip.tucked ~ .originalBanner {
   transform: translateY(calc(-100% - var(--cap)));
-  opacity: 0; pointer-events: none;
+  opacity: 0; visibility: hidden; pointer-events: none;
 }
 .originalBanner.hidden { display: none; }
 
@@ -1314,7 +1328,7 @@ button.active { color: var(--accent); }
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.46</p>
+      <p class="hint build">v1.36.47</p>
     </div>
     <div id="error" class="error hidden"></div>
     <div id="status" class="status"></div>

@@ -388,6 +388,19 @@
       t.check('reading forward tucks it away', slip.classList.contains('tucked'), 'stayed put');
       t.eq('and the fade behind it, or the last lines stay grey',
            W.getComputedStyle(D.querySelector('.fade')).opacity, '0');
+      /* iOS colours the band behind its clock from what is fixed at the top of
+         the page, and keeps the first colour it saw for as long as that fills
+         the screen. The fade and the strip under the clock were whole screens
+         cut down to size, so the band stayed in the theme the app was opened
+         with. Only Safari does it, so this asks about the size and not the
+         colour. */
+      t.eq('and nothing painted over the page is the size of the screen',
+           Array.prototype.filter.call(D.querySelectorAll('body *'), function (n) {
+             var cs = W.getComputedStyle(n), r = px(n);
+             return cs.position === 'fixed' && !(parseInt(cs.zIndex, 10) < 0) &&
+                    cs.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+                    r.width >= W.innerWidth * .9 && r.height >= W.innerHeight * .9;
+           }).map(function (n) { return n.id || n.className; }).join(', '), '');
       t.check('while the spine stays', px(spine).right <= PHONE && px(spine).height >= W.innerHeight - 1, 'gone');
       scrollTo(120);
       await wait(120);
@@ -1649,6 +1662,9 @@
       RW.scrollTo(0, 800); await wait(120);
       t.check('it leaves with the slip', tucked() && px(rNote).bottom <= 0,
               'notice still ends at ' + Math.round(px(rNote).bottom));
+      await wait(200);
+      t.eq('and is hidden, or iOS keeps its colour behind the clock',
+           RW.getComputedStyle(rNote).visibility, 'hidden');
       RW.scrollTo(0, 600); await wait(120);
       t.check('and comes back with it',
               !tucked() && Math.abs(px(rNote).top) < 2,
