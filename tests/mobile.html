@@ -1754,18 +1754,33 @@
       RW.scrollTo(0, 300); await wait(120);
       drag(400); finger('touchend');
       t.eq('a pull part way through a chapter only scrolls', await chapterAfter(300), 0);
-      await toFoot();
-      drag(100); finger('touchend'); drag(100); finger('touchend');
-      t.eq('two short ones at the foot of it are not a long one', await chapterAfter(300), 0);
-      drag(260); finger('touchmove', 690); finger('touchend');
-      t.eq('one taken back before letting go does nothing', await chapterAfter(300), 0);
-      drag(260); finger('touchcancel'); finger('touchend');
+      drag(100); await toFoot();
+      for (var on = 600; on > 460; on -= 20) finger('touchmove', on);
+      finger('touchend');
+      t.eq('nor does one that reaches the foot on its way', await chapterAfter(300), 0);
+      drag(40); finger('touchend');
+      t.eq('a nudge at the foot of it does nothing', await chapterAfter(300), 0);
+      drag(100); finger('touchmove', 690); finger('touchend');
+      t.eq('nor a swipe taken back before letting go', await chapterAfter(300), 0);
+      drag(100); finger('touchcancel'); finger('touchend');
       t.eq('nor one the phone took for itself', await chapterAfter(300), 0);
+      var pick = function (from, to) {
+        var words = RD.createTreeWalker(RW.App.ui.current.reader.content, 4), n;
+        while ((n = words.nextNode()) && n.data.trim().length < to) { /* the next */ }
+        RW.getSelection().setBaseAndExtent(n, from, n, to);
+      };
+      drag(100); pick(0, 4); finger('touchend');
+      t.check('there is text selected', String(RW.getSelection()).length > 0, 'none');
+      t.eq('nor dragging out a selection', await chapterAfter(300), 0);
+      drag(100); finger('touchend');
+      t.eq('but one made earlier is not in the way', await chapterAfter(300), 1);
+      RW.getSelection().removeAllRanges();
+      await RW.App.ui.current.reader.show(0); await toFoot();
 
       /* The page belongs to the phone until it stops. This one says it is still
          stretched past its end, as an iPhone's does while it springs back. */
-      drag(260);
-      t.eq('a long one turns nothing while the finger is down', await chapterAfter(300), 0);
+      drag(100);
+      t.eq('an ordinary swipe turns nothing while the finger is down', await chapterAfter(300), 0);
       var past = rTop() + 60, putBack = 0;
       Object.defineProperty(rDoc, 'scrollTop', { configurable: true,
         get: function () { return past; }, set: function () { putBack++; } });
@@ -1782,10 +1797,18 @@
       t.eq('and nobody puts it back', rTop(), 500);
 
       await RW.App.ui.current.reader.show(0); await toFoot();
-      drag(260); finger('touchend'); finger('touchstart', 400); finger('touchend');
-      t.eq('a new touch calls the turn off', await chapterAfter(300), 0);
-      drag(260); finger('touchend');
-      t.eq('and the next pull makes it', await chapterAfter(300), 1);
+      drag(100); finger('touchend'); finger('touchstart', 400); finger('touchmove', 480); finger('touchend');
+      t.eq('sliding back down calls the turn off', await chapterAfter(300), 0);
+      drag(100); finger('touchend');
+      var tap = function (type) {
+        var ev = new RW.Event(type, { bubbles: true });
+        ev.touches = type === 'touchend' ? [] : [{ clientY: 780 }];
+        RD.getElementById('slip').dispatchEvent(ev);
+      };
+      tap('touchstart'); tap('touchend');
+      t.eq('and so does reaching for the bar', await chapterAfter(300), 0);
+      drag(100); finger('touchend'); drag(20); finger('touchend');
+      t.eq('swiping again before it has turned does not', await chapterAfter(300), 1);
       await wait(700);
       t.check('after which the page is let go by itself',
               RW.getComputedStyle(rDoc).overflowY !== 'hidden', 'still held');

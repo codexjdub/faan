@@ -139,6 +139,7 @@
      beats a timer here -- and why the accumulator is thrown away once the
      pushing stops, so two halves of one flick minutes apart cannot add up. */
   var EDGE_PUSH = 180;      /* px of push against the edge before it gives */
+  var EDGE_SWIPE = 60;      /* the same, for a swipe that began at the edge */
   var EDGE_IDLE = 500;      /* ms of quiet that resets the accumulator */
   var EDGE_COOLDOWN = 700;  /* ms after a crossing when nothing else crosses */
   var EDGE_HOLD = 600;      /* ms after a turn by finger when a glide is not followed */
@@ -1087,14 +1088,28 @@
        not be made to work from here. 上一章 is still in the slip, a thumb away.
        A wheel keeps both. */
     var touchY = null, pull = 0;    /* where the finger was; how far past the foot */
-    var touches = 0;                /* so that a new touch calls off a turn */
+    var need = EDGE_PUSH;           /* how far is far enough, for this touch */
+    var touches = 0;                /* so that a turn waits for the last of them */
+    var waiting = false;            /* a turn is due, once the page is at rest */
+    var chosen = '';
     var frozen = null, thaw = null;
+
+    /* Asked for as text: Safari calls a selection inside a shadow tree collapsed
+       whatever is in it. */
+    function selected() { return String(window.getSelection() || ''); }
 
     function onTouchStart(ev) {
       touches++;
       unfreeze();
       touchY = ev.touches && ev.touches.length === 1 ? ev.touches[0].clientY : null;
-      pull = 0;
+      /* A swipe that begins at the foot can only mean the next chapter, so an
+         ordinary one will do. One that arrives there on its way has to go on a
+         good deal further, or reading to the end would turn it. */
+      need = atChapterEnd() ? EDGE_SWIPE : EDGE_PUSH;
+      /* Swiping again because nothing has happened yet is not a change of mind. */
+      pull = waiting && inReader(ev.target) ? need : 0;
+      waiting = false;
+      chosen = selected();
     }
     function onTouchMove(ev) {
       if (touchY === null || !ev.touches || !ev.touches.length) return;
@@ -1105,19 +1120,23 @@
       touchY = y;
     }
     function onTouchEnd() {
-      var far = touchY !== null && pull >= EDGE_PUSH && !atBookEnd();
+      var far = touchY !== null && pull >= need && !atBookEnd();
       onTouchCancel();
-      if (far) atRest(turnByTouch);
+      /* Dragging a selection out is not a swipe; swiping with one made earlier is. */
+      var text = far && selected();
+      if (far && (!text || text === chosen)) atRest(turnByTouch);
     }
     /* The phone took the gesture for its own, going to the Home Screen say. */
     function onTouchCancel() { touchY = null; pull = 0; }
 
     function atRest(then) {
-      var touch = touches, was = null, looks = 0;
+      var touch = touches, from = state.index, was = null, looks = 0;
+      waiting = true;
       (function look() {
-        if (touch !== touches || !mount.isConnected || !atChapterEnd()) return;
+        if (touch !== touches) return;
+        if (!mount.isConnected || state.index !== from || !atChapterEnd()) { waiting = false; return; }
         var at = scroll.top();
-        if ((at === was && !scroll.stretched()) || ++looks > 16) return then();
+        if ((at === was && !scroll.stretched()) || ++looks > 16) { waiting = false; return then(); }
         was = at;
         setTimeout(look, 50);
       })();
