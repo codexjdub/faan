@@ -1731,6 +1731,12 @@
         t.check('the front page opens at its top on a ' + size[2],
                 px(FD.getElementById('landing')).top === 0 && FD.scrollingElement.scrollTop === 0,
                 'at ' + px(FD.getElementById('landing')).top);
+        if (size[2] === 'phone') {
+          /* iOS blurs the first 36px of a page, under its clock. */
+          var fName = px(FD.querySelector('#landing h1')).top, fAdd = px(FD.getElementById('dropzone')).top;
+          t.check('with its name and its button clear of the blur below the clock',
+                  Math.min(fName, fAdd) >= 36, 'at ' + fName + ' and ' + fAdd);
+        }
         FD.getElementById('libraryList').style.minHeight = '2000px';
         FW.scrollTo(0, 300);
         await wait(500);

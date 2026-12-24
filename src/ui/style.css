@@ -1199,7 +1199,10 @@ button.active { color: var(--accent); }
   .bar-panel input[type="range"] { min-height: 44px; }
   .bar-panel label, .bar-panel .line, .bar-panel .switch { min-height: 44px; }
   .bar-panel .swatch { height: 44px; padding: 0; }
-  .landing.has-books { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  /* 36 above: iOS blurs what is near the clock, and the blur reaches that far
+     into the page. A page cannot turn it off, so the name and the button start
+     where it ends. */
+  .landing.has-books { padding: 36px 16px calc(16px + env(safe-area-inset-bottom)); }
   .landing.has-books h1, .landing.has-books .dropzone { margin-bottom: 24px; }
   .landing.has-books .dropzone { min-height: 44px; }
   .library-row .open, .library-row .remove { min-height: 44px; }
