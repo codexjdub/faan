@@ -61,7 +61,8 @@
 
    The slip goes the same way: the theme's one strong colour on a light page,
    and a pale slip of paper on a dark one, where a bright block at the foot of
-   the screen would be the loudest thing in the room. */
+   the screen would be the loudest thing in the room. 深灰's is a cool paper:
+   its accent is blue, and the cream the other two share looked borrowed. */
 :root[data-theme="light"],
 :root[data-theme="sepia"],
 :root[data-theme="green"] {
@@ -81,20 +82,18 @@
   --accent-fg: #ffffff;
   --warn: #664600;
   --warn-bg: #e6ecd6;
-  --ok: #2b6b3a;
 }
 
 :root[data-theme="light"] {
   --bg: #fbfaf8;
   --fg: #1c1b19;
   --muted: #696660;
-  --line: #cac6c0;
-  --panel: #e6e5e4;
+  --line: #cac7c0;
+  --panel: #e9e5df;
   --accent: #1c4373;
   --accent-fg: #ffffff;
   --warn: #8a5a00;
   --warn-bg: #fef9f0;
-  --ok: #1a7f37;
 }
 
 :root[data-theme="sepia"] {
@@ -107,7 +106,6 @@
   --accent-fg: #ffffff;
   --warn: #7d5312;
   --warn-bg: #f1e9d4;
-  --ok: #4a6b2f;
 }
 
 :root[data-theme="grey"] {
@@ -124,7 +122,7 @@
   --accent-fg: #26261f;
   --warn: #e0b050;
   --warn-bg: #423c2f;
-  --ok: #8fce9f;
+  --slip: #e4eaf0;
 }
 
 :root[data-theme="dark"] {
@@ -138,7 +136,6 @@
   --accent-fg: #171614;
   --warn: #e0b050;
   --warn-bg: #393228;
-  --ok: #5dc07f;
 }
 
 /* 封面. The only theme that is not entirely written here: ui/app.js paints
@@ -167,7 +164,6 @@
   --accent-fg: #0e1014;
   --warn: #e0b050;
   --warn-bg: #362f25;
-  --ok: #5dc07f;
   --slip: #efeae0;
   --slip-fg: #1d1c1a;
   --slip-on: rgba(29, 28, 26, .14);
@@ -758,7 +754,9 @@ button:disabled { opacity: .5; cursor: default; }
 .report dd { margin: 0; }
 .notice { padding: 8px 12px; border-radius: 8px; font-size: 14px; margin-bottom: 8px;
           background: var(--warn-bg); color: var(--warn); }
-.notice.ok { background: transparent; color: var(--ok); padding-left: 0; }
+/* What to do next, in the ink of the fine print. It was green, which said that
+   something had gone well. */
+.notice.ok { background: transparent; color: var(--muted); padding-left: 0; }
 
 .status { padding: 12px 16px; font-size: 14px; color: var(--muted); }
 .error { padding: 12px 16px; margin: 12px; border-radius: 8px;

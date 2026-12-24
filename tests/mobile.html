@@ -466,6 +466,11 @@
               rr.height > 0 && rr.top >= 0 && rr.bottom <= W.innerHeight + 1,
               'spans ' + Math.round(rr.top) + ' to ' + Math.round(rr.bottom) +
               ' of a ' + W.innerHeight + 'px screen');
+      /* Green said that something had gone well, of a line that says what to
+         press. The warning is the one thing in here with a colour. */
+      var say = report.querySelector('.notice.ok');
+      t.eq('what it tells you to do is in the ink of the fine print',
+           say && W.getComputedStyle(say).color, W.getComputedStyle(report.querySelector('dt')).color);
       var reportClose = D.getElementById('reportClose');
       t.check('with a way to close it there', !!reportClose, 'no close control');
       if (reportClose) reportClose.click();

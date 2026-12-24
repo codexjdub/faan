@@ -41,6 +41,13 @@ const bundled = (() => {
   const list = src.match(/const SCRIPTS = \[([\s\S]*?)\];/);
   return list ? (list[1].match(/'([^']+)'/g) || []).map(q => q.slice(1, -1)) : [];
 })();
+/* Bare :root is the dark default, so whatever is painted before the theme is
+   set is dark, and a light theme opens on a black screen. */
+check('the theme is set before there is a page to paint',
+      html.includes('/* src/ui/theme.js */') &&
+      html.indexOf('/* src/ui/theme.js */') < html.indexOf('</head>'),
+      'src/ui/theme.js is not in the head');
+
 check('the dev page and the bundle load the same scripts, in the same order',
       devScripts.length > 0 && devScripts.join('|') === bundled.join('|'),
       'index.html: ' + devScripts.length + ', build.js: ' + bundled.length + ' -> ' +

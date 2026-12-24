@@ -6,6 +6,10 @@ const root = path.resolve(__dirname, '..');
 const out = path.join(root, 'dist', 'index.html');
 
 const SCRIPTS = [
+  /* The first goes in the head, before there is a page to paint. At the end
+     with the rest, it left a light theme opening on the dark default until all
+     1.7MB had arrived. */
+  'src/ui/theme.js',
   'vendor/jszip.min.js',
   'vendor/opencc-cn2t.js',
   'vendor/opentype.min.js',
@@ -23,7 +27,6 @@ const SCRIPTS = [
   'src/export/write.js',
   'src/export/formats.js',
   'src/ui/strings.js',
-  'src/ui/theme.js',
   'src/ui/library.js',
   'src/ui/app.js'
 ];
@@ -36,6 +39,10 @@ function read(rel) {
 function escapeScript(js) {
   return js.replace(/<\/script/gi, '<\\/script');
 }
+
+const scripts = SCRIPTS.map(rel =>
+  '<script>/* ' + rel + ' */\n' + escapeScript(read(rel)) + '\n</script>'
+);
 
 const source = read('index.html');
 const css = read('src/ui/style.css');
@@ -59,16 +66,13 @@ const head = [
   '<style>',
   css,
   '</style>',
+  scripts[0],
   '</head>',
   '<body>',
   body
 ].join('\n');
 
-const scripts = SCRIPTS.map(rel =>
-  '<script>/* ' + rel + ' */\n' + escapeScript(read(rel)) + '\n</script>'
-).join('\n');
-
-const html = head + '\n' + scripts + '\n</body>\n</html>\n';
+const html = head + '\n' + scripts.slice(1).join('\n') + '\n</body>\n</html>\n';
 
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, html, 'utf8');

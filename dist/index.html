@@ -73,7 +73,8 @@
 
    The slip goes the same way: the theme's one strong colour on a light page,
    and a pale slip of paper on a dark one, where a bright block at the foot of
-   the screen would be the loudest thing in the room. */
+   the screen would be the loudest thing in the room. 深灰's is a cool paper:
+   its accent is blue, and the cream the other two share looked borrowed. */
 :root[data-theme="light"],
 :root[data-theme="sepia"],
 :root[data-theme="green"] {
@@ -93,20 +94,18 @@
   --accent-fg: #ffffff;
   --warn: #664600;
   --warn-bg: #e6ecd6;
-  --ok: #2b6b3a;
 }
 
 :root[data-theme="light"] {
   --bg: #fbfaf8;
   --fg: #1c1b19;
   --muted: #696660;
-  --line: #cac6c0;
-  --panel: #e6e5e4;
+  --line: #cac7c0;
+  --panel: #e9e5df;
   --accent: #1c4373;
   --accent-fg: #ffffff;
   --warn: #8a5a00;
   --warn-bg: #fef9f0;
-  --ok: #1a7f37;
 }
 
 :root[data-theme="sepia"] {
@@ -119,7 +118,6 @@
   --accent-fg: #ffffff;
   --warn: #7d5312;
   --warn-bg: #f1e9d4;
-  --ok: #4a6b2f;
 }
 
 :root[data-theme="grey"] {
@@ -136,7 +134,7 @@
   --accent-fg: #26261f;
   --warn: #e0b050;
   --warn-bg: #423c2f;
-  --ok: #8fce9f;
+  --slip: #e4eaf0;
 }
 
 :root[data-theme="dark"] {
@@ -150,7 +148,6 @@
   --accent-fg: #171614;
   --warn: #e0b050;
   --warn-bg: #393228;
-  --ok: #5dc07f;
 }
 
 /* 封面. The only theme that is not entirely written here: ui/app.js paints
@@ -179,7 +176,6 @@
   --accent-fg: #0e1014;
   --warn: #e0b050;
   --warn-bg: #362f25;
-  --ok: #5dc07f;
   --slip: #efeae0;
   --slip-fg: #1d1c1a;
   --slip-on: rgba(29, 28, 26, .14);
@@ -770,7 +766,9 @@ button:disabled { opacity: .5; cursor: default; }
 .report dd { margin: 0; }
 .notice { padding: 8px 12px; border-radius: 8px; font-size: 14px; margin-bottom: 8px;
           background: var(--warn-bg); color: var(--warn); }
-.notice.ok { background: transparent; color: var(--ok); padding-left: 0; }
+/* What to do next, in the ink of the fine print. It was green, which said that
+   something had gone well. */
+.notice.ok { background: transparent; color: var(--muted); padding-left: 0; }
 
 .status { padding: 12px 16px; font-size: 14px; color: var(--muted); }
 .error { padding: 12px 16px; margin: 12px; border-radius: 8px;
@@ -1185,6 +1183,81 @@ button.active { color: var(--accent); }
 }
 
 </style>
+<script>/* src/ui/theme.js */
+/* Reading themes. The choice is app-wide, not per-book. */
+(function (App) {
+  'use strict';
+
+  var KEY = 'epub-tc:theme';
+  var DEFAULT = 'cover';
+
+  /* Control labels are Chinese throughout; the prose that explains the tool
+   * stays English. These appear in both the landing page and the reader. */
+  /* Labels live in ui/strings.js; these carry the key. */
+  var THEMES = [
+    { id: 'light',  labelKey: 'theme.light'  },
+    { id: 'sepia',  labelKey: 'theme.sepia'  },
+    { id: 'green',  labelKey: 'theme.green'  },
+    { id: 'grey',   labelKey: 'theme.grey'   },
+    { id: 'dark',   labelKey: 'theme.dark'   },
+    /* The only theme whose colours are not all in the stylesheet: the page
+       takes a wash from the cover of whatever you read last, painted by
+       paintWash() in ui/app.js, behind the reading page as well as the
+       landing. The palette there is what it falls back to with no books. */
+    { id: 'cover',  labelKey: 'theme.cover'  }
+  ];
+
+  function isValid(id) {
+    for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return true;
+    return false;
+  }
+
+  /* Two that went on 2026-12-24, for whoever still has one chosen. 石板 becomes
+     the calm light page that is left; 系統 becomes whichever of its two it was
+     showing. */
+  function replaced(id) {
+    if (id === 'slate') return 'sepia';
+    if (id === 'system') {
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        ? 'dark' : 'light';
+    }
+    return id;
+  }
+
+  function stored() {
+    try {
+      var v = replaced(window.localStorage.getItem(KEY));
+      return isValid(v) ? v : DEFAULT;
+    } catch (e) { return DEFAULT; }
+  }
+
+  function apply(id) {
+    if (!isValid(id)) id = DEFAULT;
+    /* Every theme stamps an attribute, the default included: bare :root
+     * carries its palette so the page paints correctly before scripts run. */
+    document.documentElement.setAttribute('data-theme', id);
+    try { window.localStorage.setItem(KEY, id); } catch (e) { /* ignore */ }
+    return id;
+  }
+
+  function current() {
+    return document.documentElement.getAttribute('data-theme') || DEFAULT;
+  }
+
+  App.theme = {
+    THEMES: THEMES,
+    apply: apply,
+    stored: stored,
+    current: current,
+    isValid: isValid,
+    DEFAULT: DEFAULT,
+    init: function () { return apply(stored()); }
+  };
+
+  App.theme.init();
+})(window.App = window.App || {});
+
+</script>
 </head>
 <body>
 <!-- Behind everything, and outside #app on purpose: under 封面 this paints the
@@ -1222,7 +1295,7 @@ button.active { color: var(--accent); }
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.50</p>
+      <p class="hint build">v1.36.51</p>
     </div>
     <div id="error" class="error hidden"></div>
     <div id="status" class="status"></div>
@@ -5609,81 +5682,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   App.strings = { get: get, apply: apply, TEXT: TEXT,
                   setLocale: setLocale, locale: current,
                   markDocument: markDocument };
-})(window.App = window.App || {});
-
-</script>
-<script>/* src/ui/theme.js */
-/* Reading themes. The choice is app-wide, not per-book. */
-(function (App) {
-  'use strict';
-
-  var KEY = 'epub-tc:theme';
-  var DEFAULT = 'cover';
-
-  /* Control labels are Chinese throughout; the prose that explains the tool
-   * stays English. These appear in both the landing page and the reader. */
-  /* Labels live in ui/strings.js; these carry the key. */
-  var THEMES = [
-    { id: 'light',  labelKey: 'theme.light'  },
-    { id: 'sepia',  labelKey: 'theme.sepia'  },
-    { id: 'green',  labelKey: 'theme.green'  },
-    { id: 'grey',   labelKey: 'theme.grey'   },
-    { id: 'dark',   labelKey: 'theme.dark'   },
-    /* The only theme whose colours are not all in the stylesheet: the page
-       takes a wash from the cover of whatever you read last, painted by
-       paintWash() in ui/app.js, behind the reading page as well as the
-       landing. The palette there is what it falls back to with no books. */
-    { id: 'cover',  labelKey: 'theme.cover'  }
-  ];
-
-  function isValid(id) {
-    for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return true;
-    return false;
-  }
-
-  /* Two that went on 2026-12-24, for whoever still has one chosen. 石板 becomes
-     the calm light page that is left; 系統 becomes whichever of its two it was
-     showing. */
-  function replaced(id) {
-    if (id === 'slate') return 'sepia';
-    if (id === 'system') {
-      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'dark' : 'light';
-    }
-    return id;
-  }
-
-  function stored() {
-    try {
-      var v = replaced(window.localStorage.getItem(KEY));
-      return isValid(v) ? v : DEFAULT;
-    } catch (e) { return DEFAULT; }
-  }
-
-  function apply(id) {
-    if (!isValid(id)) id = DEFAULT;
-    /* Every theme stamps an attribute, the default included: bare :root
-     * carries its palette so the page paints correctly before scripts run. */
-    document.documentElement.setAttribute('data-theme', id);
-    try { window.localStorage.setItem(KEY, id); } catch (e) { /* ignore */ }
-    return id;
-  }
-
-  function current() {
-    return document.documentElement.getAttribute('data-theme') || DEFAULT;
-  }
-
-  App.theme = {
-    THEMES: THEMES,
-    apply: apply,
-    stored: stored,
-    current: current,
-    isValid: isValid,
-    DEFAULT: DEFAULT,
-    init: function () { return apply(stored()); }
-  };
-
-  App.theme.init();
 })(window.App = window.App || {});
 
 </script>
