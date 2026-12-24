@@ -58,16 +58,13 @@
  */
 /* Bare :root is 封面, the default, and 封面 asks for dark controls. Every theme
    on a light ground therefore has to ask for light ones, or it inherits those.
-   系統 asks for dark again below, when the machine is dark.
 
    The slip goes the same way: the theme's one strong colour on a light page,
    and a pale slip of paper on a dark one, where a bright block at the foot of
    the screen would be the loudest thing in the room. */
 :root[data-theme="light"],
-:root[data-theme="system"],
 :root[data-theme="sepia"],
-:root[data-theme="green"],
-:root[data-theme="slate"] {
+:root[data-theme="green"] {
   color-scheme: light;
   --slip: var(--accent);
   --slip-fg: var(--accent-fg);
@@ -87,8 +84,7 @@
   --ok: #2b6b3a;
 }
 
-:root[data-theme="light"],
-:root[data-theme="system"] {
+:root[data-theme="light"] {
   --bg: #fbfaf8;
   --fg: #1c1b19;
   --muted: #696660;
@@ -112,20 +108,6 @@
   --warn: #7d5312;
   --warn-bg: #f1e9d4;
   --ok: #4a6b2f;
-}
-
-/* Blue-grey, matching the reader ground in the reference screenshot. */
-:root[data-theme="slate"] {
-  --bg: #b0b8c4;
-  --fg: #16181c;
-  --muted: #393d47;
-  --line: #888f9d;
-  --panel: #a1a8b3;
-  --accent: #6b1f16;
-  --accent-fg: #ffffff;
-  --warn: #5c4000;
-  --warn-bg: #c6cbd4;
-  --ok: #1f5c33;
 }
 
 :root[data-theme="grey"] {
@@ -157,25 +139,6 @@
   --warn: #e0b050;
   --warn-bg: #393228;
   --ok: #5dc07f;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root[data-theme="system"] {
-    color-scheme: dark;
-    --bg: #171614;
-    --fg: #eae7e1;
-    --muted: #9a958c;
-    --line: #3e3b36;
-    --panel: #272624;
-    --accent: #e6ab8c;
-    --accent-fg: #171614;
-    --warn: #e0b050;
-    --warn-bg: #393228;
-    --ok: #5dc07f;
-    --slip: #efeae0;
-    --slip-fg: #1d1c1a;
-    --slip-on: rgba(29, 28, 26, .14);
-  }
 }
 
 /* 封面. The only theme that is not entirely written here: ui/app.js paints
@@ -889,23 +852,22 @@ button.active { color: var(--accent); }
    the top of this file, which only apply to the whole page at once;
    tests/library.html holds the two together.
 
-   The button is its whole share of the row and the dot is drawn in it, so
-   eight of them still fit a 320px screen with a thumb's height each. */
-.swatches { display: grid; grid-template-columns: repeat(8, 1fr); margin: 0 -4px; }
+   The button is its whole share of the row, with the dot drawn in it over the
+   name: a phone has no hover to say one with. */
+.swatches { display: grid; grid-template-columns: repeat(6, 1fr); margin: 0 -4px; }
 .bar-panel .swatch {
-  display: grid; place-items: center; height: 36px; padding: 0;
-  border: 0; background: none;
+  display: grid; justify-items: center; gap: 8px; padding: 4px 0;
+  border: 0; background: none; color: var(--muted); font-size: 12px;
 }
+.bar-panel .swatch[aria-pressed="true"] { color: var(--fg); }
 .swatch::before {
   content: ''; width: 28px; height: 28px; border-radius: 50%;
   border: 1px solid rgba(128, 128, 128, .55); background: var(--sw);
 }
 .swatch[aria-pressed="true"]::before { outline: 2px solid var(--accent); outline-offset: 2px; }
-.swatch[data-id="system"] { --sw: linear-gradient(90deg, #fbfaf8 50%, #171614 50%); }
 .swatch[data-id="light"] { --sw: #fbfaf8; }
 .swatch[data-id="sepia"] { --sw: #f3e9d2; }
 .swatch[data-id="green"] { --sw: #d8e6d0; }
-.swatch[data-id="slate"] { --sw: #b0b8c4; }
 .swatch[data-id="grey"] { --sw: #3c3c3a; }
 .swatch[data-id="dark"] { --sw: #171614; }
 .swatch[data-id="cover"] { --sw: linear-gradient(135deg, #b5654a, #4a3b6b 55%, #0e1014); }
@@ -1198,7 +1160,6 @@ button.active { color: var(--accent); }
      used to trail this one. */
   .bar-panel input[type="range"] { min-height: 44px; }
   .bar-panel label, .bar-panel .line, .bar-panel .switch { min-height: 44px; }
-  .bar-panel .swatch { height: 44px; padding: 0; }
   /* 36 above: iOS blurs what is near the clock, and the blur reaches that far
      into the page. A page cannot turn it off, so the name and the button start
      where it ends. */

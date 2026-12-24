@@ -1,9 +1,4 @@
-/* Reading themes.
- *
- * "system" removes the data-theme attribute entirely so the OS preference
- * governs; every other choice stamps the attribute and wins over it.
- * The choice is app-wide, not per-book.
- */
+/* Reading themes. The choice is app-wide, not per-book. */
 (function (App) {
   'use strict';
 
@@ -14,11 +9,9 @@
    * stays English. These appear in both the landing page and the reader. */
   /* Labels live in ui/strings.js; these carry the key. */
   var THEMES = [
-    { id: 'system', labelKey: 'theme.system' },
     { id: 'light',  labelKey: 'theme.light'  },
     { id: 'sepia',  labelKey: 'theme.sepia'  },
     { id: 'green',  labelKey: 'theme.green'  },
-    { id: 'slate',  labelKey: 'theme.slate'  },
     { id: 'grey',   labelKey: 'theme.grey'   },
     { id: 'dark',   labelKey: 'theme.dark'   },
     /* The only theme whose colours are not all in the stylesheet: the page
@@ -33,17 +26,29 @@
     return false;
   }
 
+  /* Two that went on 2026-12-24, for whoever still has one chosen. 石板 becomes
+     the calm light page that is left; 系統 becomes whichever of its two it was
+     showing. */
+  function replaced(id) {
+    if (id === 'slate') return 'sepia';
+    if (id === 'system') {
+      return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        ? 'dark' : 'light';
+    }
+    return id;
+  }
+
   function stored() {
     try {
-      var v = window.localStorage.getItem(KEY);
+      var v = replaced(window.localStorage.getItem(KEY));
       return isValid(v) ? v : DEFAULT;
-    } catch (e) { return 'system'; }
+    } catch (e) { return DEFAULT; }
   }
 
   function apply(id) {
     if (!isValid(id)) id = DEFAULT;
-    /* Every theme stamps an attribute, "system" included: bare :root carries
-     * the default palette so the page paints correctly before scripts run. */
+    /* Every theme stamps an attribute, the default included: bare :root
+     * carries its palette so the page paints correctly before scripts run. */
     document.documentElement.setAttribute('data-theme', id);
     try { window.localStorage.setItem(KEY, id); } catch (e) { /* ignore */ }
     return id;
@@ -53,21 +58,11 @@
     return document.documentElement.getAttribute('data-theme') || DEFAULT;
   }
 
-  /* What the theme actually resolves to right now, for callers that need to
-   * know whether they are on a light or dark ground. */
-  function resolved() {
-    var id = current();
-    if (id !== 'system') return id;
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
-      ? 'dark' : 'light';
-  }
-
   App.theme = {
     THEMES: THEMES,
     apply: apply,
     stored: stored,
     current: current,
-    resolved: resolved,
     isValid: isValid,
     DEFAULT: DEFAULT,
     init: function () { return apply(stored()); }

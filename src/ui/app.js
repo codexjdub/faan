@@ -1030,8 +1030,7 @@
         dot.type = 'button';
         dot.className = 'swatch';
         dot.dataset.id = t.id;
-        dot.title = S(t.labelKey);
-        dot.setAttribute('aria-label', dot.title);
+        dot.textContent = S(t.labelKey);
         dot.setAttribute('data-keep-open', '');
         dot.addEventListener('click', function () { onThemeChange(t.id); });
         el.swatches.appendChild(dot);

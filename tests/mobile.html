@@ -689,7 +689,7 @@
            dots.map(function (d) { return d.dataset.id; }).join(),
            DW.App.theme.THEMES.map(function (x) { return x.id; }).join());
       var wrongDots = dots.filter(function (d) {
-        if (d.dataset.id === 'system' || d.dataset.id === 'cover') return false;
+        if (d.dataset.id === 'cover') return false;
         d.click();
         return DW.getComputedStyle(d, '::before').backgroundColor !==
                DW.getComputedStyle(DD.body).backgroundColor ||
@@ -1070,8 +1070,8 @@
          has to be rebuilt by hand, and a forgotten list sits there in the old
          language with nothing to announce it. */
       t.eq('the theme list is rebuilt',
-           LD.getElementById('themeLanding').options[0].textContent, 'System');
-      t.eq('and so are the dots', LD.querySelector('.swatch').title, 'System');
+           LD.getElementById('themeLanding').options[0].textContent, 'Light');
+      t.eq('and so are the names of the dots', LD.querySelector('.swatch').textContent, 'Light');
       t.eq('the conversion targets too',
            LD.getElementById('presetTop').options[0].textContent, 'Hong Kong');
       t.eq('and the alignment list',
@@ -1589,6 +1589,26 @@
       ep.getElementById('toggleBookmark').click();
       await wait(120);
       t.eq('both ways', tilesFit(), '');
+
+      /* Each dot says its theme under it, six across the narrowest phone. */
+      ep.getElementById('toggleContents').click();
+      ep.getElementById('aaBtn').click();
+      await wait(60);
+      var namesFit = function () {
+        return Array.prototype.filter.call(ep.querySelectorAll('.swatch'), function (b) {
+          var word = ep.createRange(); word.selectNodeContents(b);
+          var box = px(b), w = word.getBoundingClientRect();
+          return !(w.width > 0 && word.getClientRects().length === 1 && box.height >= 44 &&
+                   w.left >= box.left && w.right <= box.right && w.bottom <= box.bottom &&
+                   w.top >= box.top + 4 + 28 + 4);     // clear of the dot and its ring
+        }).map(function (b) { return b.dataset.id; }).join();
+      };
+      t.eq('six names fit under their dots at 320px, in English', namesFit(), '');
+      ep.getElementById('lang').click();
+      await wait(400);
+      if (ep.getElementById('aaPanel').classList.contains('hidden')) ep.getElementById('aaBtn').click();
+      await wait(60);
+      t.eq('and in Chinese', namesFit(), '');
       enPhone.remove();
       window.localStorage.removeItem('epub-tc:lang');
 

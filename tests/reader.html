@@ -446,9 +446,7 @@
 
       // ---- themes ----
       var themeIds = App.theme.THEMES.map(function (x) { return x.id; });
-      t.check('seven themes plus system offered',
-              themeIds.join(',') === 'system,light,sepia,green,slate,grey,dark,cover',
-              themeIds.join(','));
+      t.eq('six themes offered', themeIds.join(','), 'light,sepia,green,grey,dark,cover');
       App.theme.apply('cover');
       t.eq('封面 stamps its own attribute too',
            document.documentElement.getAttribute('data-theme'), 'cover');
@@ -473,11 +471,6 @@
       t.check('theme colour reaches inside the shadow root',
               shadowFg && shadowFg !== 'rgb(0, 0, 0)', shadowFg);
 
-      App.theme.apply('system');
-      t.eq('system stamps its own attribute',
-           document.documentElement.getAttribute('data-theme'), 'system');
-      t.check('resolved() names a concrete theme',
-              ['light', 'dark'].indexOf(App.theme.resolved()) >= 0, App.theme.resolved());
       t.eq('invalid theme falls back to the default', App.theme.apply('nonsense'), 'cover');
 
       /* 封面 must be the default, and it must come from CSS rather than from
@@ -489,6 +482,14 @@
            getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),
            '#0e1014');
       t.eq('an unset preference resolves to 封面', App.theme.stored(), 'cover');
+
+      /* Two were retired. Whoever had one chosen gets the nearest left, and not
+         the default, which looks nothing like either. */
+      window.localStorage.setItem('epub-tc:theme', 'slate');
+      t.eq('石板 becomes 米黃', App.theme.stored(), 'sepia');
+      window.localStorage.setItem('epub-tc:theme', 'system');
+      t.eq('系統 becomes the one it was showing', App.theme.stored(),
+           window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
       App.theme.apply('green');
 
       // ---- reading the original, unconverted ----
@@ -650,19 +651,13 @@
       t.eq('line height is remembered in state', reader.state.lineHeight, 2.2);
       await reader.setLineHeight(1.9);
 
-      // ---- new themes ----
-      var ids = App.theme.THEMES.map(function (x) { return x.id; });
-      t.check('slate and green are registered',
-              ids.indexOf('slate') >= 0 && ids.indexOf('green') >= 0, ids.join(','));
-      App.theme.apply('slate');
-      t.eq('slate palette applied',
-           getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(), '#b0b8c4');
+      // ---- green ----
       App.theme.apply('green');
       t.eq('green palette applied',
            getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(), '#d8e6d0');
 
-      /* Both new grounds are light, so their foreground must be dark enough
-       * to stay readable. */
+      /* A tinted light ground, so its foreground must be dark enough to stay
+       * readable. */
       function luminance(hex) {
         var n = parseInt(hex.slice(1), 16);
         var c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (v) {
@@ -674,11 +669,9 @@
         var l1 = luminance(a), l2 = luminance(b);
         return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
       }
-      t.check('slate contrast is comfortably readable',
-              contrast('#b0b8c4', '#16181c') >= 7, contrast('#b0b8c4', '#16181c').toFixed(1) + ':1');
       t.check('green contrast is comfortably readable',
               contrast('#d8e6d0', '#1f2b1b') >= 7, contrast('#d8e6d0', '#1f2b1b').toFixed(1) + ':1');
-      App.theme.apply('system');
+      App.theme.apply('light');
 
       // ---- scroll container ----
       /* The short fixture fits inside the stage, so nothing scrolls and the

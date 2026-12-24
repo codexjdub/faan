@@ -226,12 +226,10 @@
     'error.gone': ['這本書已不在這部裝置上', 'that book is no longer stored on this device'],
 
     /* ---- themes ---- */
-    'theme.system': ['系統', 'System'],
     'theme.light': ['明亮', 'Light'],
     'theme.sepia': ['米黃', 'Sepia'],
     'theme.green': ['青綠', 'Green'],
-    'theme.slate': ['石板', 'Slate'],
-    'theme.grey': ['淺灰', 'Grey'],
+    'theme.grey': ['深灰', 'Grey'],
     'theme.dark': ['暗色', 'Dark'],
     'theme.cover': ['封面', 'Cover'],
 

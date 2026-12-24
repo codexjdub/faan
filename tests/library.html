@@ -721,12 +721,10 @@
         }
       })(sheet.cssRules, '');
 
-      t.eq('every theme declares a full palette', palettes.length, 8);
+      t.eq('every theme declares a full palette', palettes.length, 6);
 
       /* The slip is a colour of its own, and everything on it is one colour
-         more. As drawn, in every theme there is to choose; the dark half of
-         系統 cannot be chosen from here, so that its colours are declared at
-         all is read out of the sheet. */
+         more. As drawn, in every theme there is to choose. */
       var themeNow = W.App.theme.current(), slipEl = D.getElementById('slip');
       var asHex = function (rgb) {
         return '#' + rgb.match(/\d+/g).slice(0, 3).map(function (v) {
@@ -746,13 +744,6 @@
       t.eq('and the slip stands out from the page under it',
            faint.filter(function (x) { return !(x.page >= 3); })
              .map(function (x) { return x.name + ' ' + x.page.toFixed(2); }).join(', '), '');
-      var darkSystem = '';
-      Array.prototype.forEach.call(sheet.cssRules, function (r) {
-        if (r.media && /prefers-color-scheme: dark/.test(r.media.mediaText)) {
-          Array.prototype.forEach.call(r.cssRules, function (q) { darkSystem += q.cssText; });
-        }
-      });
-      t.check('系統 has its own at night', /--slip:/.test(darkSystem) && /--slip-fg:/.test(darkSystem), 'none declared');
 
       /* 封面 paints the fine print ON the cover art, so its --muted has to
          survive the worst picture anyone could drop in: a pure white cover,
@@ -942,11 +933,9 @@
       /* Native controls are drawn for a light page unless told otherwise, so
          on the dark grounds the 「」 checkbox was a white box. Read off each
          theme as applied, and whether a ground is dark is decided by which of
-         black and white reads better on it -- not by a list here that the next
-         theme could be missing from. 跟隨系統 follows the machine, so it is
-         left out. */
+         black and white reads better on it. */
       var themeNow = W.App.theme.current();
-      ['light', 'sepia', 'green', 'slate', 'grey', 'dark', 'cover'].forEach(function (id) {
+      W.App.theme.THEMES.map(function (x) { return x.id; }).forEach(function (id) {
         W.App.theme.apply(id);
         var rootCs = W.getComputedStyle(D.documentElement);
         var ground = rootCs.getPropertyValue('--bg').trim();
