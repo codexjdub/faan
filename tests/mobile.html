@@ -1275,22 +1275,78 @@
       swipe(PD, 200, 100, 215, 500);
       await wait(250);
       t.eq('nor a drag down the page', pgLeft(), turned);
-      swipe(PD, 200, midY, 220, midY);
-      await wait(250);
-      t.eq('nor a nudge shorter than the threshold', pgLeft(), turned);
 
-      /* Taps belong to the text: the marks and the links are tapped, which is
-         why the page turn is a swipe and not a zone over the column. */
-      swipe(PD, 200, midY, 200, midY);
-      await wait(250);
-      t.eq('and a tap turns nothing', pgLeft(), turned);
+      /* A tap: the left of the screen goes back, the right half goes on, and
+         the slip answers in between. */
+      var pgAt = function () { return PW.App.ui.current.reader.state.index + '.' + pgLeft(); };
+      var pgTap = async function (part, slide, down) {
+        var x = Math.round(wide * part);
+        swipe(PD, x, midY, x + (slide || 0), midY + (down || 0));
+        await wait(250);
+        return pgAt();
+      };
+      var pgTwo = pgAt();
+      swipe(PD, 120, midY, 260, midY); await wait(250);
+      var pgOne = pgAt();
+      t.check('there are two pages to go between', pgOne !== pgTwo, pgOne);
+      for (var part of [.58, .75, .97]) {
+        t.eq('a tap ' + part + ' of the way across goes on', await pgTap(part), pgTwo);
+        t.eq('and one on the left goes back', await pgTap(part > .9 ? .02 : .25), pgOne);
+      }
+      t.eq('a tap that slides is still a tap', await pgTap(.7, 14, 12), pgTwo);
+      t.eq('whichever way it slides', await pgTap(.2, -14, -12), pgOne);
+      t.eq('and belongs to the place it came down on', await pgTap(.57, -18), pgTwo);
+      t.eq('on either side', await pgTap(.28, 18), pgOne);
+      t.eq('and past that it is a swipe, with nothing between the two', await pgTap(.6, -22), pgTwo);
+      var pgOut = function () { return !PD.getElementById('slip').classList.contains('tucked'); };
+      t.check('turning by a tap puts the slip away', !pgOut(), 'still over the text');
+      t.eq('a tap in the middle turns nothing', await pgTap(.42), pgTwo);
+      t.check('and calls the slip', pgOut(), 'still hidden');
 
-      /* The spine is a thumb's width of screen edge, not a margin: a tap there
-         is a tap on the page like any other. */
-      PD.getElementById('viewer').dispatchEvent(new PW.MouseEvent('click', {
-        clientX: wide - 6, clientY: midY, bubbles: true, cancelable: true }));
+      /* The click a browser makes of a tap comes after it. */
+      var pgClick = function (part) {
+        PD.getElementById('viewer').dispatchEvent(new PW.MouseEvent('click', {
+          clientX: Math.round(wide * part), clientY: midY, bubbles: true, cancelable: true }));
+      };
+      await pgTap(.2);
+      swipe(PD, Math.round(wide * .75), midY, Math.round(wide * .75), midY); pgClick(.75);
       await wait(250);
-      t.eq('nor does one on the spine', pgLeft(), turned);
+      t.eq('one tap is one page, click and all', pgAt(), pgTwo);
+      await wait(400);
+      pgClick(.2); await wait(250);
+      t.eq('and a press that is only a click turns it as well', pgAt(), pgOne);
+      await pgTap(.75);
+
+      /* Things that are not a turn. */
+      var pgWords = PD.createTreeWalker(PW.App.ui.current.reader.content, 4), pgWord;
+      while ((pgWord = pgWords.nextNode()) && pgWord.data.trim().length < 4) { /* the next */ }
+      PW.getSelection().setBaseAndExtent(pgWord, 0, pgWord, 3);
+      t.check('there is text selected', String(PW.getSelection()).length > 0, 'none');
+      t.eq('a tap that lets a selection go turns nothing', await pgTap(.2), pgTwo);
+      PW.getSelection().removeAllRanges();
+      var pgTouch = function (type, node, x) {
+        var it = new PW.Touch({ identifier: 1, target: node, clientX: x, clientY: midY });
+        node.dispatchEvent(new PW.TouchEvent(type, { bubbles: true, cancelable: true, composed: true,
+          touches: type === 'touchend' ? [] : [it], changedTouches: [it] }));
+      };
+      var pgView = PD.getElementById('viewer');
+      pgTouch('touchstart', pgView, 40); await wait(520); pgTouch('touchend', pgView, 40);
+      await wait(250);
+      t.eq('nor does holding on, which selects', pgAt(), pgTwo);
+      var pgRef = PD.createElement('a');
+      pgRef.setAttribute('href', 'https://example.com/');
+      PW.App.ui.current.reader.content.querySelector('p').appendChild(pgRef);
+      pgTouch('touchstart', pgRef, 40); pgTouch('touchend', pgRef, 40); await wait(250);
+      t.eq('nor a tap on a link', pgAt(), pgTwo);
+      pgRef.className = 'amb-mark'; pgRef.removeAttribute('href');
+      pgTouch('touchstart', pgRef, 40); pgTouch('touchend', pgRef, 40); await wait(250);
+      t.eq('nor on a mark', pgAt(), pgTwo);
+      pgRef.remove();
+      PD.getElementById('aaBtn').click(); await wait(60);
+      t.eq('nor one that puts a window away', await pgTap(.2), pgTwo);
+      PD.getElementById('aaBtn').click(); await wait(60);
+      t.eq('two quick taps are not a zoom', PW.getComputedStyle(pgView).touchAction, 'manipulation');
+      await wait(300);
       PD.getElementById('slip').classList.add('tucked');
 
       /* Nothing scrolls here, so a tap on plain text is what shows the slip and

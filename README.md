@@ -22,8 +22,9 @@ uploaded, wherever you run it.
   read. It comes back when the mouse nears the bottom, or when you scroll up
 - A few things move, never while you read: a new book turns traditional in front
   of you, a cover opens into its page. Reduce Motion turns them off
-- Turn pages instead of scrolling, on a phone as much as a desktop; and a focus
-  mode that goes fullscreen, which is desktop only
+- Turn pages instead of scrolling, on a phone as much as a desktop: there, tap
+  the right half to go on and the left to go back, or swipe. And a focus mode
+  that goes fullscreen, which is desktop only
 - Quotes shown and exported as 「 」, with a switch to leave them as they were
 - Interface in Chinese or English, Chinese by default
 - Bookmarks: keep a spot, and find it again above the contents

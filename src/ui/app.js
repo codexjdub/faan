@@ -1422,45 +1422,66 @@
       closeDropdowns(null);
     }, true);
 
-    /* The empty margins either side of the page turn it: the only control a
-       paged view needs, and the only one it shows. A click inside the column
-       falls through to the reader, where the marks and links live. */
-    function marginAt(x) {
+    /* Where a press turns the page: -1 back, 1 on, 0 neither.
+
+       On a wide screen, the empty margins either side of the column; a click
+       inside it falls through to the reader, where the marks and links live.
+       A phone has no margins to speak of -- 16px on the left, which turned the
+       page back while nothing anywhere turned it on -- so there it is the
+       screen that is divided. On has the most of it, being the way a book is
+       read, and starts near the middle: the last time this was tried it began
+       at x=273, and a thumb comes down on either side of that. What is left
+       between them is for the slip. */
+    var BACK = .3, ON = .55;
+    function sideAt(x) {
+      if (isNarrow()) {
+        var across = x / window.innerWidth;
+        return across < BACK ? -1 : across < ON ? 0 : 1;
+      }
       var box = current.reader.mount.getBoundingClientRect();
-      if (x < box.left) return -1;
-      /* On a phone the spine is a thumb's width of screen edge, and a tap there
-         is a tap on the page like any other. */
-      if (isNarrow() && x > window.innerWidth - el.spine.offsetWidth) return 0;
-      return x > box.right ? 1 : 0;
+      return x < box.left ? -1 : x > box.right ? 1 : 0;
     }
+    function turnPage(side) {
+      if (side < 0) current.reader.prevPage(); else current.reader.nextPage();
+      if (isNarrow()) tuckSlip(true);
+    }
+    /* Asked for as text: Safari calls a selection inside a shadow tree collapsed
+       whatever is in it. */
+    function selecting() { return !!String(window.getSelection() || ''); }
+
+    /* When a finger was last dealt with below. A click that follows it is the
+       same press again. */
+    var dealt = -1000;
+    function again(ev) { return ev.timeStamp - dealt < 500; }
+
     el.viewer.addEventListener('click', function (ev) {
-      if (!pagedOn()) return;
-      var side = marginAt(ev.clientX);
-      if (side < 0) current.reader.prevPage();
-      else if (side > 0) current.reader.nextPage();
+      if (!pagedOn() || ev.defaultPrevented || again(ev) || selecting()) return;
+      var side = sideAt(ev.clientX);
+      if (side) turnPage(side);
     });
 
-    /* Turning pages by touch, which the margin click above cannot do: it needs
-       empty space beside the column, and a phone has none -- the mount fills
-       the viewer, and the 48px gutter is the gap BETWEEN pages, off screen.
+    /* Turning pages by touch, by swiping or by tapping. A tap is judged here and
+       not left to the click: Safari makes no click of one that slid 10px, as a
+       thumb's often does, and it used to be 45 before it was a swipe, so that
+       an ordinary tap could be neither. Whatever is not a tap now is a swipe.
 
-       A swipe rather than zones over the text. The marks and links in the text
-       are tapped, and the handler above goes out of its way to let a tap reach
-       them; zones would take that back, and a mark near the edge would turn
-       the page instead of opening.
+       The marks and links in the text are tapped too, and come first. So does a
+       selection: holding on to make one, and the tap that lets it go.
 
-       Touches that BEGIN within a thumb's width of either edge are left alone:
+       Swipes that BEGIN within a thumb's width of either edge are left alone:
        iOS Safari owns that strip for back and forward, and a page turn started
-       there leaves the app rather than turning anything. Listeners are passive
-       -- nothing scrolls while paginating, so there is nothing to prevent. */
-    var EDGE_GUARD = 24, SWIPE_MIN = 45;
+       there leaves the app rather than turning anything. */
+    var EDGE_GUARD = 24, SWIPE_MIN = 45, TAP_SLIDE = 20, TAP_MS = 450;
     var swipeFrom = null;
     el.viewer.addEventListener('touchstart', function (ev) {
       swipeFrom = null;
       if (!pagedOn() || ev.touches.length !== 1) return;
       var t = ev.touches[0];
-      if (t.clientX < EDGE_GUARD || t.clientX > window.innerWidth - EDGE_GUARD) return;
-      swipeFrom = { x: t.clientX, y: t.clientY };
+      swipeFrom = { x: t.clientX, y: t.clientY, at: ev.timeStamp,
+                    edge: t.clientX < EDGE_GUARD || t.clientX > window.innerWidth - EDGE_GUARD,
+                    /* A press with something else to do: put a window away, or a
+                       selection. */
+                    taken: !!openDropdown() || selecting() };
     }, { passive: true });
     el.viewer.addEventListener('touchend', function (ev) {
       var from = swipeFrom;
@@ -1469,12 +1490,22 @@
       var t = ev.changedTouches && ev.changedTouches[0];
       if (!t) return;
       var dx = t.clientX - from.x, dy = t.clientY - from.y;
-      /* Short of the threshold it was a tap, and steeper than 45 degrees it
-         was a drag down the page -- neither is a page turn. */
-      if (Math.abs(dx) < SWIPE_MIN || Math.abs(dy) > Math.abs(dx)) return;
+      if (isNarrow() && Math.abs(dx) < TAP_SLIDE && Math.abs(dy) < TAP_SLIDE) {
+        var on = ev.composedPath()[0];
+        if (openDropdown() || (on.closest && on.closest('a[href], .amb-mark'))) return;
+        dealt = ev.timeStamp;
+        if (from.taken || selecting() || ev.timeStamp - from.at > TAP_MS) return;
+        ev.preventDefault();
+        var side = sideAt(from.x);         /* where it came down, not where it slid to */
+        if (side) turnPage(side); else tuckSlip(!el.slip.classList.contains('tucked'));
+        return;
+      }
+      /* Steeper than 45 degrees it was a drag down the page. */
+      if (from.edge || Math.abs(dy) > Math.abs(dx)) return;
+      if (Math.abs(dx) < (isNarrow() ? TAP_SLIDE : SWIPE_MIN)) return;
       if (dx < 0) current.reader.nextPage(); else current.reader.prevPage();
       if (!focusMode.on) tuckSlip(true);
-    }, { passive: true });
+    });
 
     /* A mouse asks for the slip by approaching the edge it lives on, as a video
        player does it, and keeps it by being on it: it stands taller than the
@@ -1498,17 +1529,14 @@
 
     /* Nor has a finger: a tap on plain text shows the slip and puts it away.
        Not a tap that did something already -- a link and a mark both say so
-       through preventDefault -- nor one that ends a selection, nor one in the
-       margin, which turns the page. A phone that is scrolling needs none of
-       this, and a mouse has the edge. */
+       through preventDefault -- nor one that ends a selection, nor one that
+       turns the page. A phone that is scrolling needs none of this, and a mouse
+       has the edge. */
     el.viewer.addEventListener('click', function (ev) {
-      if (!current.reader || ev.defaultPrevented) return;
+      if (!current.reader || ev.defaultPrevented || again(ev)) return;
       if (focusMode.on) return;
       if (isNarrow() ? !pagedOn() : byMouse) return;
-      if (pagedOn() && marginAt(ev.clientX)) return;
-      var root = current.reader.shadow;
-      var sel = root.getSelection ? root.getSelection() : window.getSelection();
-      if (sel && !sel.isCollapsed) return;
+      if ((pagedOn() && sideAt(ev.clientX)) || selecting()) return;
       tuckSlip(!el.slip.classList.contains('tucked'));
     });
 

@@ -1156,7 +1156,8 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
   /* The page has 32px of its own above the text, which is not enough to clear
      an iPhone's clock. This makes up the rest, and nothing where there is no
      clock. */
-  .app.paged .viewer { overflow: hidden; padding-top: max(0px, calc(var(--cap) - 20px)); }
+  /* Two quick taps are two pages, not a zoom. */
+  .app.paged .viewer { touch-action: manipulation; overflow: hidden; padding-top: max(0px, calc(var(--cap) - 20px)); }
   .app.paged .reader-mount { padding-top: 0; padding-bottom: 0; }
 
   /* Where the document scrolls, the notice can keep a place in the flow and
