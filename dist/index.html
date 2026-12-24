@@ -298,7 +298,9 @@ body {
 .landing .dropzone { margin-bottom: 16px; }
 .landing .options { margin-bottom: 32px; }
 .landing .library { margin-bottom: 48px; }
-.landing .error, .landing .status { margin-top: 16px; }
+/* Under the button that was pressed, not below the fine print. */
+.landing .error, .landing .status { margin: 0 0 16px; }
+.landing .status:empty { display: none; }
 
 /* The fine print, made to read as a footer instead of as more content. */
 .landing .foot {
@@ -379,7 +381,6 @@ body {
 .landing.has-books .options { order: 2; border-top: 1px solid var(--line); padding-top: 24px; margin-bottom: 24px; }
 .landing.has-books .foot { order: 3; border-top: 0; padding-top: 0; }
 .landing.has-books .foot .hint { text-align: left; }
-.landing.has-books .error, .landing.has-books .status { order: 4; }
 /* What the shelf is doing, or could not do, said on the screen you are looking
    at: at the end of the page it was below the fold behind any four books. */
 .landing.has-books .status:not(:empty), .landing.has-books .error {
@@ -927,13 +928,12 @@ button.active { color: var(--accent); }
   border: 0; background: none;
   /* A strip at the foot for the remove control, which is absolutely
      positioned into it. Without it a 44px button anchored to the card's
-     bottom reaches up over the second line of the title, and removal takes no
-     confirmation -- so a tap meant for the end of a long title would delete
-     the book. 12px centres the × on the meta line and still leaves 9px of
-     that overlap; 24px is what clears the title's box outright, and being
-     sure of the tap is worth the × sitting a little below the line it reads
-     with. The number follows the 44px touch minimum, so it is not free:
-     tests/library.html asserts the two boxes do not meet. */
+     bottom reaches up over the second line of the title, so a tap meant for
+     the end of a long one would ask about removing the book. 24px is what
+     clears the title's box outright, and the × is drawn at the head of its
+     button, on the line it reads with. The number follows the 44px touch
+     minimum, so it is not free: tests/library.html asserts the two boxes do
+     not meet. */
   padding-bottom: 24px;
 }
 .library-row .open {
@@ -990,15 +990,21 @@ button.active { color: var(--accent); }
 /* At the foot of the card, not the end of the title. Following the title, a
    one-line one left them a line above a two-line one beside it, and a row of
    books read as ragged. */
-.library-row .meta { font-size: 12px; color: var(--muted); margin-top: auto; }
+/* Room for the × beside it, and for the question the × turns into. One line
+   always: a second one coming or going would move the button being pressed. */
+.library-row .meta {
+  font-size: 12px; color: var(--muted); margin: auto 16px 0 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.library-row.asking .meta { margin-right: 5em; }
 /* Bottom right, level with the size and date. On the cover it needed a panel
    behind it to stay legible against a photograph, and at the 44px a thumb
    needs, that panel is a block sitting on the book; down here the page's own
    ground is behind it and it needs nothing. Nine × marks over nine covers is
    what the shelf looked like with it always drawn, so it waits to be asked
    for -- and pointer-events goes with the opacity, because an invisible
-   control is still a target otherwise, and this one deletes a book without
-   asking. Keyboards ask through :focus-within.
+   control is still a target otherwise, and this one removes a book. Keyboards
+   ask through :focus-within.
 
    Both halves of the query are load-bearing. `hover: none` is a phone. But a
    touchscreen laptop's PRIMARY pointer is its mouse, so it reports
@@ -1008,16 +1014,17 @@ button.active { color: var(--accent); }
    if a finger can reach this shelf at all, the control stays drawn. */
 .library-row .remove {
   position: absolute; bottom: 0; right: 0; z-index: 1;
-  border: 0; background: none; color: var(--muted);
-  padding: 8px; font-size: 18px; line-height: 1;
+  border: 0; background: none; color: var(--muted); text-align: right;
+  min-width: 44px; height: 44px; padding: 0 0 24px; font-size: 18px; line-height: 20px;
   opacity: 0; pointer-events: none; transition: opacity .15s;
 }
-.library-row:hover .remove,
+.library-row:hover .remove, .library-row.asking .remove,
 .library-row:focus-within .remove { opacity: 1; pointer-events: auto; }
 @media (hover: none), (any-pointer: coarse) {
   .library-row .remove { opacity: 1; pointer-events: auto; }
 }
-.library-row .remove:hover { color: var(--warn); }
+.library-row .remove:hover, .library-row.asking .remove { color: var(--warn); }
+.library-row.asking .remove { font-size: 12px; font-weight: 600; }
 
 .hint.build { opacity: .55; letter-spacing: .04em; }
 
@@ -1176,10 +1183,7 @@ button.active { color: var(--accent); }
   .landing.has-books { padding: 36px 16px calc(16px + env(safe-area-inset-bottom)); }
   .landing.has-books h1, .landing.has-books .dropzone { margin-bottom: 24px; }
   .landing.has-books .dropzone { min-height: 44px; }
-  .library-row .open, .library-row .remove { min-height: 44px; }
-  /* Width too, now that it is an icon floating in a corner rather than a
-     full-width row: min-height alone left it 27px across. */
-  .library-row .remove { min-width: 44px; }
+  .library-row .open { min-height: 44px; }
 }
 
 </style>
@@ -1279,6 +1283,8 @@ button.active { color: var(--accent); }
       <span class="for-shelf" data-i18n="landing.add">加入書本</span>
     </button>
     <input type="file" id="fileInput" accept=".epub,application/epub+zip" hidden/>
+    <div id="error" class="error hidden"></div>
+    <div id="status" class="status"></div>
 
     <div class="options">
       <label><span data-i18n="landing.convertTo">Convert to</span> <select id="preset"></select></label>
@@ -1295,10 +1301,8 @@ button.active { color: var(--accent); }
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.51</p>
+      <p class="hint build">v1.36.52</p>
     </div>
-    <div id="error" class="error hidden"></div>
-    <div id="status" class="status"></div>
   </div>
 
   <div id="chrome" class="hidden" style="display:contents">
@@ -1403,8 +1407,10 @@ button.active { color: var(--accent); }
          once, at the end. -->
     <div class="window bar-panel hidden" id="docPanel" tabindex="-1">
       <label><span data-i18n="landing.convertTo">轉換為</span> <select id="presetTop"></select></label>
-      <button id="toggleSource" type="button" aria-pressed="false" data-i18n="reader.source.original">原文</button>
-      <button id="toggleMarks" type="button" aria-pressed="false" data-i18n="panel.marks.show">顯示標記</button>
+      <button id="toggleSource" class="switch" type="button" aria-pressed="false"
+              data-i18n="reader.source.original">顯示原文</button>
+      <button id="toggleMarks" class="switch" type="button" aria-pressed="false"
+              data-i18n="panel.marks.show">顯示標記</button>
       <button id="toggleReport" type="button" aria-expanded="false"
               aria-controls="reportPanel" data-i18n="panel.report">轉換報告</button>
       <div class="split"></div>
@@ -5403,7 +5409,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     'panel.size': ['字級', 'Size'],
     'landing.add': ['加入書本', 'Add a book'],
     'panel.marks.show': ['顯示標記', 'Show marks'],
-    'panel.marks.hide': ['隱藏標記', 'Hide marks'],
     'panel.report': ['轉換報告', 'Conversion report'],
     /* What the press will do, so the word changes once there is one here. */
     'bar.bookmark': ['加書籤', 'Bookmark'],
@@ -5455,8 +5460,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     'report.images.one': ['書中有 1 張圖片。畫在圖片裡的文字無法轉換，仍會是簡體。',
                           '1 image in this book. Any text drawn inside an image cannot be ' +
                           'converted and will still read as simplified.'],
-    'reader.source.original': ['原文', 'Original'],
-    'reader.source.converted': ['轉換後', 'Converted'],
+    'reader.source.original': ['顯示原文', 'Show original'],
     'reader.banner': ['正在顯示未轉換的原文，標記與更正暫時隱藏。',
                       'Showing the unconverted original. Marks and corrections are hidden.'],
     'contents.toc': ['目錄', 'Contents'],
@@ -5467,6 +5471,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* Named, because the tooltip is not read aloud and "remove" on its own
        gives a screen reader no way to tell one row's button from another's. */
     'shelf.removeNamed': ['移除《{title}》', 'Remove {title}'],
+    'shelf.ask': ['移除？', 'Remove?'],
+    'shelf.askNamed': ['確定移除《{title}》？', 'Really remove {title}?'],
     'shelf.reading': ['閱讀中', 'reading now'],
     'shelf.untitled': ['（未命名）', '(untitled)'],
     'library.count': ['這部裝置存了 {n} 本書{size}。書不會離開這部裝置。',
@@ -6011,7 +6017,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
      (see .status-line), so one that stayed -- the export's, which nothing ever
      cleared -- would sit on the page for good. A later message cancels the
      hold, so it can never clear words it did not write. */
-  var NOTE_MS = 5000, WARN_MS = 8000;
+  var NOTE_MS = 5000, WARN_MS = 8000, ASK_MS = 4000;
   var statusTimer = null;
 
   function setStatus(text, holdMs) {
@@ -6104,21 +6110,16 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return (meta.original && meta.original.language) || meta.language || '';
   }
 
-  /* Re-label the chrome for whichever text is on screen. */
-  function syncMarksLabel() {
+  /* Two switches, and a switch keeps its name: the knob says which way it is. */
+  function syncMarks() {
     if (!el.toggleMarks || !current.reader) return;
     var on = current.reader.state.showMarks;
-    el.toggleMarks.textContent = S(on ? 'panel.marks.hide' : 'panel.marks.show');
-    el.toggleMarks.classList.toggle('active', on);
     el.toggleMarks.setAttribute('aria-pressed', String(!!on));
   }
 
 
   function syncSource() {
     var original = current.reader && current.reader.state.source === 'original';
-    el.toggleSource.textContent =
-      S(original ? 'reader.source.converted' : 'reader.source.original');
-    el.toggleSource.classList.toggle('active', original);
     el.toggleSource.setAttribute('aria-pressed', String(!!original));
     el.banner.classList.toggle('hidden', !original);
     el.toggleMarks.disabled = original;
@@ -6152,15 +6153,17 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
      where chapter 31 sits 941px down and chapter 61 over 2000 -- so opening
      目錄 mid-book showed the beginning and left you to hunt for where you are.
      `nearest` is what keeps it from being annoying: an entry already on screen
-     does not move, so clicking through the list never makes it jump. */
-  function revealCurrentInToc() {
+     does not move, so clicking through the list never makes it jump. Opening it
+     is the exception, and puts where you are in the middle: from the far end it
+     came to rest on the last line, with nothing of what comes next. */
+  function revealCurrentInToc(block) {
     var current = el.toc.querySelector('a.current');
     if (!current || !current.scrollIntoView) return;
     /* The bookmarks are pinned over the head of the list, and a row brought to
        the top of it went in under them: jump back from chapter 52 to 31 and
        where you are was the one thing not showing. */
     el.bookmarks.parentNode.style.scrollPaddingTop = el.bookmarks.offsetHeight + 'px';
-    current.scrollIntoView({ block: 'nearest' });
+    current.scrollIntoView({ block: block || 'nearest' });
   }
 
   /* ---- bookmarks ---- */
@@ -6483,7 +6486,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     populateFontStyles(bookLanguage(book), current.presetId);
     el.fontStyle.value =
       App.readingFonts.effectiveStyle(reader.state.fontStyle, bookLanguage(book));
-    syncMarksLabel();
+    syncMarks();
     el.lineHeight.value = reader.state.lineHeight;
     el.measure.value = reader.state.measure;
     el.align.value = reader.state.align;
@@ -6672,11 +6675,24 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var drop = document.createElement('button');
       drop.type = 'button';
       drop.className = 'remove';
-      drop.textContent = '×';
       drop.title = S('shelf.remove');
-      drop.setAttribute('aria-label', S('shelf.removeNamed', { title: shown }));
+      var ask = function (on) {
+        row.classList.toggle('asking', on);
+        drop.textContent = on ? S('shelf.ask') : '×';
+        drop.setAttribute('aria-label',
+          S(on ? 'shelf.askNamed' : 'shelf.removeNamed', { title: shown }));
+      };
+      ask(false);
       drop.addEventListener('click', async function (ev) {
         ev.stopPropagation();
+        /* The first press asks and the second is the answer. Left alone it
+           goes back by itself: iOS does not focus a button that is tapped, so
+           there is no blur to wait for. */
+        if (!row.classList.contains('asking')) {
+          ask(true);
+          setTimeout(function () { ask(false); }, ASK_MS);
+          return;
+        }
         await App.library.remove(entry.id);
         if (isCurrent(entry.id)) current.book = current.buffer = null;
         await renderLibrary();
@@ -7027,7 +7043,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
        any outside click closes them, and a click inside keeps them open. Two
        of the buttons are inside another window, which closes as theirs opens. */
     var dropdowns = [
-      { btn: el.toggleContents, panel: el.contents, onOpen: revealCurrentInToc },
+      { btn: el.toggleContents, panel: el.contents, onOpen: function () { revealCurrentInToc('center'); } },
       { btn: el.aaBtn, panel: el.aaPanel },
       { btn: el.docBtn, panel: el.docPanel },
       { btn: el.toggleReport, panel: el.reportPanel }
@@ -7542,7 +7558,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       populateFormats();
       syncExportLabel();
       syncPaged();
-      syncMarksLabel();
+      syncMarks();
       /* Rebuilds the table of contents and the title as well, which is where
          the "no table of contents" line lives. */
       syncSource();
@@ -7621,7 +7637,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     $('toggleMarks').addEventListener('click', function () {
       var next = !current.reader.state.showMarks;
       current.reader.setShowMarks(next);
-      syncMarksLabel();
+      syncMarks();
     });
     $('fontBigger').addEventListener('click', function () {
       current.reader.setFontScale(Math.min(2.2, current.reader.state.fontScale + 0.1));

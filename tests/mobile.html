@@ -321,6 +321,18 @@
       t.eq('every control a thumb can reach is at least 44px tall',
            tooSmall.join(', '), '');
 
+      /* Under the button that was pressed. It came after the version number,
+         which is the last place on the page anyone looks. */
+      var wrong = D.getElementById('error');
+      wrong.textContent = '這不是有效的 EPUB 檔';
+      wrong.classList.remove('hidden');
+      t.check('what went wrong is said between the button and the settings',
+              px(wrong).height > 0 && px(wrong).top >= px(D.querySelector('.dropzone')).bottom &&
+                px(wrong).bottom <= px(D.querySelector('.landing .options')).top,
+              'at ' + px(wrong).top);
+      wrong.classList.add('hidden');
+      wrong.textContent = '';
+
       if (landingWasHidden) landingEl.classList.add('hidden');
 
       /* The slip lies over the foot of the page, so the chapter has to end above
@@ -1652,7 +1664,12 @@
       };
 
       RW.scrollTo(0, 0); await wait(120);
+      var switchName = RD.getElementById('toggleMarks').textContent;
       await press('toggleMarks');
+      t.eq('a switch keeps its name when it is on, and says so with the knob',
+           [RD.getElementById('toggleMarks').textContent,
+            RD.getElementById('toggleMarks').getAttribute('aria-pressed')].join(' '),
+           switchName + ' true');
       t.eq('showing the marks at the head of a chapter does not move it', rTop(), 0);
       await press('toggleMarks');
 

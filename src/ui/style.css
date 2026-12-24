@@ -286,7 +286,9 @@ body {
 .landing .dropzone { margin-bottom: 16px; }
 .landing .options { margin-bottom: 32px; }
 .landing .library { margin-bottom: 48px; }
-.landing .error, .landing .status { margin-top: 16px; }
+/* Under the button that was pressed, not below the fine print. */
+.landing .error, .landing .status { margin: 0 0 16px; }
+.landing .status:empty { display: none; }
 
 /* The fine print, made to read as a footer instead of as more content. */
 .landing .foot {
@@ -367,7 +369,6 @@ body {
 .landing.has-books .options { order: 2; border-top: 1px solid var(--line); padding-top: 24px; margin-bottom: 24px; }
 .landing.has-books .foot { order: 3; border-top: 0; padding-top: 0; }
 .landing.has-books .foot .hint { text-align: left; }
-.landing.has-books .error, .landing.has-books .status { order: 4; }
 /* What the shelf is doing, or could not do, said on the screen you are looking
    at: at the end of the page it was below the fold behind any four books. */
 .landing.has-books .status:not(:empty), .landing.has-books .error {
@@ -915,13 +916,12 @@ button.active { color: var(--accent); }
   border: 0; background: none;
   /* A strip at the foot for the remove control, which is absolutely
      positioned into it. Without it a 44px button anchored to the card's
-     bottom reaches up over the second line of the title, and removal takes no
-     confirmation -- so a tap meant for the end of a long title would delete
-     the book. 12px centres the × on the meta line and still leaves 9px of
-     that overlap; 24px is what clears the title's box outright, and being
-     sure of the tap is worth the × sitting a little below the line it reads
-     with. The number follows the 44px touch minimum, so it is not free:
-     tests/library.html asserts the two boxes do not meet. */
+     bottom reaches up over the second line of the title, so a tap meant for
+     the end of a long one would ask about removing the book. 24px is what
+     clears the title's box outright, and the × is drawn at the head of its
+     button, on the line it reads with. The number follows the 44px touch
+     minimum, so it is not free: tests/library.html asserts the two boxes do
+     not meet. */
   padding-bottom: 24px;
 }
 .library-row .open {
@@ -978,15 +978,21 @@ button.active { color: var(--accent); }
 /* At the foot of the card, not the end of the title. Following the title, a
    one-line one left them a line above a two-line one beside it, and a row of
    books read as ragged. */
-.library-row .meta { font-size: 12px; color: var(--muted); margin-top: auto; }
+/* Room for the × beside it, and for the question the × turns into. One line
+   always: a second one coming or going would move the button being pressed. */
+.library-row .meta {
+  font-size: 12px; color: var(--muted); margin: auto 16px 0 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.library-row.asking .meta { margin-right: 5em; }
 /* Bottom right, level with the size and date. On the cover it needed a panel
    behind it to stay legible against a photograph, and at the 44px a thumb
    needs, that panel is a block sitting on the book; down here the page's own
    ground is behind it and it needs nothing. Nine × marks over nine covers is
    what the shelf looked like with it always drawn, so it waits to be asked
    for -- and pointer-events goes with the opacity, because an invisible
-   control is still a target otherwise, and this one deletes a book without
-   asking. Keyboards ask through :focus-within.
+   control is still a target otherwise, and this one removes a book. Keyboards
+   ask through :focus-within.
 
    Both halves of the query are load-bearing. `hover: none` is a phone. But a
    touchscreen laptop's PRIMARY pointer is its mouse, so it reports
@@ -996,16 +1002,17 @@ button.active { color: var(--accent); }
    if a finger can reach this shelf at all, the control stays drawn. */
 .library-row .remove {
   position: absolute; bottom: 0; right: 0; z-index: 1;
-  border: 0; background: none; color: var(--muted);
-  padding: 8px; font-size: 18px; line-height: 1;
+  border: 0; background: none; color: var(--muted); text-align: right;
+  min-width: 44px; height: 44px; padding: 0 0 24px; font-size: 18px; line-height: 20px;
   opacity: 0; pointer-events: none; transition: opacity .15s;
 }
-.library-row:hover .remove,
+.library-row:hover .remove, .library-row.asking .remove,
 .library-row:focus-within .remove { opacity: 1; pointer-events: auto; }
 @media (hover: none), (any-pointer: coarse) {
   .library-row .remove { opacity: 1; pointer-events: auto; }
 }
-.library-row .remove:hover { color: var(--warn); }
+.library-row .remove:hover, .library-row.asking .remove { color: var(--warn); }
+.library-row.asking .remove { font-size: 12px; font-weight: 600; }
 
 .hint.build { opacity: .55; letter-spacing: .04em; }
 
@@ -1164,8 +1171,5 @@ button.active { color: var(--accent); }
   .landing.has-books { padding: 36px 16px calc(16px + env(safe-area-inset-bottom)); }
   .landing.has-books h1, .landing.has-books .dropzone { margin-bottom: 24px; }
   .landing.has-books .dropzone { min-height: 44px; }
-  .library-row .open, .library-row .remove { min-height: 44px; }
-  /* Width too, now that it is an icon floating in a corner rather than a
-     full-width row: min-height alone left it 27px across. */
-  .library-row .remove { min-width: 44px; }
+  .library-row .open { min-height: 44px; }
 }

@@ -366,6 +366,23 @@
       t.eq('re-marking an entry already on screen moves nothing',
            sideEl.scrollTop, restingAt);
 
+      /* Opened on it, there is as much to see after where you are as before.
+         At the end of the list there is no more to scroll, so not from there. */
+      D.getElementById('toggleContents').click();
+      W.App.ui.highlightToc('chapter-30');
+      D.getElementById('toggleContents').click();
+      await wait(80);
+      t.check('and one half way has room on both sides',
+              sideEl.scrollTop > 0 && sideEl.scrollTop < sideEl.scrollHeight - sideEl.clientHeight - 1,
+              'at ' + sideEl.scrollTop + ' of ' + (sideEl.scrollHeight - sideEl.clientHeight));
+      var midBox = tocEl.querySelector('a.current').getBoundingClientRect(), listBox = sideEl.getBoundingClientRect();
+      t.check('opened part way through a book, the list has your chapter in the middle',
+              Math.abs((midBox.top + midBox.bottom) / 2 - (listBox.top + listBox.bottom) / 2) <
+                midBox.height,
+              'chapter at ' + midBox.top + ' in a list from ' + listBox.top + ' to ' + listBox.bottom);
+      W.App.ui.highlightToc('chapter-55');
+      await wait(80);
+
       /* Going back up the list, past bookmarks pinned over the head of it. */
       var pinned = D.getElementById('bookmarks'), pinnedWas = pinned.className;
       pinned.classList.remove('hidden');
@@ -439,8 +456,7 @@
                 slot(libBare).width < libBare.getBoundingClientRect().width,
                 'placeholder ' + Math.round(slot(libBare).width) +
                 ' in a cell of ' + Math.round(libBare.getBoundingClientRect().width));
-        /* Removing a book asks nothing first, so the × must not share any of
-           its box with the title: a card's title wraps to two lines and the
+        /* The × must not share any of its box with the title: a card's title wraps to two lines and the
            second one reaches the right edge, which is exactly where a 44px
            control anchored to the card's foot used to reach back up to. The
            foot padding is what holds them apart, and it is sized against the
@@ -486,6 +502,29 @@
                 'the × starts above the title\'s foot');
         longName.textContent = nameWas;
 
+        /* Where the words are, not the boxes: the button is 44px of thumb room
+           around a mark of ten, and the box was never what looked wrong. The
+           longest line there is, in a cell of 120. */
+        var inked = function (el) {
+          var r = D.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect();
+        };
+        var cross = libBare.querySelector('.remove'), foot = libBare.querySelector('.meta');
+        t.check('the × is level with the size and date',
+                Math.abs((inked(cross).top + inked(cross).bottom) / 2 -
+                         (inked(foot).top + inked(foot).bottom) / 2) < 2,
+                'at ' + inked(cross).top + ' beside ' + inked(foot).top);
+        t.check('and big enough for a thumb on a screen this wide too',
+                cross.getBoundingClientRect().width >= 44 && cross.getBoundingClientRect().height >= 44,
+                cross.getBoundingClientRect().width + ' by ' + cross.getBoundingClientRect().height);
+        var footWas = foot.textContent;
+        foot.textContent = '123.4 MB · 1000 days ago';
+        libBare.style.width = '120px';
+        t.check('which never run into it, however long they are',
+                foot.getBoundingClientRect().right <= inked(cross).left,
+                'to ' + foot.getBoundingClientRect().right + ', × from ' + inked(cross).left);
+        libBare.style.width = '';
+        foot.textContent = footWas;
+
         /* The same assertion again at the width where it actually broke. A
            320px screen -- an SE, or a split-screen window -- leaves the list
            256px, and auto-fill resolves that to exactly `120px 120px`, so a
@@ -503,8 +542,7 @@
         lib.style.width = libWidth;
 
         /* opacity alone leaves the button a target: elementFromPoint returned
-           it at opacity 0, and it deletes a book with no confirmation and no
-           undo. pointer-events has to travel with the opacity, and come back
+           it at opacity 0, and it removes a book. pointer-events has to travel with the opacity, and come back
            on the same states that bring the control back. */
         var drop = libCovered.querySelector('.remove');
         t.eq('a hidden remove control is not a target',
@@ -610,13 +648,35 @@
 
       // remove one that is not open
       var other = rows()[titles().indexOf('第二本書')];
-      other.querySelector('.remove').click();
+      var cross2 = other.querySelector('.remove'), forget = null, realTimer = W.setTimeout;
+      W.setTimeout = function (fn, ms) {
+        if (ms === 4000) { forget = fn; return 0; }
+        return realTimer.call(W, fn, ms);
+      };
+      cross2.click();
+      W.setTimeout = realTimer;
+      await wait(400);
+      t.eq('one press on the × removes nothing', titles().length, 2);
+      t.eq('it asks', cross2.textContent, W.App.strings.get('shelf.ask'));
+      t.has(cross2.getAttribute('aria-label'), '第二本書', 'naming the book to a screen reader');
+      t.check('beside the size and date, not over them',
+              other.querySelector('.meta').getBoundingClientRect().right <=
+                cross2.getBoundingClientRect().left + 1,
+              'to ' + other.querySelector('.meta').getBoundingClientRect().right +
+              ', asked from ' + cross2.getBoundingClientRect().left);
+      forget();
+      t.eq('and left alone it goes back', cross2.textContent, '×');
+      cross2.click();
+      await wait(400);
+      t.eq('so the next press asks again', titles().length, 2);
+      cross2.click();
       await wait(400);
       t.eq('removing a book drops it from the shelf', titles().join(), '第一本書');
       t.check('and the other is still the one you came from',
               /閱讀中/.test(rows()[0].textContent), rows()[0].textContent);
 
       // remove the one you came from
+      rows()[0].querySelector('.remove').click();
       rows()[0].querySelector('.remove').click();
       await wait(400);
       t.eq('that one can be removed too', rows().filter(function (r) { return r.getClientRects().length; }).length, 0);
@@ -643,6 +703,7 @@
            !onFront() && W.App.ui.current.book.metadata.title, '存不下的書');
       W.App.library.save = realSave;
       await toFront();
+      rows()[0].querySelector('.remove').click();
       rows()[0].querySelector('.remove').click();
       await wait(200);
 

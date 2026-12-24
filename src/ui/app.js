@@ -92,7 +92,7 @@
      (see .status-line), so one that stayed -- the export's, which nothing ever
      cleared -- would sit on the page for good. A later message cancels the
      hold, so it can never clear words it did not write. */
-  var NOTE_MS = 5000, WARN_MS = 8000;
+  var NOTE_MS = 5000, WARN_MS = 8000, ASK_MS = 4000;
   var statusTimer = null;
 
   function setStatus(text, holdMs) {
@@ -185,21 +185,16 @@
     return (meta.original && meta.original.language) || meta.language || '';
   }
 
-  /* Re-label the chrome for whichever text is on screen. */
-  function syncMarksLabel() {
+  /* Two switches, and a switch keeps its name: the knob says which way it is. */
+  function syncMarks() {
     if (!el.toggleMarks || !current.reader) return;
     var on = current.reader.state.showMarks;
-    el.toggleMarks.textContent = S(on ? 'panel.marks.hide' : 'panel.marks.show');
-    el.toggleMarks.classList.toggle('active', on);
     el.toggleMarks.setAttribute('aria-pressed', String(!!on));
   }
 
 
   function syncSource() {
     var original = current.reader && current.reader.state.source === 'original';
-    el.toggleSource.textContent =
-      S(original ? 'reader.source.converted' : 'reader.source.original');
-    el.toggleSource.classList.toggle('active', original);
     el.toggleSource.setAttribute('aria-pressed', String(!!original));
     el.banner.classList.toggle('hidden', !original);
     el.toggleMarks.disabled = original;
@@ -233,15 +228,17 @@
      where chapter 31 sits 941px down and chapter 61 over 2000 -- so opening
      目錄 mid-book showed the beginning and left you to hunt for where you are.
      `nearest` is what keeps it from being annoying: an entry already on screen
-     does not move, so clicking through the list never makes it jump. */
-  function revealCurrentInToc() {
+     does not move, so clicking through the list never makes it jump. Opening it
+     is the exception, and puts where you are in the middle: from the far end it
+     came to rest on the last line, with nothing of what comes next. */
+  function revealCurrentInToc(block) {
     var current = el.toc.querySelector('a.current');
     if (!current || !current.scrollIntoView) return;
     /* The bookmarks are pinned over the head of the list, and a row brought to
        the top of it went in under them: jump back from chapter 52 to 31 and
        where you are was the one thing not showing. */
     el.bookmarks.parentNode.style.scrollPaddingTop = el.bookmarks.offsetHeight + 'px';
-    current.scrollIntoView({ block: 'nearest' });
+    current.scrollIntoView({ block: block || 'nearest' });
   }
 
   /* ---- bookmarks ---- */
@@ -564,7 +561,7 @@
     populateFontStyles(bookLanguage(book), current.presetId);
     el.fontStyle.value =
       App.readingFonts.effectiveStyle(reader.state.fontStyle, bookLanguage(book));
-    syncMarksLabel();
+    syncMarks();
     el.lineHeight.value = reader.state.lineHeight;
     el.measure.value = reader.state.measure;
     el.align.value = reader.state.align;
@@ -753,11 +750,24 @@
       var drop = document.createElement('button');
       drop.type = 'button';
       drop.className = 'remove';
-      drop.textContent = '×';
       drop.title = S('shelf.remove');
-      drop.setAttribute('aria-label', S('shelf.removeNamed', { title: shown }));
+      var ask = function (on) {
+        row.classList.toggle('asking', on);
+        drop.textContent = on ? S('shelf.ask') : '×';
+        drop.setAttribute('aria-label',
+          S(on ? 'shelf.askNamed' : 'shelf.removeNamed', { title: shown }));
+      };
+      ask(false);
       drop.addEventListener('click', async function (ev) {
         ev.stopPropagation();
+        /* The first press asks and the second is the answer. Left alone it
+           goes back by itself: iOS does not focus a button that is tapped, so
+           there is no blur to wait for. */
+        if (!row.classList.contains('asking')) {
+          ask(true);
+          setTimeout(function () { ask(false); }, ASK_MS);
+          return;
+        }
         await App.library.remove(entry.id);
         if (isCurrent(entry.id)) current.book = current.buffer = null;
         await renderLibrary();
@@ -1108,7 +1118,7 @@
        any outside click closes them, and a click inside keeps them open. Two
        of the buttons are inside another window, which closes as theirs opens. */
     var dropdowns = [
-      { btn: el.toggleContents, panel: el.contents, onOpen: revealCurrentInToc },
+      { btn: el.toggleContents, panel: el.contents, onOpen: function () { revealCurrentInToc('center'); } },
       { btn: el.aaBtn, panel: el.aaPanel },
       { btn: el.docBtn, panel: el.docPanel },
       { btn: el.toggleReport, panel: el.reportPanel }
@@ -1623,7 +1633,7 @@
       populateFormats();
       syncExportLabel();
       syncPaged();
-      syncMarksLabel();
+      syncMarks();
       /* Rebuilds the table of contents and the title as well, which is where
          the "no table of contents" line lives. */
       syncSource();
@@ -1702,7 +1712,7 @@
     $('toggleMarks').addEventListener('click', function () {
       var next = !current.reader.state.showMarks;
       current.reader.setShowMarks(next);
-      syncMarksLabel();
+      syncMarks();
     });
     $('fontBigger').addEventListener('click', function () {
       current.reader.setFontScale(Math.min(2.2, current.reader.state.fontScale + 0.1));

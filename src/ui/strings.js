@@ -110,7 +110,6 @@
     'panel.size': ['字級', 'Size'],
     'landing.add': ['加入書本', 'Add a book'],
     'panel.marks.show': ['顯示標記', 'Show marks'],
-    'panel.marks.hide': ['隱藏標記', 'Hide marks'],
     'panel.report': ['轉換報告', 'Conversion report'],
     /* What the press will do, so the word changes once there is one here. */
     'bar.bookmark': ['加書籤', 'Bookmark'],
@@ -162,8 +161,7 @@
     'report.images.one': ['書中有 1 張圖片。畫在圖片裡的文字無法轉換，仍會是簡體。',
                           '1 image in this book. Any text drawn inside an image cannot be ' +
                           'converted and will still read as simplified.'],
-    'reader.source.original': ['原文', 'Original'],
-    'reader.source.converted': ['轉換後', 'Converted'],
+    'reader.source.original': ['顯示原文', 'Show original'],
     'reader.banner': ['正在顯示未轉換的原文，標記與更正暫時隱藏。',
                       'Showing the unconverted original. Marks and corrections are hidden.'],
     'contents.toc': ['目錄', 'Contents'],
@@ -174,6 +172,8 @@
     /* Named, because the tooltip is not read aloud and "remove" on its own
        gives a screen reader no way to tell one row's button from another's. */
     'shelf.removeNamed': ['移除《{title}》', 'Remove {title}'],
+    'shelf.ask': ['移除？', 'Remove?'],
+    'shelf.askNamed': ['確定移除《{title}》？', 'Really remove {title}?'],
     'shelf.reading': ['閱讀中', 'reading now'],
     'shelf.untitled': ['（未命名）', '(untitled)'],
     'library.count': ['這部裝置存了 {n} 本書{size}。書不會離開這部裝置。',
