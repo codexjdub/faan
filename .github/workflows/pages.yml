@@ -38,6 +38,7 @@ jobs:
           mkdir -p _site
           cp dist/index.html _site/index.html
           cp apple-touch-icon.png _site/apple-touch-icon.png
+          cp edge-test.html _site/edge-test.html   # a trial; goes when it is over
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v5
