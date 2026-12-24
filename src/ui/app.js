@@ -1428,13 +1428,17 @@
        inside it falls through to the reader, where the marks and links live.
        A phone has no margins to speak of -- 16px on the left, which turned the
        page back while nothing anywhere turned it on -- so there it is the
-       screen that is divided. On has the most of it, being the way a book is
-       read, and starts near the middle: the last time this was tried it began
-       at x=273, and a thumb comes down on either side of that. What is left
-       between them is for the slip. */
-    var BACK = .3, ON = .55;
-    function sideAt(x) {
+       screen that is divided.
+
+       What is between back and on is for the slip, and has to hold the middle of
+       the screen with room on both sides of it, because that is what a reader
+       aims at: when it was .3 to .55, a tap 20px right of the centre turned the
+       page. On still starts short of x=250, where a thumb at rest comes down.
+       The foot of the screen is for the slip as well, being where it lives. */
+    var BACK = .25, ON = .62, FOOT = .88;
+    function sideAt(x, y) {
       if (isNarrow()) {
+        if (y >= window.innerHeight * FOOT) return 0;
         var across = x / window.innerWidth;
         return across < BACK ? -1 : across < ON ? 0 : 1;
       }
@@ -1456,7 +1460,7 @@
 
     el.viewer.addEventListener('click', function (ev) {
       if (!pagedOn() || ev.defaultPrevented || again(ev) || selecting()) return;
-      var side = sideAt(ev.clientX);
+      var side = sideAt(ev.clientX, ev.clientY);
       if (side) turnPage(side);
     });
 
@@ -1496,7 +1500,7 @@
         dealt = ev.timeStamp;
         if (from.taken || selecting() || ev.timeStamp - from.at > TAP_MS) return;
         ev.preventDefault();
-        var side = sideAt(from.x);         /* where it came down, not where it slid to */
+        var side = sideAt(from.x, from.y);         /* where it came down, not where it slid to */
         if (side) turnPage(side); else tuckSlip(!el.slip.classList.contains('tucked'));
         return;
       }
@@ -1536,7 +1540,7 @@
       if (!current.reader || ev.defaultPrevented || again(ev)) return;
       if (focusMode.on) return;
       if (isNarrow() ? !pagedOn() : byMouse) return;
-      if ((pagedOn() && sideAt(ev.clientX)) || selecting()) return;
+      if ((pagedOn() && sideAt(ev.clientX, ev.clientY)) || selecting()) return;
       tuckSlip(!el.slip.classList.contains('tucked'));
     });
 

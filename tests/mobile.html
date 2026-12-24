@@ -1276,12 +1276,12 @@
       await wait(250);
       t.eq('nor a drag down the page', pgLeft(), turned);
 
-      /* A tap: the left of the screen goes back, the right half goes on, and
-         the slip answers in between. */
+      /* A tap: the left of the screen goes back, the right goes on, and the slip
+         answers in between and along the foot. */
       var pgAt = function () { return PW.App.ui.current.reader.state.index + '.' + pgLeft(); };
-      var pgTap = async function (part, slide, down) {
-        var x = Math.round(wide * part);
-        swipe(PD, x, midY, x + (slide || 0), midY + (down || 0));
+      var pgTap = async function (part, slide, down, low) {
+        var x = Math.round(wide * part), y = low ? Math.round(PW.innerHeight * low) : midY;
+        swipe(PD, x, y, x + (slide || 0), y + (down || 0));
         await wait(250);
         return pgAt();
       };
@@ -1289,19 +1289,32 @@
       swipe(PD, 120, midY, 260, midY); await wait(250);
       var pgOne = pgAt();
       t.check('there are two pages to go between', pgOne !== pgTwo, pgOne);
-      for (var part of [.58, .75, .97]) {
+      for (var part of [.65, .75, .97]) {
         t.eq('a tap ' + part + ' of the way across goes on', await pgTap(part), pgTwo);
-        t.eq('and one on the left goes back', await pgTap(part > .9 ? .02 : .25), pgOne);
+        t.eq('and one on the left goes back', await pgTap(part > .9 ? .02 : .22), pgOne);
       }
       t.eq('a tap that slides is still a tap', await pgTap(.7, 14, 12), pgTwo);
       t.eq('whichever way it slides', await pgTap(.2, -14, -12), pgOne);
-      t.eq('and belongs to the place it came down on', await pgTap(.57, -18), pgTwo);
-      t.eq('on either side', await pgTap(.28, 18), pgOne);
+      t.eq('and belongs to the place it came down on', await pgTap(.64, -18), pgTwo);
+      t.eq('on either side', await pgTap(.23, 18), pgOne);
       t.eq('and past that it is a swipe, with nothing between the two', await pgTap(.6, -22), pgTwo);
       var pgOut = function () { return !PD.getElementById('slip').classList.contains('tucked'); };
       t.check('turning by a tap puts the slip away', !pgOut(), 'still over the text');
       t.eq('a tap in the middle turns nothing', await pgTap(.42), pgTwo);
       t.check('and calls the slip', pgOut(), 'still hidden');
+      /* The middle is where a reader aims, and nobody aims to the pixel. */
+      for (var off of [-.1, 0, .1]) {
+        var pgWas = pgOut();
+        t.eq('the centre of the screen ' + off + ' turns nothing', await pgTap(.5 + off), pgTwo);
+        t.eq('and works the slip', pgOut(), !pgWas);
+      }
+      for (var end of [.05, .5, .95]) {
+        pgWas = pgOut();
+        t.eq('nor does the foot of the screen, ' + end + ' across', await pgTap(end, 0, 0, .94), pgTwo);
+        t.eq('which works the slip as well', pgOut(), !pgWas);
+      }
+      t.eq('just above it the page still turns', await pgTap(.1, 0, 0, .84), pgOne);
+      t.eq('both ways', await pgTap(.9, 0, 0, .84), pgTwo);
 
       /* The click a browser makes of a tap comes after it. */
       var pgClick = function (part) {
