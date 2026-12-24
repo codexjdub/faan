@@ -1434,8 +1434,10 @@
        the screen with room on both sides of it, because that is what a reader
        aims at: when it was .3 to .55, a tap 20px right of the centre turned the
        page. On still starts short of x=250, where a thumb at rest comes down.
-       The foot of the screen is for the slip as well, being where it lives. */
-    var BACK = .25, ON = .62, FOOT = .88;
+       The foot of the screen is for the slip as well, being where it lives, but
+       only the last of it: a thumb turning pages rests low, and at .88 some of
+       what it meant for the next page called the slip. */
+    var BACK = .25, ON = .62, FOOT = .93;
     function sideAt(x, y) {
       if (isNarrow()) {
         if (y >= window.innerHeight * FOOT) return 0;

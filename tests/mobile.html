@@ -1310,11 +1310,11 @@
       }
       for (var end of [.05, .5, .95]) {
         pgWas = pgOut();
-        t.eq('nor does the foot of the screen, ' + end + ' across', await pgTap(end, 0, 0, .94), pgTwo);
+        t.eq('nor does the foot of the screen, ' + end + ' across', await pgTap(end, 0, 0, .96), pgTwo);
         t.eq('which works the slip as well', pgOut(), !pgWas);
       }
-      t.eq('just above it the page still turns', await pgTap(.1, 0, 0, .84), pgOne);
-      t.eq('both ways', await pgTap(.9, 0, 0, .84), pgTwo);
+      t.eq('just above it the page still turns', await pgTap(.1, 0, 0, .91), pgOne);
+      t.eq('both ways', await pgTap(.9, 0, 0, .91), pgTwo);
 
       /* The click a browser makes of a tap comes after it. */
       var pgClick = function (part) {
