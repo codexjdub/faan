@@ -8,7 +8,7 @@
   'use strict';
 
   var KEY = 'epub-tc:theme';
-  var DEFAULT = 'green';
+  var DEFAULT = 'cover';
 
   /* Control labels are Chinese throughout; the prose that explains the tool
    * stays English. These appear in both the landing page and the reader. */

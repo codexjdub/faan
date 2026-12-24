@@ -924,6 +924,11 @@
                 warnBand >= 1.15, 'warn-bg/panel ' + warnBand.toFixed(2));
         t.check(p.name + ': and its own text reads on it',
                 warnText >= 4.5, 'warn/warn-bg ' + warnText.toFixed(2));
+        /* The accent is text as well as fill: the current chapter is written
+           in it, on --bg, and the button that is on, on --panel. */
+        var accentLeast = Math.min(contrast(p.bg, p.accent), contrast(p.panel, p.accent));
+        t.check(p.name + ': the accent reads as text on the page and the bars',
+                accentLeast >= 4.5, 'accent at worst ' + accentLeast.toFixed(2));
       });
 
       /* Native controls are drawn for a light page unless told otherwise, so

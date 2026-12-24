@@ -30,9 +30,9 @@
 
 /* Themes.
  *
- * Green is the default and lives on bare :root, so it paints on first render
+ * 封面 is the default and lives on bare :root, so it paints on first render
  * rather than after the inlined scripts have parsed -- a JS-applied default
- * would flash light first. "System" therefore stamps its own attribute
+ * would flash another theme first. "System" therefore stamps its own attribute
  * instead of relying on the attribute being absent.
  *
  * These are custom properties, which inherit THROUGH the shadow boundary, so
@@ -46,6 +46,12 @@
  *   --muted  / --panel  4.5+   12px meta text stays legible there
  *   --warn-bg/ --panel  1.20   a warning band is visible as a band
  *   --warn   / --warn-bg 4.5+  and its text is legible on it
+ *   --accent / --panel  4.5+   and on --bg: it marks the current chapter
+ *
+ * --accent is a second hue, not a deeper shade of the page. Until 2026-12-24
+ * the light themes used their own hue for it, so a page, its bars and its
+ * buttons were all one colour and nothing on them stood out. 封面 keeps the
+ * gold: its ground changes with every book, and gold sits on most of them.
  *
  * --warn-bg was missed when the rest of this moved on 2026-09-08, and .notice
  * paints it on a .report that paints --panel: in 深色 the band came out at
@@ -62,14 +68,22 @@
  * not be seen at all: .toc a.current and .shelf-row.current both paint --bg on
  * a --panel ground. tests/library.html holds the three numbers.
  */
-:root,
+/* Bare :root is 封面, the default, and 封面 asks for dark controls. Every theme
+   on a light ground therefore has to ask for light ones, or it inherits those.
+   系統 asks for dark again below, when the machine is dark. */
+:root[data-theme="light"],
+:root[data-theme="system"],
+:root[data-theme="sepia"],
+:root[data-theme="green"],
+:root[data-theme="slate"] { color-scheme: light; }
+
 :root[data-theme="green"] {
   --bg: #d8e6d0;
   --fg: #1f2b1b;
   --muted: #4c5e42;
   --line: #a5b89c;
   --panel: #c6d3bf;
-  --accent: #3f6b2a;
+  --accent: #8a2846;
   --accent-fg: #ffffff;
   --warn: #664600;
   --warn-bg: #e6ecd6;
@@ -83,7 +97,7 @@
   --muted: #696660;
   --line: #cac6c0;
   --panel: #e6e5e4;
-  --accent: #7a5c3e;
+  --accent: #1c4373;
   --accent-fg: #ffffff;
   --warn: #8a5a00;
   --warn-bg: #fef9f0;
@@ -96,8 +110,8 @@
   --muted: #695b47;
   --line: #c3b89f;
   --panel: #dfd5c0;
-  --accent: #835d33;
-  --accent-fg: #faf3e4;
+  --accent: #1d5560;
+  --accent-fg: #ffffff;
   --warn: #7d5312;
   --warn-bg: #f1e9d4;
   --ok: #4a6b2f;
@@ -110,7 +124,7 @@
   --muted: #393d47;
   --line: #888f9d;
   --panel: #a1a8b3;
-  --accent: #2f4a6d;
+  --accent: #6b1f16;
   --accent-fg: #ffffff;
   --warn: #5c4000;
   --warn-bg: #c6cbd4;
@@ -127,7 +141,7 @@
   --muted: #b8b6b1;
   --line: #5c5b56;
   --panel: #484846;
-  --accent: #c9a227;
+  --accent: #a9cbe6;
   --accent-fg: #26261f;
   --warn: #e0b050;
   --warn-bg: #423c2f;
@@ -141,7 +155,7 @@
   --muted: #9a958c;
   --line: #3e3b36;
   --panel: #272624;
-  --accent: #c9a227;
+  --accent: #e6ab8c;
   --accent-fg: #171614;
   --warn: #e0b050;
   --warn-bg: #393228;
@@ -156,7 +170,7 @@
     --muted: #9a958c;
     --line: #3e3b36;
     --panel: #272624;
-    --accent: #c9a227;
+    --accent: #e6ab8c;
     --accent-fg: #171614;
     --warn: #e0b050;
     --warn-bg: #393228;
@@ -178,6 +192,7 @@
    hex triple -- which is what a browser actually paints, and what the test
    measures. Move the scrim and this has to move with it; tests/library.html
    holds the two together. */
+:root,
 :root[data-theme="cover"] {
   color-scheme: dark;
   --bg: #0e1014;
@@ -1363,7 +1378,7 @@ button.active { color: var(--accent); }
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.42</p>
+      <p class="hint build">v1.36.43</p>
     </div>
     <div id="error" class="error hidden"></div>
     <div id="status" class="status"></div>
@@ -5793,7 +5808,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   'use strict';
 
   var KEY = 'epub-tc:theme';
-  var DEFAULT = 'green';
+  var DEFAULT = 'cover';
 
   /* Control labels are Chinese throughout; the prose that explains the tool
    * stays English. These appear in both the landing page and the reader. */
