@@ -958,24 +958,26 @@ button.active { color: var(--accent); }
   object-fit: cover; border-radius: 3px;
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .25));
 }
-/* Pinned to the size of a plausible cover instead of being left to fill its
-   cell. Filling it made the books WITHOUT art the widest things on the shelf,
-   and a shelf whose missing covers dominate it is worse than the list this
-   replaced. 26px is the top of the type scale; the initial is deliberately
-   not larger, since it is standing in for a cover, not competing with one. */
+/* Bound like the book on the app's icon: cloth, a thread with three stitches,
+   and one flower. Pinned to the size of a plausible cover instead of being left
+   to fill its cell, which made the books WITHOUT art the widest things on the
+   shelf. */
 .library-list .cover.blank {
   /* 120px is the width of a 1.5-ratio cover at this height, and the 95% is
      what stops it becoming the cell. At a 320px viewport -- an SE, or a
      split-screen window -- auto-fill resolves to exactly `120px 120px`, so a
      flat 120 spanned its whole track and the books missing their artwork
-     became the widest things on the shelf: the one state the note below says
+     became the widest things on the shelf: the one state the note above says
      this rule exists to prevent, reached at a real device width. */
-  width: min(120px, 95%); font-size: 26px; font-weight: 600; color: var(--muted);
-  border: 1px solid var(--line); background: var(--panel);
-  /* Clipped, because a phone may inflate a glyph past its box. */
-  display: flex; align-items: center; justify-content: center; overflow: hidden;
-  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .18));
+  width: min(120px, 95%);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 180' preserveAspectRatio='xMaxYMid slice' fill='none'%3E%3Cpath d='M97 0V180M97 47H120M97 90H120M97 133H120' stroke='%23fff' stroke-opacity='.85' stroke-width='2.4'/%3E%3Cg transform='translate(30 150) scale(1.05)' stroke='%23e6ab8c' stroke-width='3'%3E%3Cpath d='M-7.06 -9.72A7.1 7.1 0 0 1 7.06 -9.72A7.1 7.1 0 0 1 11.43 3.71A7.1 7.1 0 0 1 0.00 12.02A7.1 7.1 0 0 1 -11.43 3.71A7.1 7.1 0 0 1 -7.06 -9.72Z'/%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3C/svg%3E")
+              center / 100% 100% no-repeat var(--cloth);
 }
+.cloth-0 { --cloth: #1c4373; }
+.cloth-1 { --cloth: #6a2f42; }
+.cloth-2 { --cloth: #1d5560; }
+.cloth-3 { --cloth: #5d4024; }
+.cloth-4 { --cloth: #40465a; }
 .library-row .text {
   width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 4px;
   flex: 1;
@@ -1042,6 +1044,46 @@ button.active { color: var(--accent); }
 }
 .status-line:empty { display: none; }
 .status-line.warn { background: var(--warn-bg); color: var(--warn); }
+
+/* ---- what moves ----
+ *
+ * ui/motion.js decides when, and puts one of these names on <html> while it
+ * lasts. A picture of the page as it was (old) lies under one of the page as it
+ * is (new). The browser would fade every one of them across; blending is set
+ * back to normal wherever something better is done than that. */
+
+/* Simplified to traditional, from the top of the page down. */
+html.turning::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+html.turning::view-transition-new(root) {
+  animation: turning .9s ease-in-out both; mix-blend-mode: normal;
+  -webkit-mask: linear-gradient(#000 42%, transparent 58%) 0 0 / 100% 240% no-repeat;
+  mask: linear-gradient(#000 42%, transparent 58%) 0 0 / 100% 240% no-repeat;
+}
+@keyframes turning {
+  from { -webkit-mask-position: 0 100%; mask-position: 0 100%; }
+  to { -webkit-mask-position: 0 0; mask-position: 0 0; }
+}
+
+/* Into a book through its cover, and out again the same way. */
+html.opening::view-transition-old(root) { animation: leave .5s ease both; mix-blend-mode: normal; }
+html.opening::view-transition-new(root) { animation: arrive .5s ease both; mix-blend-mode: normal; }
+html.opening::view-transition-old(book) { animation: thin .5s ease both; mix-blend-mode: normal; }
+html.closing::view-transition-old(root) { animation: arrive .5s ease reverse both; mix-blend-mode: normal; }
+html.closing::view-transition-new(root) { animation: leave .5s ease reverse both; mix-blend-mode: normal; }
+html.closing::view-transition-new(book) { animation: thin .5s ease reverse both; mix-blend-mode: normal; }
+@keyframes leave { to { opacity: 0; } }
+@keyframes arrive { from, 35% { opacity: 0; } }
+@keyframes thin { 45% { opacity: 1; } to { opacity: 0; } }
+
+/* Off the shelf, and the rest closing up. */
+html.removing::view-transition-group(*) { animation-duration: .4s; }
+html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
+@keyframes gone { to { opacity: 0; transform: translateY(24px) scale(.92); } }
+
+.petal {
+  position: fixed; z-index: 40; width: 11px; height: 11px; pointer-events: none;
+  border-radius: 80% 0; background: var(--accent);
+}
 
 /* A user's standing preference, so it outranks the layout rules that set these
    transitions -- not a specificity race it can only keep losing. The phone's
@@ -1301,7 +1343,7 @@ button.active { color: var(--accent); }
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.52</p>
+      <p class="hint build">v1.36.53</p>
     </div>
   </div>
 
@@ -3374,6 +3416,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       setTop: function (value) { element.scrollTop = value; },
       extent: function () { return element.clientHeight; },
       contentExtent: function () { return element.scrollHeight; },
+      atEnd: function () { return element.scrollTop + element.clientHeight >= element.scrollHeight - 2; },
       viewportRect: function () {
         var r = element.getBoundingClientRect(), top = r.top + chrome();
         return { top: top, left: r.left, right: r.right, bottom: r.bottom,
@@ -3409,6 +3452,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       setTop: function (value) { doc.scrollTop = value; },
       extent: function () { return window.innerHeight - top(); },
       contentExtent: function () { return doc.scrollHeight; },
+      atEnd: function () { return doc.scrollTop + window.innerHeight >= doc.scrollHeight - 2; },
       /* The visible window, inset by the chrome -- NOT the element's own rect,
        * which for the document is the whole page. */
       viewportRect: function () {
@@ -3614,6 +3658,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          原文 toggle, an override, a change of preset. Conversion rewrites
          characters, never the block structure the anchor names. */
       bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : [],
+      finished: saved.finished === true,
       listeners: {}
     };
 
@@ -3903,10 +3948,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       store.write({
         index: state.index,
         showMarks: state.showMarks,
-        source: state.source,
+        source: glancing ? 'converted' : state.source,
         anchor: lastAnchor,
         overrides: state.overrides,
-        bookmarks: state.bookmarks
+        bookmarks: state.bookmarks,
+        finished: state.finished
       });
     }
 
@@ -4420,11 +4466,20 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     }
 
     /* 'converted' or 'original'. The original is rendered from the text kept
-     * aside before conversion, so switching costs no re-parse of the file. */
-    function setSource(which) {
+     * aside before conversion, so switching costs no re-parse of the file.
+     * A glance is the app's doing and not the reader's, and is not remembered:
+     * a phone put away in the middle of one would open the book untranslated. */
+    var glancing = false;
+    function setSource(which, glance) {
       return reflow(function () {
+        glancing = !!glance;
         state.source = which === 'original' ? 'original' : 'converted';
       });
+    }
+
+    /* The foot of the last chapter, however the book is being read. */
+    function finished() {
+      return atBookEnd() && (scroll.atEnd ? scroll.atEnd() : atLastPage());
     }
 
     return {
@@ -4468,6 +4523,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       scrollerKind: function () { return scroll.kind; },
       atBookStart: atBookStart,
       atBookEnd: atBookEnd,
+      finished: finished,
+      setFinished: function () { state.finished = true; persist(); },
       atChapterEnd: atChapterEnd,
       atChapterStart: atChapterStart,
       bookmarks: function () { return state.bookmarks.slice(); },
@@ -5922,6 +5979,170 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 })(window.App = window.App || {});
 
 </script>
+<script>/* src/ui/motion.js */
+/* The few things in the app that move, and only at its turning points: a book
+ * opened or put back, simplified becoming traditional, a book taken off the
+ * shelf, the last page of one. Nothing here moves while anyone is reading.
+ *
+ * Every one of them wraps a change that has to happen anyway. Where the browser
+ * has no view transitions, or the reader has asked for less motion, the change
+ * is simply made. */
+(function (App) {
+  'use strict';
+
+  var root = document.documentElement;
+  var latest = null, called = '';     // the one running, and its name
+
+  function still() {
+    return !!(window.matchMedia &&
+              window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+  function able() { return !!document.startViewTransition && !document.hidden && !still(); }
+
+  /* Settles when the CHANGE is made, not when the picture of it has finished
+     moving, so nothing waits on an animation. `name` is a class on <html> for
+     as long as it runs; the stylesheet has the rest. */
+  function turn(name, change, ready, over) {
+    if (!able()) return Promise.resolve().then(change);
+    return new Promise(function (resolve, reject) {
+      var made = null;
+      function once() {
+        if (!made) { made = Promise.resolve().then(change); made.then(resolve, reject); }
+        return made;
+      }
+      var run;
+      /* One at a time: a second cuts the first short, name and all. */
+      if (called) root.classList.remove(called);
+      root.classList.add(called = name);
+      try { run = latest = document.startViewTransition(once); } catch (e) {
+        root.classList.remove(name);
+        latest = null; called = '';
+        once();
+        return;
+      }
+      /* The browser calls back on its next frame, and a page it is not drawing
+         has none. Opening a book does not depend on a picture. */
+      setTimeout(once, 500);
+      function done() {
+        if (latest === run) { latest = null; called = ''; root.classList.remove(name); }
+        if (over) over();
+      }
+      run.finished.then(done, done);
+      run.ready.then(function () { if (ready) ready(); }, function () { /* skipped */ });
+      run.updateCallbackDone.catch(function () { /* already rejected, above */ });
+    });
+  }
+
+  function onScreen(el) {
+    var r = el && el.isConnected && el.getBoundingClientRect();
+    return r && r.width && r.bottom > 0 && r.top < window.innerHeight ? r : null;
+  }
+
+  /* From where the cover stands on the shelf to where it fills the screen. */
+  function grow(r, backwards) {
+    var k = Math.max(window.innerWidth / r.width, window.innerHeight / r.height);
+    var at = ['translate(' + r.left + 'px, ' + r.top + 'px)',
+              'translate(' + (window.innerWidth - r.width * k) / 2 + 'px, ' +
+                             (window.innerHeight - r.height * k) / 2 + 'px) scale(' + k + ')'];
+    root.animate({ transform: backwards ? at.reverse() : at, transformOrigin: ['0 0', '0 0'] },
+                 { duration: 500, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'both',
+                   pseudoElement: '::view-transition-group(book)' });
+  }
+
+  /* Into a book, through its cover. */
+  function open(cover, change) {
+    var from = able() && onScreen(cover);
+    if (!from) return Promise.resolve().then(change);
+    cover.style.viewTransitionName = 'book';
+    return turn('opening', function () {
+      cover.style.viewTransitionName = '';
+      return change();
+    }, function () { grow(from); });
+  }
+
+  /* And back to its place on the shelf, which is only known once the shelf is
+     there: `find` is asked for the cover then. */
+  function close(change, find) {
+    if (!able()) return Promise.resolve().then(change);
+    var cover = null, to = null;
+    return turn('closing', async function () {
+      await change();
+      cover = find();
+      await drawn([cover]);
+      to = onScreen(cover);
+      if (to) cover.style.viewTransitionName = 'book';
+    }, function () { if (to) grow(to, true); },
+    function () { if (cover) cover.style.viewTransitionName = ''; });
+  }
+
+  /* A picture that has only just been put on the page is an empty box until it
+     is decoded. Not waited for long: a cover is not worth a pause. */
+  function drawn(pictures) {
+    return Promise.race([
+      Promise.all(pictures.map(function (p) {
+        return p && p.decode ? p.decode().catch(function () { /* broken */ }) : null;
+      })),
+      new Promise(function (r) { setTimeout(r, 200); })
+    ]);
+  }
+
+  /* One book leaves the shelf and the rest close up. `rows` is asked twice,
+     because drawing the shelf again makes new ones; a book is known by its id. */
+  function remove(gone, rows, change) {
+    if (!able()) return Promise.resolve().then(change);
+    var names = {}, named = [];
+    function name(row) {
+      if (!onScreen(row)) return;
+      var id = row.dataset.id;
+      if (!names[id]) names[id] = row === gone ? 'gone' : 'shelf-' + Object.keys(names).length;
+      row.style.viewTransitionName = names[id];
+      named.push(row);
+    }
+    rows().forEach(name);
+    return turn('removing', async function () {
+      await change();
+      var now = rows();
+      await drawn(now.filter(onScreen).map(function (r) { return r.querySelector('img'); }));
+      now.forEach(name);
+    }, null, function () {
+      named.forEach(function (row) { row.style.viewTransitionName = ''; });
+    });
+  }
+
+  /* The end of a book. Seven petals off the flower, up and away to the left:
+     how far, how high, and how long after the first. */
+  var PETALS = [[-300, -170, 0], [-215, -250, 140], [-330, -330, 260], [-120, -200, 380],
+                [-250, -90, 480], [-180, -360, 620], [-70, -300, 760]];
+  function petals(flower) {
+    if (still() || document.hidden || !root.animate) return;
+    var r = flower.getBoundingClientRect();
+    if (!r.width) return;
+    var x = r.left + r.width / 2, y = r.top + r.height / 2;
+    var high = Math.min(1, window.innerHeight / 640);    // a phone on its side
+    PETALS.forEach(function (to, i) {
+      var p = document.createElement('i');
+      p.className = 'petal';
+      p.setAttribute('aria-hidden', 'true');
+      p.style.left = x + 'px';
+      p.style.top = y + 'px';
+      document.body.appendChild(p);
+      var gone = function () { p.remove(); };
+      p.animate([
+        { transform: 'translate(-50%, -50%) scale(.4)', opacity: 0 },
+        { opacity: .95, offset: .12 },
+        { transform: 'translate(' + to[0] * .45 + 'px, ' + to[1] * .75 * high + 'px) rotate(' +
+                     (150 + i * 30) + 'deg)', opacity: .9, offset: .5 },
+        { transform: 'translate(' + to[0] + 'px, ' + to[1] * high + 'px) rotate(' +
+                     (330 + i * 40) + 'deg) scale(.8)', opacity: 0 }
+      ], { duration: 2400, delay: to[2], easing: 'ease-out', fill: 'both' })
+        .finished.then(gone, gone);
+    });
+  }
+
+  App.motion = { able: able, turn: turn, open: open, close: close, remove: remove, petals: petals };
+})(window.App = window.App || {});
+
+</script>
 <script>/* src/ui/app.js */
 /* Application shell: drop a book in, read it converted, export if wanted. */
 (function (App) {
@@ -6319,7 +6540,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
   /* ---- loading ---- */
 
-  async function loadBuffer(buffer, filename) {
+  /* `how` says where the book came from, for what is seen on the way in: a row
+     of the shelf, or a file just added. */
+  async function loadBuffer(buffer, filename, how) {
     clearError();
     setStatus(S('status.reading', { name: filename }));
 
@@ -6357,6 +6580,16 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       fontReport = [];
     }
 
+    /* A file added again is not a new book. */
+    var fresh = !!(how && how.added) &&
+      !(await allBooks()).some(function (b) { return b.id === App.library.idFor(book); });
+    var enter = function () { return openBook(book, buffer, filename, fontReport, fresh); };
+    if (!how || !how.row) return enter();
+    how.row.classList.remove('busy');       // or it is a faded cover that opens
+    return App.motion.open(how.row.querySelector('.cover'), enter);
+  }
+
+  async function openBook(book, buffer, filename, fontReport, fresh) {
     /* Only now, with the new book read and converted, does the one on screen
        close. Closing it first meant a file that failed either step left the
        reader torn down under the old title and contents -- a blank page --
@@ -6408,6 +6641,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          inert at the last page of the last chapter -- clicking did nothing and
          nothing said so. */
       if (!current.reader) return;
+      noticeEnd();
       el.prev.disabled = current.reader.atBookStart();
       el.next.disabled = current.reader.atBookEnd();
       syncBookmark();
@@ -6415,7 +6649,20 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
     api.renderPosition = renderPosition;
 
+    /* Read to the end, once for each book. Reaching it is what counts: a book
+       opened there, or a jump there from the contents, is not finishing it. */
+    var wasEnd = true;
+    function noticeEnd() {
+      var end = reader.finished();
+      if (end && !wasEnd && !reader.state.finished) {
+        reader.setFinished();
+        App.motion.petals(el.spine.querySelector('.blossom'));
+      }
+      wasEnd = end;
+    }
+
     reader.on('chapter', function (e) {
+      if (Math.abs(e.index - pos.index) > 1) wasEnd = true;
       reader.state.path = e.path;
       pos.index = e.index;
       pos.total = e.total;
@@ -6494,6 +6741,36 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     syncSource();
     if (api.syncPaged) api.syncPaged();
     if (api.slipOnOpen) api.slipOnOpen();
+    if (fresh && converts) showTurning(reader);
+  }
+
+  /* What the app does, seen once: the first page of a new book as it came, and
+     then turning traditional from the top down. The first page with anything on
+     it that changes, since a book often opens on a picture of its cover. */
+  var GLANCE_MS = 800;
+  function showTurning(reader) {
+    if (!App.motion.able()) return;
+    var state = 'waiting';
+    function head() { return reader.content.textContent.trim().slice(0, 200); }
+    async function look() {
+      if (state !== 'waiting' || current.reader !== reader ||
+          reader.state.source === 'original') return;
+      state = 'looking';
+      var after = head();
+      await reader.setSource('original', true);
+      if (head() === after) {
+        await reader.setSource('converted');
+        state = 'waiting';
+        return;
+      }
+      state = 'seen';
+      setTimeout(function () {
+        if (current.reader !== reader || reader.state.source !== 'original') return;
+        App.motion.turn('turning', function () { return reader.setSource('converted'); });
+      }, GLANCE_MS);
+    }
+    reader.on('chapter', look);
+    return look();
   }
 
   /* ---- saved books ---- */
@@ -6527,7 +6804,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     try {
       var bytes = isCurrent(entry.id) ? current.buffer : await App.library.load(entry.id);
       if (!bytes) throw new Error(S('error.gone'));
-      await loadBuffer(bytes, entry.title);
+      await loadBuffer(bytes, entry.title, { row: row });
       ok = true;
     } catch (e) {
       setStatus('');
@@ -6557,54 +6834,13 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
              language: meta.language, size: current.buffer.byteLength, unsaved: true };
   }
 
-  /* The character that stands in for a missing cover.
-   *
-   * Leading decoration is stripped, because 《圍城》 filed under 《 distinguishes
-   * nothing -- and neither does 【完結】圍城 under 【. Matching "not a letter or
-   * a digit" rather than listing the brackets is what keeps that true: the
-   * enumerated list this started as held 《「〈 and missed 【『〔（, which are the
-   * ones a scraped Chinese title actually carries.
-   *
-   * A whole bracketed GROUP goes too, but only when something follows it, and
-   * that condition is the entire rule: 【完結】圍城 is a tag stuck in front of a
-   * title, so a shelf of them would otherwise agree on 完 instead of agreeing
-   * on 【 -- the same collapse, one character along -- while 《圍城》 is the
-   * title itself wearing brackets and must keep 圍.
-   *
-   * Brackets only, never quotation marks: 【】（）〔〕 tag a title from outside,
-   * but “ ” open a word INSIDE one, so `The “Genius” Myth` belongs to G and
-   * not to M. Those fall to the character strip above instead.
-   *
-   * An English article is stripped too, since "The Left Hand of Darkness" and
-   * "The Dispossessed" both coming out as T is the one thing a placeholder
-   * must not do. It needs the book's LANGUAGE: a leading "A" is an article in
-   * English and a preposition in Spanish, so "A sangre fría" would file under
-   * S. Only a book that says it is English gets the rule.
-   *
-   * The two strips alternate until the string stops changing. Running either
-   * once leaves the other's leftovers: brackets-then-article sent
-   * `The “Genius” Myth` to “, and article-then-brackets would send
-   * `《The Dispossessed》` to T.
-   *
-   * Array.from, not charAt: a title can open with an astral character -- 𠮟,
-   * or 𡻕, which is in this app's own ambiguity table under 岁 -- and taking
-   * one code UNIT of a surrogate pair paints a replacement box. Same hazard,
-   * same fix, as reader/nav.js.
-   *
-   * A title that survives none of this leaves the frame empty, which is still
-   * the right width. */
-  var BRACKETED_PREFIX = /^\p{Ps}\P{Pe}*\p{Pe}\s*(?=[\p{L}\p{N}])/u;
-  var LEADING_DECORATION = /^[^\p{L}\p{N}]+/u;
-  var ENGLISH_ARTICLE = /^(the|a|an)\s+/i;
-  function initialOf(title, language) {
-    var english = /^en/i.test(String(language || ''));
-    var t = String(title || ''), prev;
-    do {
-      prev = t;
-      t = t.replace(BRACKETED_PREFIX, '').replace(LEADING_DECORATION, '');
-      if (english) t = t.replace(ENGLISH_ARTICLE, '');
-    } while (t !== prev);
-    return (Array.from(t)[0] || '').toUpperCase();
+  /* A book with no cover is bound in one of five cloths, and always the same
+     one: told by its id, so it keeps its colour as the shelf changes order. */
+  var CLOTHS = 5;
+  function clothOf(id) {
+    var n = 0;
+    Array.prototype.forEach.call(String(id), function (c) { n = (n * 31 + c.charCodeAt(0)) % 9973; });
+    return n % CLOTHS;
   }
 
   /* Blob URLs are per render. Kept out of renderRows so the path that returns
@@ -6617,18 +6853,22 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     coverUrls = [];
   }
 
+  function shelfRows() {
+    return Array.prototype.slice.call(el.libraryList.children);
+  }
+  function rowOfCurrent() {
+    return shelfRows().filter(function (r) { return isCurrent(r.dataset.id); })[0];
+  }
+
   function renderRows(books) {
     releaseCovers();
     el.libraryList.textContent = '';
     books.forEach(function (entry) {
-      /* What this book is called, decided once. The initial used to come from
-         the raw title while the name beside it used the fallback, so an
-         untitled book got "（未命名）" in the text and an empty box next to it --
-         two answers to one question, ten lines apart. */
       var shown = entry.title || S('shelf.untitled');
 
       var row = document.createElement('div');
       row.className = 'library-row';
+      row.dataset.id = entry.id;
 
       var pick = document.createElement('button');
       pick.type = 'button';
@@ -6636,8 +6876,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
       /* byteLength, not truthiness: a zero-length Uint8Array is an object and
          so is truthy, and a 0-byte cover.png in the manifest would take the
-         image branch and draw an empty frame with no initial in it -- the
-         degraded row this whole change exists to remove. */
+         image branch and draw an empty frame. */
       if (entry.cover && entry.cover.byteLength !== 0) {
         var img = document.createElement('img');
         img.className = 'cover';
@@ -6652,9 +6891,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         /* A book with no cover still occupies the cover's box, or it would
            not stand on the shelf with the others. */
         var blank = document.createElement('span');
-        blank.className = 'cover blank';
+        blank.className = 'cover blank cloth-' + clothOf(entry.id);
         blank.setAttribute('aria-hidden', 'true');   /* the title is right beside it */
-        blank.textContent = initialOf(shown, entry.language);
         pick.appendChild(blank);
       }
 
@@ -6695,7 +6933,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         }
         await App.library.remove(entry.id);
         if (isCurrent(entry.id)) current.book = current.buffer = null;
-        await renderLibrary();
+        await App.motion.remove(row, shelfRows, renderLibrary);
       });
 
       row.appendChild(pick);
@@ -6840,21 +7078,26 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
        a browser may never answer about the shelf. */
     await Promise.race([renderLibrary(),
                         new Promise(function (r) { setTimeout(r, 500); })]);
-    if (!current.reader) return;
-    current.reader.destroy();
-    current.reader = null;
-    setStatus('');
-    show(el.chrome, false);
-    show(el.landing, true);
-    el.app.classList.remove('paged');
-    nameLanding();
-    window.scrollTo(0, 0);
-    el.landing.focus({ preventScroll: true });
+    await App.motion.close(function () {
+      if (!current.reader) return;
+      current.reader.destroy();
+      current.reader = null;
+      setStatus('');
+      show(el.chrome, false);
+      show(el.landing, true);
+      el.app.classList.remove('paged');
+      nameLanding();
+      window.scrollTo(0, 0);
+      el.landing.focus({ preventScroll: true });
+    }, function () {
+      var row = current.book && rowOfCurrent();
+      return row && row.querySelector('.cover');
+    });
   }
 
   function readFile(file) {
     var reader = new FileReader();
-    reader.onload = function () { loadBuffer(reader.result, file.name); };
+    reader.onload = function () { loadBuffer(reader.result, file.name, { added: true }); };
     reader.onerror = function () { showError(S('error.unreadable')); };
     reader.readAsArrayBuffer(file);
   }
@@ -7621,9 +7864,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
     el.toggleSource.addEventListener('click', async function () {
       if (!current.reader) return;
-      var next = current.reader.state.source === 'original' ? 'converted' : 'original';
-      await current.reader.setSource(next);
-      syncSource();
+      await App.motion.turn('turning', async function () {
+        if (!current.reader) return;
+        await current.reader.setSource(
+          current.reader.state.source === 'original' ? 'converted' : 'original');
+        syncSource();
+      });
     });
     /* One button both ways. The list it feeds is under it, and the button
        changes its word; the status line says it as well, for a screen reader. */
@@ -7649,7 +7895,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     document.addEventListener('keydown', function (ev) {
       /* From the front page, back to the book it was opened from. */
       if (ev.key === 'Escape' && !current.reader && current.book) {
-        openStored(currentEntry());
+        openStored(currentEntry(), rowOfCurrent());
         return;
       }
       if (!current.reader || !el.landing.classList.contains('hidden')) return;
@@ -7685,7 +7931,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
              focusOn: function () { return !!api.focusOn && api.focusOn(); },
              setFocus: function (on) { if (api.setFocus) api.setFocus(on); },
              renderLibrary: renderLibrary, showLanding: showLanding,
-             initialOf: initialOf, repaintWash: paintWash };
+             repaintWash: paintWash };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

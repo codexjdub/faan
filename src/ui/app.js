@@ -394,7 +394,9 @@
 
   /* ---- loading ---- */
 
-  async function loadBuffer(buffer, filename) {
+  /* `how` says where the book came from, for what is seen on the way in: a row
+     of the shelf, or a file just added. */
+  async function loadBuffer(buffer, filename, how) {
     clearError();
     setStatus(S('status.reading', { name: filename }));
 
@@ -432,6 +434,16 @@
       fontReport = [];
     }
 
+    /* A file added again is not a new book. */
+    var fresh = !!(how && how.added) &&
+      !(await allBooks()).some(function (b) { return b.id === App.library.idFor(book); });
+    var enter = function () { return openBook(book, buffer, filename, fontReport, fresh); };
+    if (!how || !how.row) return enter();
+    how.row.classList.remove('busy');       // or it is a faded cover that opens
+    return App.motion.open(how.row.querySelector('.cover'), enter);
+  }
+
+  async function openBook(book, buffer, filename, fontReport, fresh) {
     /* Only now, with the new book read and converted, does the one on screen
        close. Closing it first meant a file that failed either step left the
        reader torn down under the old title and contents -- a blank page --
@@ -483,6 +495,7 @@
          inert at the last page of the last chapter -- clicking did nothing and
          nothing said so. */
       if (!current.reader) return;
+      noticeEnd();
       el.prev.disabled = current.reader.atBookStart();
       el.next.disabled = current.reader.atBookEnd();
       syncBookmark();
@@ -490,7 +503,20 @@
 
     api.renderPosition = renderPosition;
 
+    /* Read to the end, once for each book. Reaching it is what counts: a book
+       opened there, or a jump there from the contents, is not finishing it. */
+    var wasEnd = true;
+    function noticeEnd() {
+      var end = reader.finished();
+      if (end && !wasEnd && !reader.state.finished) {
+        reader.setFinished();
+        App.motion.petals(el.spine.querySelector('.blossom'));
+      }
+      wasEnd = end;
+    }
+
     reader.on('chapter', function (e) {
+      if (Math.abs(e.index - pos.index) > 1) wasEnd = true;
       reader.state.path = e.path;
       pos.index = e.index;
       pos.total = e.total;
@@ -569,6 +595,36 @@
     syncSource();
     if (api.syncPaged) api.syncPaged();
     if (api.slipOnOpen) api.slipOnOpen();
+    if (fresh && converts) showTurning(reader);
+  }
+
+  /* What the app does, seen once: the first page of a new book as it came, and
+     then turning traditional from the top down. The first page with anything on
+     it that changes, since a book often opens on a picture of its cover. */
+  var GLANCE_MS = 800;
+  function showTurning(reader) {
+    if (!App.motion.able()) return;
+    var state = 'waiting';
+    function head() { return reader.content.textContent.trim().slice(0, 200); }
+    async function look() {
+      if (state !== 'waiting' || current.reader !== reader ||
+          reader.state.source === 'original') return;
+      state = 'looking';
+      var after = head();
+      await reader.setSource('original', true);
+      if (head() === after) {
+        await reader.setSource('converted');
+        state = 'waiting';
+        return;
+      }
+      state = 'seen';
+      setTimeout(function () {
+        if (current.reader !== reader || reader.state.source !== 'original') return;
+        App.motion.turn('turning', function () { return reader.setSource('converted'); });
+      }, GLANCE_MS);
+    }
+    reader.on('chapter', look);
+    return look();
   }
 
   /* ---- saved books ---- */
@@ -602,7 +658,7 @@
     try {
       var bytes = isCurrent(entry.id) ? current.buffer : await App.library.load(entry.id);
       if (!bytes) throw new Error(S('error.gone'));
-      await loadBuffer(bytes, entry.title);
+      await loadBuffer(bytes, entry.title, { row: row });
       ok = true;
     } catch (e) {
       setStatus('');
@@ -632,54 +688,13 @@
              language: meta.language, size: current.buffer.byteLength, unsaved: true };
   }
 
-  /* The character that stands in for a missing cover.
-   *
-   * Leading decoration is stripped, because 《圍城》 filed under 《 distinguishes
-   * nothing -- and neither does 【完結】圍城 under 【. Matching "not a letter or
-   * a digit" rather than listing the brackets is what keeps that true: the
-   * enumerated list this started as held 《「〈 and missed 【『〔（, which are the
-   * ones a scraped Chinese title actually carries.
-   *
-   * A whole bracketed GROUP goes too, but only when something follows it, and
-   * that condition is the entire rule: 【完結】圍城 is a tag stuck in front of a
-   * title, so a shelf of them would otherwise agree on 完 instead of agreeing
-   * on 【 -- the same collapse, one character along -- while 《圍城》 is the
-   * title itself wearing brackets and must keep 圍.
-   *
-   * Brackets only, never quotation marks: 【】（）〔〕 tag a title from outside,
-   * but “ ” open a word INSIDE one, so `The “Genius” Myth` belongs to G and
-   * not to M. Those fall to the character strip above instead.
-   *
-   * An English article is stripped too, since "The Left Hand of Darkness" and
-   * "The Dispossessed" both coming out as T is the one thing a placeholder
-   * must not do. It needs the book's LANGUAGE: a leading "A" is an article in
-   * English and a preposition in Spanish, so "A sangre fría" would file under
-   * S. Only a book that says it is English gets the rule.
-   *
-   * The two strips alternate until the string stops changing. Running either
-   * once leaves the other's leftovers: brackets-then-article sent
-   * `The “Genius” Myth` to “, and article-then-brackets would send
-   * `《The Dispossessed》` to T.
-   *
-   * Array.from, not charAt: a title can open with an astral character -- 𠮟,
-   * or 𡻕, which is in this app's own ambiguity table under 岁 -- and taking
-   * one code UNIT of a surrogate pair paints a replacement box. Same hazard,
-   * same fix, as reader/nav.js.
-   *
-   * A title that survives none of this leaves the frame empty, which is still
-   * the right width. */
-  var BRACKETED_PREFIX = /^\p{Ps}\P{Pe}*\p{Pe}\s*(?=[\p{L}\p{N}])/u;
-  var LEADING_DECORATION = /^[^\p{L}\p{N}]+/u;
-  var ENGLISH_ARTICLE = /^(the|a|an)\s+/i;
-  function initialOf(title, language) {
-    var english = /^en/i.test(String(language || ''));
-    var t = String(title || ''), prev;
-    do {
-      prev = t;
-      t = t.replace(BRACKETED_PREFIX, '').replace(LEADING_DECORATION, '');
-      if (english) t = t.replace(ENGLISH_ARTICLE, '');
-    } while (t !== prev);
-    return (Array.from(t)[0] || '').toUpperCase();
+  /* A book with no cover is bound in one of five cloths, and always the same
+     one: told by its id, so it keeps its colour as the shelf changes order. */
+  var CLOTHS = 5;
+  function clothOf(id) {
+    var n = 0;
+    Array.prototype.forEach.call(String(id), function (c) { n = (n * 31 + c.charCodeAt(0)) % 9973; });
+    return n % CLOTHS;
   }
 
   /* Blob URLs are per render. Kept out of renderRows so the path that returns
@@ -692,18 +707,22 @@
     coverUrls = [];
   }
 
+  function shelfRows() {
+    return Array.prototype.slice.call(el.libraryList.children);
+  }
+  function rowOfCurrent() {
+    return shelfRows().filter(function (r) { return isCurrent(r.dataset.id); })[0];
+  }
+
   function renderRows(books) {
     releaseCovers();
     el.libraryList.textContent = '';
     books.forEach(function (entry) {
-      /* What this book is called, decided once. The initial used to come from
-         the raw title while the name beside it used the fallback, so an
-         untitled book got "（未命名）" in the text and an empty box next to it --
-         two answers to one question, ten lines apart. */
       var shown = entry.title || S('shelf.untitled');
 
       var row = document.createElement('div');
       row.className = 'library-row';
+      row.dataset.id = entry.id;
 
       var pick = document.createElement('button');
       pick.type = 'button';
@@ -711,8 +730,7 @@
 
       /* byteLength, not truthiness: a zero-length Uint8Array is an object and
          so is truthy, and a 0-byte cover.png in the manifest would take the
-         image branch and draw an empty frame with no initial in it -- the
-         degraded row this whole change exists to remove. */
+         image branch and draw an empty frame. */
       if (entry.cover && entry.cover.byteLength !== 0) {
         var img = document.createElement('img');
         img.className = 'cover';
@@ -727,9 +745,8 @@
         /* A book with no cover still occupies the cover's box, or it would
            not stand on the shelf with the others. */
         var blank = document.createElement('span');
-        blank.className = 'cover blank';
+        blank.className = 'cover blank cloth-' + clothOf(entry.id);
         blank.setAttribute('aria-hidden', 'true');   /* the title is right beside it */
-        blank.textContent = initialOf(shown, entry.language);
         pick.appendChild(blank);
       }
 
@@ -770,7 +787,7 @@
         }
         await App.library.remove(entry.id);
         if (isCurrent(entry.id)) current.book = current.buffer = null;
-        await renderLibrary();
+        await App.motion.remove(row, shelfRows, renderLibrary);
       });
 
       row.appendChild(pick);
@@ -915,21 +932,26 @@
        a browser may never answer about the shelf. */
     await Promise.race([renderLibrary(),
                         new Promise(function (r) { setTimeout(r, 500); })]);
-    if (!current.reader) return;
-    current.reader.destroy();
-    current.reader = null;
-    setStatus('');
-    show(el.chrome, false);
-    show(el.landing, true);
-    el.app.classList.remove('paged');
-    nameLanding();
-    window.scrollTo(0, 0);
-    el.landing.focus({ preventScroll: true });
+    await App.motion.close(function () {
+      if (!current.reader) return;
+      current.reader.destroy();
+      current.reader = null;
+      setStatus('');
+      show(el.chrome, false);
+      show(el.landing, true);
+      el.app.classList.remove('paged');
+      nameLanding();
+      window.scrollTo(0, 0);
+      el.landing.focus({ preventScroll: true });
+    }, function () {
+      var row = current.book && rowOfCurrent();
+      return row && row.querySelector('.cover');
+    });
   }
 
   function readFile(file) {
     var reader = new FileReader();
-    reader.onload = function () { loadBuffer(reader.result, file.name); };
+    reader.onload = function () { loadBuffer(reader.result, file.name, { added: true }); };
     reader.onerror = function () { showError(S('error.unreadable')); };
     reader.readAsArrayBuffer(file);
   }
@@ -1696,9 +1718,12 @@
 
     el.toggleSource.addEventListener('click', async function () {
       if (!current.reader) return;
-      var next = current.reader.state.source === 'original' ? 'converted' : 'original';
-      await current.reader.setSource(next);
-      syncSource();
+      await App.motion.turn('turning', async function () {
+        if (!current.reader) return;
+        await current.reader.setSource(
+          current.reader.state.source === 'original' ? 'converted' : 'original');
+        syncSource();
+      });
     });
     /* One button both ways. The list it feeds is under it, and the button
        changes its word; the status line says it as well, for a screen reader. */
@@ -1724,7 +1749,7 @@
     document.addEventListener('keydown', function (ev) {
       /* From the front page, back to the book it was opened from. */
       if (ev.key === 'Escape' && !current.reader && current.book) {
-        openStored(currentEntry());
+        openStored(currentEntry(), rowOfCurrent());
         return;
       }
       if (!current.reader || !el.landing.classList.contains('hidden')) return;
@@ -1760,7 +1785,7 @@
              focusOn: function () { return !!api.focusOn && api.focusOn(); },
              setFocus: function (on) { if (api.setFocus) api.setFocus(on); },
              renderLibrary: renderLibrary, showLanding: showLanding,
-             initialOf: initialOf, repaintWash: paintWash };
+             repaintWash: paintWash };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

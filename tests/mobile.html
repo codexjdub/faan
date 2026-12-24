@@ -1730,6 +1730,30 @@
 
       RW.scrollTo(0, RD.documentElement.scrollHeight); await wait(600);
       var rEnd = rTop();
+      /* The end of the book: petals, once. This one has a chapter, and the foot
+         of it is where the reader now is. */
+      var petals = function () { return RD.querySelectorAll('.petal').length; };
+      var rr = function () { return RW.App.ui.current.reader; };
+      var foot = async function () {
+        RW.scrollTo(0, 0); await wait(120);
+        RW.scrollTo(0, RD.scrollingElement.scrollHeight); await wait(120);
+      };
+      if (rr().state.index !== 0 || !rr().atBookEnd()) {
+        await rr().show(1e6); await wait(120);
+      }
+      rr().state.finished = false;
+      await foot();
+      t.check('the foot of the last chapter is the end of the book', rr().finished(),
+              'at ' + rTop() + ' of ' + RD.scrollingElement.scrollHeight);
+      t.eq('which lets seven petals go', petals(), 7);
+      await wait(3500);
+      t.eq('and they are gone again', petals(), 0);
+      await foot();
+      t.eq('and never a second time', petals(), 0);
+      await RW.App.ui.loadBuffer(RW.sameBook, 'm.epub'); await wait(300);
+      await foot();
+      t.eq('not even on another day', petals(), 0);
+      rEnd = rTop();
       await RW.App.ui.loadBuffer(RW.sameBook, 'm.epub'); await wait(300);
       t.check('nor does the end of a chapter move', Math.abs(rTop() - rEnd) < 2, rEnd + ' then ' + rTop());
 

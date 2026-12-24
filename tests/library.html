@@ -560,8 +560,7 @@
         libCovered.querySelector('.open').blur();
       }
       /* A 0-byte cover.png is still an object, so a truthiness test took the
-         image branch and drew an empty frame with no initial in it -- the
-         degraded row this change exists to remove. The list is stubbed rather
+         image branch and drew an empty frame. The list is stubbed rather
          than a third fixture added, so the counts every other assertion here
          relies on stay put. */
       var realList = W.App.library.list;
@@ -578,40 +577,31 @@
       await W.App.ui.renderLibrary();
       t.eq('and the real shelf comes back', rows().length, 2);
 
-      /* 《圍城》 filed under 《, and every English title that opens with an
-         article filed under T, is a placeholder that distinguishes nothing.
-         Every case below returned the wrong character at some point; the
-         first version of this test asserted only the two that already
-         worked, which is how a suite written from the code reads as proof. */
-      t.eq('a bracketed title uses the first real character',
-           W.App.ui.initialOf('《圍城》'), '圍');
-      t.eq('including the brackets a scraped Chinese title actually carries',
-           W.App.ui.initialOf('【完結】圍城'), '圍');
-      t.eq('and a fullwidth volume marker',
-           W.App.ui.initialOf('（上）圍城'), '圍');
-      t.eq('and the other quotation pair this app itself emits',
-           W.App.ui.initialOf('『雪國』'), '雪');
-      t.eq('an English article is not the initial',
-           W.App.ui.initialOf('The Left Hand of Darkness', 'en'), 'L');
-      t.eq('and another one does not collide with it',
-           W.App.ui.initialOf('The Dispossessed', 'en'), 'D');
-      t.eq('an article hiding a quote does not leave the quote behind',
-           W.App.ui.initialOf('The “Genius” Myth', 'en'), 'G');
-      t.eq('a bracket hiding an article does not leave the article behind',
-           W.App.ui.initialOf('《The Dispossessed》', 'en'), 'D');
-      t.eq('a leading A in Spanish is a preposition, not an article',
-           W.App.ui.initialOf('A sangre fría', 'es'), 'A');
-      t.eq('and a book that never said which language it is keeps its article',
-           W.App.ui.initialOf('The Dispossessed'), 'T');
-      /* 𠮟 is U+20B9F, a surrogate pair. charAt(0) returned U+D842 alone,
-         which paints as a replacement box -- the same hazard reader/nav.js
-         documents for the ambiguity candidates. */
-      t.eq('an astral character is not cut in half',
-           W.App.ui.initialOf('𠮟責の書'), '𠮟');
-      t.eq('and neither is an emoji, which is simply not a letter',
-           W.App.ui.initialOf('📚 Reading list', 'en'), 'R');
-      t.eq('a title with nothing to show leaves the frame empty',
-           W.App.ui.initialOf(''), '');
+      /* Bound in cloth, and the same cloth every time: a book that changed
+         colour as the shelf changed order would be a different book. */
+      var bound = function () {
+        return rows().filter(function (r) { return r.querySelector('.cover.blank'); }).map(function (r) {
+          return r.dataset.id + ' ' + W.getComputedStyle(r.querySelector('.cover')).backgroundColor;
+        });
+      };
+      var shelfOf = function (ids) {
+        W.App.library.list = async function () {
+          return ids.map(function (id) { return { id: id, title: '書', size: 1 }; });
+        };
+        return W.App.ui.renderLibrary();
+      };
+      var ids = 'abcdefghijklmnopqrst'.split('').map(function (c) { return 'epub-tc:' + c + c + 'x' + c; });
+      await shelfOf(ids);
+      var cloths = bound();
+      await shelfOf(ids.slice().reverse());
+      t.eq('a book keeps its cloth wherever it stands', bound().sort().join(), cloths.slice().sort().join());
+      var seen = {};
+      cloths.forEach(function (c) { seen[c.slice(c.indexOf(' ') + 1)] = 1; });
+      t.eq('and twenty books use all five', Object.keys(seen).length, 5);
+      t.check('none of them bare', !seen['rgba(0, 0, 0, 0)'], Object.keys(seen).join(' '));
+      t.eq('with nothing written on them', rows()[0].querySelector('.cover').textContent, '');
+      W.App.library.list = realList;
+      await W.App.ui.renderLibrary();
 
       // switch
       var target = rows()[titles().indexOf('第一本書')];
@@ -645,6 +635,103 @@
            D.getElementById('presetTop').value, preset.value);
       preset.value = presetWas;
       preset.dispatchEvent(new W.Event('change'));
+
+      /* ---- what moves ----
+         A picture of a change that is made whatever happens to the picture. The
+         names given to <html> are how the stylesheet is told, so they are what
+         is watched; where the browser has no such pictures there are none. */
+      var root = D.documentElement, moves = [];
+      var watch = new W.MutationObserver(function () {
+        if (root.className && moves[moves.length - 1] !== root.className) moves.push(root.className);
+      });
+      watch.observe(root, { attributes: true, attributeFilter: ['class'] });
+      var moved = async function () {
+        await wait(1100);
+        var said = moves.splice(0).join();
+        return root.className || rows().some(function (r) {
+          return r.style.viewTransitionName || r.querySelector('.cover').style.viewTransitionName;
+        }) ? said + ', and left something behind' : said;
+      };
+      var can = W.App.motion.able();
+      await W.App.ui.showLanding(); await moved();
+      rows()[0].querySelector('.open').click();
+      t.eq('a book opens through its cover', await moved(), can ? 'opening' : '');
+      t.check('and is open', !onFront(), 'still on the shelf');
+      D.getElementById('toShelf').click();
+      t.eq('and goes back the same way', await moved(), can ? 'closing' : '');
+      t.check('to the shelf', onFront(), 'still open');
+
+      var media = W.matchMedia;
+      W.matchMedia = function (q) {
+        return /reduced-motion/.test(q) ? { matches: true } : media.call(W, q);
+      };
+      rows()[0].querySelector('.open').click();
+      t.eq('someone who asked for less motion gets none', await moved(), '');
+      t.check('and the book all the same', !onFront(), 'did not open');
+      W.matchMedia = media;
+
+      /* A page the browser is not drawing is never called back. */
+      var start = D.startViewTransition, never = new W.Promise(function () {});
+      D.startViewTransition = function () {
+        return { finished: never, ready: never, updateCallbackDone: never };
+      };
+      await W.App.ui.showLanding();
+      t.check('nothing waits for a picture that never comes', onFront(), 'stuck in the book');
+      D.startViewTransition = undefined;
+      rows()[0].querySelector('.open').click();
+      await wait(500);
+      t.check('nor needs a browser that draws them', !onFront(), 'did not open');
+      if (start) delete D.startViewTransition;
+      root.className = '';
+
+      /* ---- a new book ----
+         As it came, for a moment, and then turning traditional. */
+      var hand = async function (buffer, name) {
+        var pile = new W.DataTransfer();
+        pile.items.add(new W.File([buffer], name));
+        D.getElementById('fileInput').files = pile.files;
+        D.getElementById('fileInput').dispatchEvent(new W.Event('change'));
+      };
+      var words = function () {
+        var r = W.App.ui.current.reader;
+        return r ? (/头发|頭髮/.exec(r.content.textContent) || [''])[0] : '';
+      };
+      var glimpsed = [], look = W.setInterval(function () {
+        if (words() && glimpsed[glimpsed.length - 1] !== words()) glimpsed.push(words());
+      }, 15);
+      var keep = function () {
+        return Object.keys(W.localStorage).map(function (k) { return W.localStorage[k]; })
+          .filter(function (v) { return /"source":"original"/.test(v); }).length;
+      };
+      await toFront();
+      var newBook = await make('第三本書', 6, 'urn:uuid:THIRD', W.JSZip);
+      glimpsed.length = 0;
+      await hand(newBook, 'three.epub');
+      await wait(500);
+      t.eq('which is not a choice, and not remembered as one', keep(), 0);
+      await wait(1900);
+      var turned = glimpsed.splice(0);
+      t.eq('a new book is seen as it came, and then converted',
+           turned.slice(-2).join(' then '), can ? '头发 then 頭髮' : '頭髮');
+      t.check('without the notice that the original is showing',
+              D.getElementById('originalBanner').classList.contains('hidden'), 'it says so');
+      await toFront();
+      glimpsed.length = 0;
+      await hand(newBook, 'three.epub');
+      await wait(900);
+      t.eq('the same file again is not a new book', glimpsed.join(), '頭髮');
+      W.clearInterval(look);
+      await toFront();
+      moves.length = 0;
+      rows()[titles().indexOf('第三本書')].querySelector('.remove').click();
+      rows()[titles().indexOf('第三本書')].querySelector('.remove').click();
+      /* Pressed while the page was still on its way back to the shelf. */
+      t.eq('a book taken off the shelf is seen to go, though it cuts another short',
+           await moved(), can ? 'removing' : '');
+      watch.disconnect();
+      rows()[titles().indexOf('第一本書')].querySelector('.open').click();
+      await wait(900);
+      await toFront();
 
       // remove one that is not open
       var other = rows()[titles().indexOf('第二本書')];

@@ -28,6 +28,7 @@ const SCRIPTS = [
   'src/export/formats.js',
   'src/ui/strings.js',
   'src/ui/library.js',
+  'src/ui/motion.js',
   'src/ui/app.js'
 ];
 

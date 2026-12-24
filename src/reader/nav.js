@@ -206,6 +206,7 @@
       setTop: function (value) { element.scrollTop = value; },
       extent: function () { return element.clientHeight; },
       contentExtent: function () { return element.scrollHeight; },
+      atEnd: function () { return element.scrollTop + element.clientHeight >= element.scrollHeight - 2; },
       viewportRect: function () {
         var r = element.getBoundingClientRect(), top = r.top + chrome();
         return { top: top, left: r.left, right: r.right, bottom: r.bottom,
@@ -241,6 +242,7 @@
       setTop: function (value) { doc.scrollTop = value; },
       extent: function () { return window.innerHeight - top(); },
       contentExtent: function () { return doc.scrollHeight; },
+      atEnd: function () { return doc.scrollTop + window.innerHeight >= doc.scrollHeight - 2; },
       /* The visible window, inset by the chrome -- NOT the element's own rect,
        * which for the document is the whole page. */
       viewportRect: function () {
@@ -446,6 +448,7 @@
          原文 toggle, an override, a change of preset. Conversion rewrites
          characters, never the block structure the anchor names. */
       bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : [],
+      finished: saved.finished === true,
       listeners: {}
     };
 
@@ -735,10 +738,11 @@
       store.write({
         index: state.index,
         showMarks: state.showMarks,
-        source: state.source,
+        source: glancing ? 'converted' : state.source,
         anchor: lastAnchor,
         overrides: state.overrides,
-        bookmarks: state.bookmarks
+        bookmarks: state.bookmarks,
+        finished: state.finished
       });
     }
 
@@ -1252,11 +1256,20 @@
     }
 
     /* 'converted' or 'original'. The original is rendered from the text kept
-     * aside before conversion, so switching costs no re-parse of the file. */
-    function setSource(which) {
+     * aside before conversion, so switching costs no re-parse of the file.
+     * A glance is the app's doing and not the reader's, and is not remembered:
+     * a phone put away in the middle of one would open the book untranslated. */
+    var glancing = false;
+    function setSource(which, glance) {
       return reflow(function () {
+        glancing = !!glance;
         state.source = which === 'original' ? 'original' : 'converted';
       });
+    }
+
+    /* The foot of the last chapter, however the book is being read. */
+    function finished() {
+      return atBookEnd() && (scroll.atEnd ? scroll.atEnd() : atLastPage());
     }
 
     return {
@@ -1300,6 +1313,8 @@
       scrollerKind: function () { return scroll.kind; },
       atBookStart: atBookStart,
       atBookEnd: atBookEnd,
+      finished: finished,
+      setFinished: function () { state.finished = true; persist(); },
       atChapterEnd: atChapterEnd,
       atChapterStart: atChapterStart,
       bookmarks: function () { return state.bookmarks.slice(); },

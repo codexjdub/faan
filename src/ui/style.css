@@ -946,24 +946,26 @@ button.active { color: var(--accent); }
   object-fit: cover; border-radius: 3px;
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .25));
 }
-/* Pinned to the size of a plausible cover instead of being left to fill its
-   cell. Filling it made the books WITHOUT art the widest things on the shelf,
-   and a shelf whose missing covers dominate it is worse than the list this
-   replaced. 26px is the top of the type scale; the initial is deliberately
-   not larger, since it is standing in for a cover, not competing with one. */
+/* Bound like the book on the app's icon: cloth, a thread with three stitches,
+   and one flower. Pinned to the size of a plausible cover instead of being left
+   to fill its cell, which made the books WITHOUT art the widest things on the
+   shelf. */
 .library-list .cover.blank {
   /* 120px is the width of a 1.5-ratio cover at this height, and the 95% is
      what stops it becoming the cell. At a 320px viewport -- an SE, or a
      split-screen window -- auto-fill resolves to exactly `120px 120px`, so a
      flat 120 spanned its whole track and the books missing their artwork
-     became the widest things on the shelf: the one state the note below says
+     became the widest things on the shelf: the one state the note above says
      this rule exists to prevent, reached at a real device width. */
-  width: min(120px, 95%); font-size: 26px; font-weight: 600; color: var(--muted);
-  border: 1px solid var(--line); background: var(--panel);
-  /* Clipped, because a phone may inflate a glyph past its box. */
-  display: flex; align-items: center; justify-content: center; overflow: hidden;
-  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .18));
+  width: min(120px, 95%);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 180' preserveAspectRatio='xMaxYMid slice' fill='none'%3E%3Cpath d='M97 0V180M97 47H120M97 90H120M97 133H120' stroke='%23fff' stroke-opacity='.85' stroke-width='2.4'/%3E%3Cg transform='translate(30 150) scale(1.05)' stroke='%23e6ab8c' stroke-width='3'%3E%3Cpath d='M-7.06 -9.72A7.1 7.1 0 0 1 7.06 -9.72A7.1 7.1 0 0 1 11.43 3.71A7.1 7.1 0 0 1 0.00 12.02A7.1 7.1 0 0 1 -11.43 3.71A7.1 7.1 0 0 1 -7.06 -9.72Z'/%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3C/svg%3E")
+              center / 100% 100% no-repeat var(--cloth);
 }
+.cloth-0 { --cloth: #1c4373; }
+.cloth-1 { --cloth: #6a2f42; }
+.cloth-2 { --cloth: #1d5560; }
+.cloth-3 { --cloth: #5d4024; }
+.cloth-4 { --cloth: #40465a; }
 .library-row .text {
   width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 4px;
   flex: 1;
@@ -1030,6 +1032,46 @@ button.active { color: var(--accent); }
 }
 .status-line:empty { display: none; }
 .status-line.warn { background: var(--warn-bg); color: var(--warn); }
+
+/* ---- what moves ----
+ *
+ * ui/motion.js decides when, and puts one of these names on <html> while it
+ * lasts. A picture of the page as it was (old) lies under one of the page as it
+ * is (new). The browser would fade every one of them across; blending is set
+ * back to normal wherever something better is done than that. */
+
+/* Simplified to traditional, from the top of the page down. */
+html.turning::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+html.turning::view-transition-new(root) {
+  animation: turning .9s ease-in-out both; mix-blend-mode: normal;
+  -webkit-mask: linear-gradient(#000 42%, transparent 58%) 0 0 / 100% 240% no-repeat;
+  mask: linear-gradient(#000 42%, transparent 58%) 0 0 / 100% 240% no-repeat;
+}
+@keyframes turning {
+  from { -webkit-mask-position: 0 100%; mask-position: 0 100%; }
+  to { -webkit-mask-position: 0 0; mask-position: 0 0; }
+}
+
+/* Into a book through its cover, and out again the same way. */
+html.opening::view-transition-old(root) { animation: leave .5s ease both; mix-blend-mode: normal; }
+html.opening::view-transition-new(root) { animation: arrive .5s ease both; mix-blend-mode: normal; }
+html.opening::view-transition-old(book) { animation: thin .5s ease both; mix-blend-mode: normal; }
+html.closing::view-transition-old(root) { animation: arrive .5s ease reverse both; mix-blend-mode: normal; }
+html.closing::view-transition-new(root) { animation: leave .5s ease reverse both; mix-blend-mode: normal; }
+html.closing::view-transition-new(book) { animation: thin .5s ease reverse both; mix-blend-mode: normal; }
+@keyframes leave { to { opacity: 0; } }
+@keyframes arrive { from, 35% { opacity: 0; } }
+@keyframes thin { 45% { opacity: 1; } to { opacity: 0; } }
+
+/* Off the shelf, and the rest closing up. */
+html.removing::view-transition-group(*) { animation-duration: .4s; }
+html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
+@keyframes gone { to { opacity: 0; transform: translateY(24px) scale(.92); } }
+
+.petal {
+  position: fixed; z-index: 40; width: 11px; height: 11px; pointer-events: none;
+  border-radius: 80% 0; background: var(--accent);
+}
 
 /* A user's standing preference, so it outranks the layout rules that set these
    transitions -- not a specificity race it can only keep losing. The phone's
