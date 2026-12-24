@@ -6,7 +6,7 @@
  *
  *   size    12 fine print · 14 base · 18 emphasis and × glyphs · 26 page title
  *   weight  600, and nothing else
- *   radius  3 thumbnails · 8 controls and rows · 12 panels
+ *   radius  3 thumbnails · 8 controls and rows · 12 panels · 20 windows
  *   space   4 · 8 · 12 · 16 · 24 · 32 · 48
  *
  * Reach for a value that is already here before adding one. The exceptions
@@ -58,12 +58,21 @@
  */
 /* Bare :root is 封面, the default, and 封面 asks for dark controls. Every theme
    on a light ground therefore has to ask for light ones, or it inherits those.
-   系統 asks for dark again below, when the machine is dark. */
+   系統 asks for dark again below, when the machine is dark.
+
+   The slip goes the same way: the theme's one strong colour on a light page,
+   and a pale slip of paper on a dark one, where a bright block at the foot of
+   the screen would be the loudest thing in the room. */
 :root[data-theme="light"],
 :root[data-theme="system"],
 :root[data-theme="sepia"],
 :root[data-theme="green"],
-:root[data-theme="slate"] { color-scheme: light; }
+:root[data-theme="slate"] {
+  color-scheme: light;
+  --slip: var(--accent);
+  --slip-fg: var(--accent-fg);
+  --slip-on: rgba(255, 255, 255, .18);
+}
 
 :root[data-theme="green"] {
   --bg: #d8e6d0;
@@ -163,6 +172,9 @@
     --warn: #e0b050;
     --warn-bg: #393228;
     --ok: #5dc07f;
+    --slip: #efeae0;
+    --slip-fg: #1d1c1a;
+    --slip-on: rgba(29, 28, 26, .14);
   }
 }
 
@@ -193,6 +205,9 @@
   --warn: #e0b050;
   --warn-bg: #362f25;
   --ok: #5dc07f;
+  --slip: #efeae0;
+  --slip-fg: #1d1c1a;
+  --slip-on: rgba(29, 28, 26, .14);
   /* Read back by the test rather than written twice. */
   --scrim: .78;
 }
@@ -212,12 +227,14 @@
    consequence of it, and the reason --fg has to survive the worst cover
    anyone can drop in. tests/library.html checks that it does. */
 #wash { display: none; }
-:root[data-theme="cover"] #wash {
-  display: block; position: fixed; inset: 0; z-index: -2;
+:root[data-theme="cover"] #wash { display: block; position: fixed; inset: 0; z-index: -2; }
+:root[data-theme="cover"] #wash,
+:root[data-theme="cover"] .ground {
   background-image: var(--wash, none);
   background-size: cover; background-position: center;
 }
-:root[data-theme="cover"] #wash::after {
+:root[data-theme="cover"] #wash::after,
+:root[data-theme="cover"] .ground::after {
   content: ''; position: absolute; inset: 0;
   background: var(--bg); opacity: var(--scrim);
 }
@@ -229,6 +246,7 @@
    photograph goes. */
 @media (prefers-reduced-transparency: reduce) {
   :root[data-theme="cover"] #wash { display: none; }
+  :root[data-theme="cover"] .ground { background-image: none; }
 }
 
 /* The landing page is one column, and this is how wide it is. The settings
@@ -238,11 +256,21 @@
    says why in its own rule. */
 :root { --column: 560px; }
 
-/* What the pager keeps clear at its foot for an iPhone's home indicator, and
-   so what everything standing on the pager adds to its height. One name for
-   it: the bar, the end of the chapter and the two things that float above the
-   bar have to agree, and a phone takes less than iOS offers (see below). */
-:root { --home: env(safe-area-inset-bottom); }
+/* Where the reader's furniture stands. Everything that has to agree about it
+   -- the slip, the windows on it, the end of the chapter, the first line --
+   takes it from here.
+
+   --cap   what an iPhone keeps for its clock
+   --home  and for its home indicator
+   --spine the strip down the right edge */
+:root {
+  --cap: env(safe-area-inset-top);
+  --home: env(safe-area-inset-bottom);
+  --spine: calc(34px + env(safe-area-inset-right));
+  --slip-tall: 56px;
+  --slip-foot: max(20px, calc(var(--home) + 4px));
+  --slip-top: calc(var(--slip-foot) + var(--slip-tall));
+}
 
 * { box-sizing: border-box; }
 
@@ -410,7 +438,7 @@ select, button {
   background: var(--panel); color: var(--fg); cursor: pointer;
   /* A second press within the double-tap window is a press, not a zoom
      gesture. Two controls here are pressed in quick succession by design --
-     下一頁, which is how a page is turned once the pager is the way through a
+     下一頁, which is how a page is turned once the slip is the way through a
      book, and A- / A+, whose markup says outright that they are meant to be
      pressed repeatedly -- and on a touch device the browser holds each of
      those to see whether a second is coming, then treats the pair as a zoom.
@@ -435,52 +463,146 @@ button:disabled { opacity: .5; cursor: default; }
         text-wrap: pretty; }
 
 /* ---- reader chrome ---- */
-/* The bars lie over the page at every width, so hiding them never moves a line
-   of it. When they hide is ui/app.js's business. The panels -- the shelf, Aa
-   and 文稿 -- are absolutely positioned against the top one and travel with
-   it, which is why it stays while one is open. */
-.topbar, .pager {
-  position: fixed; left: 0; right: 0; z-index: 31;
-  display: flex; align-items: center;
-  background: var(--panel);
-  transition: transform .18s ease, opacity .18s ease;
-}
-.topbar {
-  top: 0; z-index: 32; gap: 8px; flex-wrap: wrap;
-  padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
-  box-shadow: 0 1px 12px rgba(0, 0, 0, .1);
-}
-.topbar.tucked { transform: translateY(-100%); opacity: 0; pointer-events: none; box-shadow: none; }
-.pager.tucked { transform: translateY(100%); opacity: 0; pointer-events: none; box-shadow: none; }
-/* Marks and words, without a box round each: the bar is already a surface, and
-   a row of outlined boxes on it was the busiest thing on the screen. */
-.topbar > button, .pager button { border-color: transparent; background: transparent; }
-.topbar > button:hover, .pager button:hover:not(:disabled),
-.topbar > button[aria-expanded="true"] { background: var(--bg); }
-.topbar > button[aria-expanded="true"] { color: var(--accent); }
-/* The title yields space before the controls do: real book titles are long,
-   and wrapping the bar pushes Export onto a second row. */
-.topbar .title { font-weight: 600; font-size: 14px; flex: 1 1 6ch; min-width: 0;
-                 white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
 .main { flex: 1; display: flex; min-height: 0; }
 
-/* Over the margin, between the bars, rather than beside the text: opening it
-   used to take 280px off the page and re-break every line. */
-.sidebar {
-  position: fixed; left: 0; z-index: 30;
-  top: var(--chrome-top, 58px); bottom: var(--chrome-bottom, 58px);
-  width: 280px; overflow-y: auto;
-  padding: 12px 12px 12px max(12px, env(safe-area-inset-left));
-  background: var(--panel); box-shadow: 12px 0 34px rgba(0, 0, 0, .12);
+/* ---- the spine ----
+ *
+ * The thread-bound book on the icon, as the edge of the page: a thread, three
+ * stitches out to the edge, and the blossom at the place you have read to.
+ *
+ * Under the text's own box rather than over it, so that a scrollbar, where a
+ * machine shows one, covers the stitches and not the other way about.
+ *
+ * Deliberately unanimated. A line creeping along the edge of a screen is the
+ * universal idiom for "still working", and this is progress through a book. */
+.spine {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: -1;
+  width: var(--spine); pointer-events: none;
+  background:
+    linear-gradient(var(--line), var(--line)) 0 26% / 100% 2px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 50% / 100% 2px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 74% / 100% 2px no-repeat;
 }
-.sidebar.hidden { display: none; }
-/* The same treatment as 書架, and for the same reason: uppercase does nothing
-   to 目錄 and the letter-spacing only pushes its two characters apart. Both are
-   English habits, and this app's headings are Chinese. */
+/* The blossom's run, clear of the clock and the corners. The thread itself
+   goes on past both ends of the screen, and stops at the petals rather than
+   passing through them. */
+.spine .run {
+  position: absolute; left: 0; width: 2px;
+  top: calc(var(--cap) + 14px); bottom: calc(var(--home) + 14px);
+}
+.spine .run::before, .spine .run::after { content: ''; position: absolute; left: 0; width: 2px; }
+.spine .run::before {
+  top: -200px; height: calc(189px + var(--read, 0%)); background: var(--accent);
+}
+.spine .run::after {
+  top: calc(11px + var(--read, 0%)); bottom: -200px; background: var(--line);
+}
+.blossom {
+  position: absolute; left: 1px; top: var(--read, 0%); width: 26px; height: 26px;
+  transform: translate(-50%, -50%); background: var(--accent);
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-18 -18 36 36'%3E%3Cg fill='none' stroke='%23000' stroke-width='2.8'%3E%3Cpath d='M-7.06 -9.72A7.1 7.1 0 0 1 7.06 -9.72A7.1 7.1 0 0 1 11.43 3.71A7.1 7.1 0 0 1 0.00 12.02A7.1 7.1 0 0 1 -11.43 3.71A7.1 7.1 0 0 1 -7.06 -9.72Z'/%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask: var(--mark) center / 100% no-repeat;
+  mask: var(--mark) center / 100% no-repeat;
+}
+/* Nothing to measure, so no place to mark. */
+.spine.blank .blossom { display: none; }
+.spine.blank .run::before { height: 189px; }
+.spine.blank .run::after { top: -11px; }
+
+/* ---- the page, over the text ----
+ *
+ * The same ground as the page and, under 封面, the same picture in the same
+ * place, cut down to the two strips that need it. Whole and then cut, so that
+ * nothing has to work out which slice of the picture belongs there. Both stop
+ * short of the spine and its petals. */
+.ground {
+  position: fixed; inset: 0; z-index: 28; pointer-events: none; background-color: var(--bg);
+}
+.cap { clip-path: inset(0 calc(var(--spine) + 14px) calc(100% - var(--cap)) 0); }
+.fade {
+  clip-path: inset(0 calc(var(--spine) + 14px) 0 0);
+  --above: calc(var(--slip-top) + 36px);
+  -webkit-mask-image: linear-gradient(to top, #000 calc(var(--above) * .38), transparent var(--above));
+  mask-image: linear-gradient(to top, #000 calc(var(--above) * .38), transparent var(--above));
+  transition: opacity .2s ease;
+}
+.slip.tucked ~ .fade { opacity: 0; }
+
+/* ---- the slip ----
+ *
+ * It lies over the page, so hiding it never moves a line. When it hides is
+ * ui/app.js's business. The windows stand on it, which is why it stays while
+ * one is open. */
+.slip {
+  position: fixed; left: 50%; bottom: var(--slip-foot); z-index: 33;
+  display: flex; align-items: center;
+  height: var(--slip-tall); padding: 0 8px; border-radius: calc(var(--slip-tall) / 2);
+  /* ↩ and a chapter in three figures are 2px more than the smallest phone; the
+     buttons give way, not the number. */
+  max-width: calc(100vw - 16px);
+  background: var(--slip); color: var(--slip-fg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .27);
+  transform: translateX(-50%);
+  transition: transform .2s ease, opacity .2s ease;
+}
+.slip.tucked {
+  transform: translate(-50%, calc(100% + var(--slip-foot)));
+  opacity: 0; pointer-events: none;
+}
+.slip button {
+  display: flex; align-items: center; justify-content: center;
+  width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px;
+  background: none; color: inherit; font-size: 18px;
+}
+.slip button[hidden] { display: none; }
+.slip #prev, .slip #next { width: 44px; }
+/* Its own colours all through: the accent, which marks an open button and a
+   focused one everywhere else, is the slip itself on a light page. */
+.slip button.active { color: inherit; background: var(--slip-on); }
+@media (hover: hover) { .slip button:hover:not(:disabled) { background: var(--slip-on); } }
+.slip button:disabled { opacity: .35; }
+.slip :focus-visible { outline-color: currentColor; outline-offset: -4px; }
+.slip .pos {
+  flex: none; min-width: 52px; padding: 0 4px; text-align: center; white-space: nowrap;
+  font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+
+/* ---- the windows ----
+ *
+ * The contents, the shelf, Aa, 文稿 and the report: one place, one width, one
+ * look. The contents used to be a page from the left and the report a sheet
+ * from below, for no reason that a reader could have given. */
+.window {
+  --width: min(369px, calc(100vw - 24px));
+  --stands: calc(var(--slip-top) + 12px);
+  position: fixed; z-index: 34; left: calc(50% - var(--width) / 2); bottom: var(--stands);
+  width: var(--width); padding: 16px;
+  border: 1px solid var(--line); border-radius: 20px;
+  background: var(--panel); box-shadow: 0 12px 34px rgba(0, 0, 0, .28);
+  /* A ceiling, and its own scroll under it: nothing else here scrolls while
+     paginating, and what ran past the edge could not be reached. */
+  max-height: calc(100vh - var(--stands) - var(--cap) - 24px);
+  max-height: calc(100dvh - var(--stands) - var(--cap) - 24px);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+/* Focused by the script, to put the keyboard inside it. Not a control. */
+.window:focus-visible { outline: none; }
+
+/* ---- the contents ---- */
+.contents { display: flex; flex-direction: column; overflow: hidden; }
+.tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; flex: none; margin-bottom: 16px; }
+.tools button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; height: 66px; padding: 0; border: 0; border-radius: 12px;
+  background: var(--bg); font-size: 12px;
+}
+.tools button:hover { color: var(--accent); }
+/* To the window's own edges, so that rows go under them and not into thin air. */
+.lists { min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+         margin: 0 -16px -16px; padding: 0 16px 16px; scroll-padding-bottom: 16px; }
 /* The 8px at the sides is the rows' own padding, so the heading starts where
    the words under it do rather than where their highlight does. */
-.sidebar h2 { font-size: 12px; color: var(--muted); margin: 4px 8px 12px; }
+.contents h2 { font-size: 12px; color: var(--muted); margin: 4px 8px 12px; }
 .toc ul { list-style: none; margin: 0; padding-left: 16px; }
 .toc > ul { padding-left: 0; }
 .toc a { display: block; padding: 4px 8px; border-radius: 8px; color: inherit;
@@ -494,68 +616,53 @@ button:disabled { opacity: .5; cursor: default; }
    that one mean less. */
 .toc a.current { background: var(--bg); color: var(--accent); font-weight: 600; }
 
-/* ---- the three marks on the bar ----
+/* ---- the marks ----
  *
- * 書架, 目錄 and 書籤 wear marks instead of their words. All three are DRAWN,
- * as SVG masks, and not one is a character: ≡ ▤ ⇩ were tried as characters and
- * they sit in ranges the CJK fonts also cover, so font fallback -- which is
- * chosen by LANGUAGE -- rendered them full-width on devices whose interface
- * font lacked one, small ink adrift in a wide button, invisible to every
- * measurement taken on a machine that had the glyph. A mask takes no font. The
- * name a screen reader announces is the button's aria-label.
+ * DRAWN, as SVG masks, and not one is a character: ≡ ▤ ⇩ were tried as
+ * characters and they sit in ranges the CJK fonts also cover, so font fallback
+ * -- which is chosen by LANGUAGE -- rendered them full-width on devices whose
+ * interface font lacked one, small ink adrift in a wide button, invisible to
+ * every measurement taken on a machine that had the glyph. A mask takes no
+ * font. Where there is no word under it, the name a screen reader announces is
+ * the button's aria-label: a word hidden in the box takes width on an iPhone.
  *
- * They take no padding of their own. An ID selector outranks `.topbar button`,
- * so a mark that pinned its own padding never received the enlarged touch
- * padding the phone gives every other button, and sat 8px short of its
- * neighbours there.
- *
- * The BOX is the ink, not the em. Giving the ribbon a two-character box was
- * the obvious reading of "match the bar" and it was wrong: a bookmark occupies
- * the middle 60% of its square, so widening the button moved the mark further
- * from its own edges -- 13.3px of air each side became 17.3, against 10.9 for
- * a label. So the box is one line of text tall, which keeps the button level
- * with its neighbours, and as wide as the ink needs plus the sliver a label
- * gets inside its own advance.
- *
- * All of which now falls out of three numbers per mark, and a new mark needs
- * nothing else: the drawing, the fraction of the line it is drawn at, and how
- * much of its own 24-unit box the ink spans. The widths used to be worked out
- * by hand -- six of them, two per mark, kept in step with nothing checking
- * them -- and are the arithmetic itself here.
+ * The BOX is the ink, not the em: as wide as the ink needs and a sliver, so a
+ * mark sits in the middle of its button and not beside it. All of which falls
+ * out of three numbers per mark, and a new mark needs nothing else: the
+ * drawing, the fraction of the line it is drawn at, and how much of its own
+ * 24-unit box the ink spans.
  *
  * A stroke is not a weight until it is scaled. What inks on screen is the
- * stroke times the fraction, so the ribbon's 2.3 at 75% and the other two's
- * 2.0 at 85% all land within 1.5% of each other -- 1.725 against 1.70. The
- * shelf was drawn at 1.9 to begin with, which is only 0.1 away on paper and
- * 6% light on screen, and a test now checks the product rather than the
- * number, because the number on its own says nothing.
+ * stroke times the fraction, so the ribbon's 2.3 at 75% and the others' 2.0 at
+ * 85% land within 1.5% of each other. A test checks the product rather than
+ * the number, because the number on its own says nothing.
  *
  * The fractions differ because the constraint is the ink and these are
- * different shapes. The ribbon is tall and narrow: drawn at a full line it
- * inked 20.1px against 12.9px for the characters beside it, half again as
- * tall, and read as looming rather than as one control among six. The other
- * two are wide and short, and the ribbon's 75% would have left the contents
- * mark 9.8px tall. */
-#toggleShelf,
-#toggleSidebar,
-#toggleBookmark,
-#docBtn {
-  font-size: 0;
-  line-height: 0;
-}
-#toggleShelf::before,
-#toggleSidebar::before,
-#toggleBookmark::before,
-#docBtn::before {
+ * different shapes. The ribbon is tall and narrow, and drawn as large as the
+ * others it loomed; they are wide and short. */
+.mark::before {
   content: "" / "";
-  display: inline-block; vertical-align: middle;
+  display: block; flex: none;
   background: currentColor;
   --mark-line: 20.8px;                                  /* one line of bar text */
+  --mark-of-line: .85;
   --mark-drawn: calc(var(--mark-line) * var(--mark-of-line));
   height: var(--mark-line);
   width: calc(var(--mark-drawn) * var(--mark-ink) + 1.5px);
   -webkit-mask: var(--mark) center / auto var(--mark-drawn) no-repeat;
   mask: var(--mark) center / auto var(--mark-drawn) no-repeat;
+}
+#prev::before {
+  --mark-ink: .3334;                                    /* 8 of 24 across */
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15 6l-6 6 6 6' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+#next::before {
+  --mark-ink: .3334;
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 6l6 6-6 6' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+#back::before {
+  --mark-ink: .7084;                                    /* 17 of 24 across */
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 5.5l-4 4 4 4'/%3E%3Cpath d='M4.5 9.5h10.5a4.5 4.5 0 0 1 0 9h-4'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 /* An open book, after three families of upright-spine marks failed the only
@@ -566,7 +673,6 @@ button:disabled { opacity: .5; cursor: default; }
    Chinese interface, where a mark that resembles a character is worse than one
    that resembles nothing. */
 #toggleShelf::before {
-  --mark-of-line: .85;
   --mark-ink: .7875;                                    /* 18.9 of 24 across */
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 7.6C9.8 5.6 6.4 5 3.6 5.4v12.4c2.8-.4 6.2.2 8.4 2.2'/%3E%3Cpath d='M12 7.6c2.2-2 5.6-2.6 8.4-2.2v12.4c-2.8-.4-6.2.2-8.4 2.2'/%3E%3Cpath d='M12 7.6V20'/%3E%3C/g%3E%3C/svg%3E");
 }
@@ -575,15 +681,12 @@ button:disabled { opacity: .5; cursor: default; }
    titles and titles are not all one length. That is the whole idea of the
    mark and the part most at risk from the size: at 15px the longest and
    shortest differ by about 3px of ink. */
-#toggleSidebar::before {
-  --mark-of-line: .85;
+#toggleContents::before {
   --mark-ink: .75;                                      /* 18 of 24 across */
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 5h16'/%3E%3Cpath d='M4 11h11'/%3E%3Cpath d='M4 17h14'/%3E%3C/g%3E%3C/svg%3E");
 }
 
-/* Hollow while the spot is unmarked, filled once it is. The button also
-   reverses to the accent colour, so the two say the same thing twice -- which
-   is right here, because unlike 文稿 this control has no word left to read. */
+/* Hollow while the spot is unmarked, filled once it is. */
 #toggleBookmark::before {
   --mark-of-line: .75;
   --mark-ink: .5958;                                    /* 14.3 of 24 across */
@@ -594,10 +697,8 @@ button:disabled { opacity: .5; cursor: default; }
    pages is the universal COPY mark, not the original beside the conversion; a
    page with a downward arrow is DOWNLOAD, which is the half of this panel
    below the rule and not the half you reach for while reading; and a page
-   ruled with text lines rhymes with the contents mark three buttons to its
-   left, which is the one place on the bar two marks must not look alike. */
+   ruled with text lines rhymes with the contents mark. */
 #docBtn::before {
-  --mark-of-line: .85;
   --mark-ink: .6667;                                    /* 16 of 24 across */
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M14 3.4H6.6a1.6 1.6 0 0 0-1.6 1.6v14a1.6 1.6 0 0 0 1.6 1.6h10.8a1.6 1.6 0 0 0 1.6-1.6V8.4Z'/%3E%3Cpath d='M14 3.4v5h5'/%3E%3C/g%3E%3C/svg%3E");
 }
@@ -611,17 +712,17 @@ button:disabled { opacity: .5; cursor: default; }
    first. The rule is BELOW this section, since this one now comes first. */
 .bookmarks {
   margin-bottom: 16px; border-bottom: 1px solid var(--line); padding-bottom: 12px;
-  /* Stuck to the top, because moving it up is not enough on its own: the panel
-     scrolls itself to the chapter you are reading, so at chapter 52 of 60 it
-     sat at scrollTop 1212 and this section was off-screen ABOVE instead of
-     below. Sticky, it stays put while the contents scroll under it.
+  /* Stuck to the top, because moving it up is not enough on its own: the list
+     scrolls itself to the chapter you are reading, so at chapter 52 of 60 this
+     section was off-screen ABOVE instead of below. Sticky, it stays put while
+     the contents scroll under it.
 
-     Needs the panel's own background -- it is transparent by default and the
+     Needs the window's own background -- it is transparent by default and the
      contents would show through it -- and a cap, so twenty bookmarks take a
-     share of the panel rather than all of it, scrolling within themselves. */
-  position: sticky; top: -12px; z-index: 1;
+     share of the window rather than all of it, scrolling within themselves. */
+  position: sticky; top: 0; z-index: 1;
   background: var(--panel);
-  max-height: 45%; overflow-y: auto;
+  max-height: 26vh; max-height: 26dvh; overflow-y: auto;
 }
 /* The first heading in the panel sits tight to the top; the contents heading
    needs its own space once something is above it. */
@@ -651,52 +752,19 @@ button:disabled { opacity: .5; cursor: default; }
 
 .viewer {
   flex: 1; overflow: auto; min-width: 0;
-  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  padding: 0 var(--spine) 0 env(safe-area-inset-left);
 }
-/* The bars' own height, held at each end of the chapter so its first and last
-   lines are never stuck underneath them. app.js measures it; the literal only
-   covers the first frame. Constant whether the bars are out or not: the reader
-   watches this box, and stops saving your place when its size changes. */
+/* Room at each end of the chapter: above the first line, and below the last
+   one, which has to come clear of the slip. Constant whether the slip is out
+   or not: the reader watches this box, and stops saving your place when its
+   size changes. The scroller's inset is this padding-top (see scrollerFor). */
 .reader-mount {
   min-height: 100%;
-  padding-top: var(--chrome-top, 58px);
-  padding-bottom: calc(var(--chrome-bottom, 58px) + var(--home));
+  padding-top: calc(var(--cap) + 12px);
+  padding-bottom: calc(var(--slip-top) + 20px);
 }
-
-.pager { bottom: 0; gap: 12px; justify-content: center;
-         padding: 12px 12px calc(12px + var(--home));
-         box-shadow: 0 -1px 12px rgba(0, 0, 0, .1); }
-
-/* The bar IS the measure: its whole ground fills from the left as the book
-   goes by.
-
-   The buttons on it have no ground of their own, which is what lets the fill
-   pass behind them instead of showing in the gaps.
-
-   Deliberately unanimated. A bar creeping left to right along the foot of a
-   screen is the universal idiom for "still working", and the conversion's own
-   status line sits in this very bar, so anything that moves on its own would
-   be read as progress through a JOB rather than through a book. */
-.pager::before {
-  content: ""; position: absolute; top: 0; bottom: 0; left: 0;
-  width: var(--read, 0%);
-  background: var(--accent); opacity: .16;
-  z-index: 0;
-}
-/* The fill is absolutely positioned, so without this it would paint over the
-   in-flow text and buttons rather than behind them. */
-.pager > * { position: relative; z-index: 1; }
-.pager .pos { color: var(--fg); font-size: 12px; min-width: 9ch; text-align: center; }
 
 /* ---- report ---- */
-.report { position: fixed; right: max(16px, env(safe-area-inset-right)); z-index: 34; width: 420px;
-          bottom: calc(var(--chrome-bottom, 58px) + var(--home) + 16px);
-          padding: 16px; border: 1px solid var(--line); border-radius: 12px;
-          background: var(--panel); box-shadow: 0 12px 34px rgba(0, 0, 0, .28);
-          max-height: 60vh; max-height: 60dvh; overflow-y: auto; }
-.report.hidden { display: none; }
-/* The third of three, after 書架 and 目錄: uppercase does nothing to a Chinese
-   heading and the letter-spacing only pushes its characters apart. */
 .report-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   margin: 0 0 12px;
@@ -725,23 +793,16 @@ button.active { color: var(--accent); }
   padding: 8px 16px; font-size: 14px; text-align: center;
   background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--line);
 }
-/* Hung off the bar, and it comes and goes with it. */
+/* Across the top of the page, and it comes and goes with the slip. */
 .originalBanner {
-  position: fixed; left: 0; right: 0; top: var(--chrome-top, 58px); z-index: 30;
-  transition: transform .18s ease, opacity .18s ease;
+  position: fixed; left: 0; right: calc(var(--spine) + 14px); top: var(--cap); z-index: 30;
+  transition: transform .2s ease, opacity .2s ease;
 }
-.topbar.tucked ~ .originalBanner {
-  transform: translateY(calc(-100% - var(--chrome-top, 58px)));
+.slip.tucked ~ .originalBanner {
+  transform: translateY(calc(-100% - var(--cap)));
   opacity: 0; pointer-events: none;
 }
 .originalBanner.hidden { display: none; }
-
-/* The reader bar's controls used to be deliberately smaller than the landing
-   page's -- 13px type in 6px/9px of padding against 14px in 7px/11px. Snapping
-   both to the scale made the two identical, so the rule that said so became a
-   no-op restating the generic one, and its comment became false. Deleted
-   rather than left to mislead: the bar's controls are the app's controls now. */
-.topbar label { gap: 0; }
 
 /* ---- keyboard help ---- */
 .keyhelp {
@@ -773,35 +834,8 @@ button.active { color: var(--accent); }
 .keyhelp-panel dd { margin: 0; color: var(--fg); }
 .keyhelp-panel p { margin: 0; font-size: 12px; color: var(--muted); }
 
-/* ---- the panels that open from the bar ----
- *
- * Dropdowns at every width, rather than controls in a row on a desktop and a
- * menu on a phone: fifteen of them wrapped the bar to two rows at 1280px. What
- * changes on a phone is at the end of this file. */
-.bar-panel {
-  display: none;
-  position: absolute; top: calc(100% + 4px); right: max(8px, env(safe-area-inset-right)); z-index: 45;
-  flex-direction: column; align-items: stretch; gap: 4px;
-  background: var(--panel); border: 1px solid var(--line);
-  border-radius: 12px; padding: 12px 16px; min-width: 300px;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, .28);
-  /* A ceiling, and its own scroll under it. Aa is eleven controls and 544px
-     tall; on a 560px screen it ran 44px past the bottom with Vim 模式 off it
-     entirely, and nothing could reach it -- the panel hangs off the bar, which
-     does not scroll on a phone, and while paginating nothing scrolls at all.
-     The subtraction WAS a hand-measured 64px, and it went stale the moment the
-     bar's padding moved: snapping the spacing scale grew the bar by 4px and
-     the panel promptly hung 4px past the bottom of a 460px screen. 100% here
-     is the bar's own height -- this panel is absolutely positioned against it
-     -- so the ceiling now measures the thing it depends on instead of
-     remembering a number about it.
-
-     5px: the 4px gap between the bar and the panel, and one to spare. */
-  max-height: calc(100vh - 100% - 5px);
-  max-height: calc(100dvh - 100% - 5px - env(safe-area-inset-bottom));
-  overflow-y: auto;
-}
-.bar-panel:not(.hidden) { display: flex; }
+/* ---- the reading settings and 文稿 ---- */
+.bar-panel { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 /* One row to a setting: its name on the left, and on the right whatever sets
    it. Under three headings, since what these change is the text, the page or
    the colours. */
@@ -866,13 +900,6 @@ button.active { color: var(--accent); }
    column with a gap, so a bare line is enough; a heading each side would say
    out loud what the order already says. */
 .bar-panel .split { border-top: 1px solid var(--line); margin: 4px 0; }
-.drawer-backdrop { display: none; }
-
-/* The title used to be dropped below 420px so fifteen controls could keep
-   their touch targets. There are five now, and shortening the export label to
-   匯出 frees 41px more, so it stays and ellipses instead: knowing which book
-   you are in matters more than the last three characters of its name. */
-
 .bar-panel input[type="range"] { min-width: 90px; accent-color: var(--accent); }
 
 /* ---- saved books ---- */
@@ -1005,16 +1032,7 @@ button.active { color: var(--accent); }
 }
 .library-row .remove:hover { color: var(--warn); }
 
-/* ---- shelf, opened from the bar ---- */
-.shelf-panel {
-  display: none;
-  position: absolute; top: calc(100% + 4px); left: max(8px, env(safe-area-inset-left)); z-index: 46;
-  background: var(--panel); border: 1px solid var(--line);
-  border-radius: 12px; padding: 12px; min-width: 260px; max-width: 340px;
-  max-height: 60vh; max-height: 60dvh; overflow-y: auto;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, .28);
-}
-.shelf-panel:not(.hidden) { display: block; }
+/* ---- the shelf, while reading ---- */
 .shelf-panel .hint { margin: 8px 4px 4px; text-align: left; font-size: 12px; }
 
 .shelf-row {
@@ -1069,12 +1087,12 @@ button.active { color: var(--accent); }
 .shelf-row .cover.blank { font-size: 12px; }
 
 /* The reader's own status line. Empty most of the time, and floating just
-   above the pager's place rather than sitting in it: in the row, a message
-   took its width from the two buttons, and moved both. Beside the pager in the
-   markup, so it is still seen while the bars are away. */
+   above the slip's place rather than sitting in it. Beside the slip in the
+   markup, so it is still seen while that is away. It stands where the windows
+   do, so an open one covers it whole and not all but the last few pixels. */
 .status-line {
   position: fixed; left: 50%; z-index: 32; transform: translateX(-50%);
-  bottom: calc(var(--chrome-bottom, 58px) + var(--home) + 8px);
+  bottom: calc(var(--slip-top) + 12px);
   width: max-content; max-width: calc(100% - 32px);
   padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
@@ -1088,8 +1106,8 @@ button.active { color: var(--accent); }
    long library makes it most useful. The background is opaque so rows pass
    underneath rather than through it. */
 .shelf-foot {
-  position: sticky; bottom: -12px; z-index: 1;
-  margin: 4px -12px -12px; padding: 8px 12px 12px;
+  position: sticky; bottom: -16px; z-index: 1;
+  margin: 4px -16px -16px; padding: 8px 16px 16px;
   background: var(--panel); border-top: 1px solid var(--line);
 }
 .shelf-panel .open-new {
@@ -1106,7 +1124,7 @@ button.active { color: var(--accent); }
    rules come later in the file and won it that way. !important so the next
    rule that animates a strip cannot quietly take this back either. */
 @media (prefers-reduced-motion: reduce) {
-  .pager, .topbar, .originalBanner, .sidebar { transition: none !important; }
+  .slip, .fade, .originalBanner { transition: none !important; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -1114,10 +1132,9 @@ button.active { color: var(--accent); }
 
    A media query adds no specificity, so whether one wins is decided by source
    order alone. These blocks used to sit in the middle of the file with
-   ordinary rules below them, and a `.topbar { position: relative }` written
-   260 lines further down quietly beat the phone layout's `position: fixed` --
-   the bar animated correctly and the reading column never grew, which is the
-   kind of wrong that does not look wrong. Anything added below this line will
+   ordinary rules below them, and one written 260 lines further down quietly
+   beat the phone's: the bar there was then animated correctly and the reading
+   column never grew, which is the kind of wrong that does not look wrong. Anything added below this line will
    do the same, so add it above.
    --------------------------------------------------------------------------- */
 
@@ -1148,12 +1165,7 @@ button.active { color: var(--accent); }
      them on a common line each side. */
   .options select { width: 60%; }
 
-  .topbar {
-    flex-wrap: nowrap; gap: 8px;
-    padding: calc(8px + env(safe-area-inset-top)) 8px 8px;
-  }
-  /* Title yields all remaining space; the controls matter more here. */
-  .topbar .title { flex: 1 1 0; min-width: 0; font-size: 14px; }
+  :root { --spine: calc(23px + env(safe-area-inset-right)); }
 
   /* The DOCUMENT scrolls here, not an inner box. Browsers collapse their own
      chrome in response to the root scroller moving and ignore an overflow
@@ -1173,7 +1185,7 @@ button.active { color: var(--accent); }
 
      So this puts the desktop's shape back for as long as pages are on: one
      viewport tall and the viewer bounded. The page takes the whole of it, and
-     a tap lays the two bars over the page or takes them away.
+     a tap lays the slip over the page or takes it away.
 
      The cost is the browser's own chrome: it collapses only for a scrolling
      root scroller, so on iOS the URL bar stays out -- about 60px of a phone
@@ -1182,119 +1194,38 @@ button.active { color: var(--accent); }
      the default. */
   .app.paged { height: 100dvh; min-height: 0; overflow: hidden; }
   .app.paged .main { display: flex; min-height: 0; }
-  .app.paged .viewer { overflow: hidden; }
+  /* The page has 32px of its own above the text, which is not enough to clear
+     an iPhone's clock. This makes up the rest, and nothing where there is no
+     clock. */
+  .app.paged .viewer { overflow: hidden; padding-top: max(0px, calc(var(--cap) - 20px)); }
   .app.paged .reader-mount { padding-top: 0; padding-bottom: 0; }
 
   /* Where the document scrolls, the notice can keep a place in the flow and
      the text starts below it, however many lines it runs to. The mount already
-     reserves the bar's height, so the margin that puts the notice below the
-     bar is taken back underneath it. Dropping the mount's padding instead
-     looks the same and is not: that changes the size of the box the reader
-     watches, and it stops saving your place when that moves. */
+     reserves what lies under the clock, so the margin that puts the notice
+     below that is taken back underneath it. Dropping the mount's padding
+     instead looks the same and is not: that changes the size of the box the
+     reader watches, and it stops saving your place when that moves. */
   .app:not(.paged) .originalBanner {
     position: sticky;
-    margin: var(--chrome-top, 58px) 0 calc(-1 * var(--chrome-top, 58px));
+    margin: var(--cap) calc(var(--spine) + 14px) calc(-1 * var(--cap)) 0;
   }
-
-  .bar-panel { left: 4px; right: 4px; min-width: 0; }
 
   /* Touch targets: iOS wants 44, Android 48. The landing page's own two
      selects were the only interactive controls in the app left out of this
      list, and measured 37px. */
-  .topbar button, .topbar select,
-  .bar-panel button, .bar-panel select,
-  .options select,
-  .pager button {
+  .window button, .window select, .options select {
     min-height: 44px;
     padding: 8px 12px;
     font-size: 14px;
   }
-  /* 8px, not 12: these buttons hold a drawn mark rather than text, so padding
-     is the whole of their height. At 12px they measured 48px and pushed the
-     bar to 65 -- above the 44px minimum the rule above exists to reach, and
-     8px of a phone screen spent on chrome. At 8px the mark's box lands back on
-     that minimum. */
-  .topbar button { padding: 8px; }
-  /* CJK labels are two characters wide; a squeezed button wrapped them onto
-     a second line and took the whole bar to 80px. */
-  .topbar button { white-space: nowrap; }
-  /* A line of text tall, at the size text is here, and as wide as that
-     leaves the ink. Without this the ribbon kept its desktop box while the
-     padding around it grew, which is where the original 8px came from. */
-  /* A line of text is taller here, and every mark follows it: the drawn size
-     and the box width are both derived from it, so this is the only number
-     the breakpoint has to restate. It used to be six. */
-  #toggleShelf::before,
-  #toggleSidebar::before,
-  #toggleBookmark::before,
-  #docBtn::before { --mark-line: 22.4px; }
+  .tools button { padding: 0; font-size: 12px; }
+  /* A line of text is taller here, and every mark follows it. */
+  .mark::before { --mark-line: 22.4px; }
 
-  /* A drawer over the whole screen, sliding in from the edge. */
-  .sidebar {
-    top: 0; bottom: 0; z-index: 40;
-    padding-top: calc(12px + env(safe-area-inset-top));
-    width: min(320px, 85vw);
-    transform: translateX(0);
-    transition: transform .2s ease;
-    overscroll-behavior: contain;
-  }
-  /* Closed is the DEFAULT here, expressed in CSS rather than applied by JS at
-     init. A width read at startup can be wrong (a frame not yet at its final
-     size), and nothing would correct it; a media query always reflects the
-     real current width. `.hidden` is the desktop collapse state and must not
-     display:none the drawer, so it is neutralised. `.open` wins over both.
-
-     No shadow while closed. A shadow is drawn outside the box, so a drawer
-     parked at translateX(-100%) still laid 34px of shade down the left edge of
-     every page. It goes only once the slide out has finished -- the delayed
-     0s transition holds it for the .2s the drawer is still moving -- and the
-     .open rule's own transition list, which has no delay, brings it straight
-     back on the way in. */
-  .sidebar,
-  .sidebar.hidden {
-    display: block !important;
-    transform: translateX(-100%);
-    box-shadow: none; visibility: hidden;
-    transition: transform .2s ease, box-shadow 0s linear .2s, visibility 0s linear .2s;
-  }
-  .sidebar.open {
-    display: block !important;
-    transform: translateX(0); visibility: visible;
-    box-shadow: 0 0 34px rgba(0, 0, 0, .32);
-    transition: transform .2s ease;
-  }
   .toc a { padding: 12px 8px; }
 
-  .drawer-backdrop {
-    display: block;
-    position: fixed; inset: 0; z-index: 35;
-    background: rgba(0, 0, 0, .42);
-  }
-  .drawer-backdrop.hidden { display: none !important; }
-
-  /* iOS offers 34px and the indicator itself sits in the lowest 13. The words
-     are centred in 44px buttons, so 20 still leaves them well above it, and
-     the bar was 86px tall with most of that empty. */
-  :root { --home: max(0px, calc(env(safe-area-inset-bottom) - 14px)); }
-  .pager { padding: 0 12px var(--home); gap: 8px; }
-  .pager .pos { font-size: 12px; min-width: 6ch; }
-  /* A sheet over the foot of the screen: over the pager, under the drawer's
-     backdrop (35) and the drawer. */
-  .report {
-    left: 0; right: 0; bottom: 0; width: auto;
-    border-width: 1px 0 0; border-radius: 12px 12px 0 0;
-    box-shadow: 0 -8px 30px rgba(0, 0, 0, .22);
-  }
   .report .close { min-width: 44px; min-height: 44px; }
-  /* The page buttons take the slack. Measured at 390px they were 84px each
-     with 121px of the strip going spare -- a small target for the control
-     pressed most while reading, and the one a thumb reaches for without
-     looking. flex:1 splits whatever the position line does not need, about
-     127px each. The cap only bites at the top of this range, where a 700px
-     window still gets these rules and an unbounded pair would look silly. */
-  .pager button { flex: 1; max-width: 220px; }
-
-  .report { max-height: 55vh; max-height: 55dvh; }
   .keyhelp-panel { padding: 16px; }
 
 
@@ -1330,10 +1261,5 @@ button.active { color: var(--accent); }
   /* Width too, now that it is an icon floating in a corner rather than a
      full-width row: min-height alone left it 27px across. */
   .library-row .remove { min-width: 44px; }
-  .shelf-panel { left: 4px; right: 4px; max-width: none; }
   .shelf-row .pick, .shelf-row .drop { min-height: 44px; }
-}
-
-@media (max-width: 420px) {
-  .topbar .title { font-size: 12px; }
 }

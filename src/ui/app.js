@@ -46,17 +46,21 @@
 
   /* Which element scrolls is a layout decision, so it is made here rather than
      in the reader: below the breakpoint the document scrolls, so the browser
-     will collapse its own chrome; above it an inner container does. The inset
-     is the bar across the top, which the anchor measures from -- without it a
-     restored position sits that far underneath it. */
+     will collapse its own chrome; above it an inner container does. A position
+     is measured from the inset, so a restored line has the same air above it
+     that the first line of a chapter does. */
   function scrollerFor() {
-    /* The bar's height whether or not it is currently tucked. Letting the
-       inset follow the tuck made capture and restore disagree by 57px
-       whenever the two happened on opposite sides of a scroll: a constant is
-       slightly conservative while the bar is away, and always consistent. */
-    function inset() { return el.topbar ? el.topbar.offsetHeight : 0; }
-    if (isNarrowScreen()) return function () { return App.reader.documentScroller(inset); };
-    return function (mount) { return App.reader.elementScroller(mount.parentNode, inset); };
+    /* The room the page keeps clear above its first line, read off the page
+       itself, so that the two cannot disagree. The same whether the slip is
+       out or not: when this followed the bars, capture and restore differed by
+       57px whenever they fell on opposite sides of a scroll. */
+    function insetOf(mount) {
+      return function () { return parseFloat(window.getComputedStyle(mount).paddingTop) || 0; };
+    }
+    if (isNarrowScreen()) {
+      return function (mount) { return App.reader.documentScroller(insetOf(mount)); };
+    }
+    return function (mount) { return App.reader.elementScroller(mount.parentNode, insetOf(mount)); };
   }
 
   /* Decided here for the same reason the scroller is: the breakpoint lives on
@@ -79,33 +83,6 @@
   }
 
   function show(node, visible) { node.classList.toggle('hidden', !visible); }
-
-  /* The fixed chrome's height, written where the stylesheet can reach it.
-     Both strips are position: fixed, so the reading column reserves
-     their height as padding -- and that reservation used to be two literals,
-     58px each, measured by hand. One of them went stale the moment the bar's
-     padding moved and left 7px of every chapter underneath the bar. This is
-     the same measurement the scroller's inset already takes; taking it once
-     and publishing it means the two cannot disagree.
-
-     A zero is not a measurement. Both strips are hidden while the landing page
-     is up, so the first call of all reads 0 for each -- publishing that
-     reserves nothing and puts the opened book straight under the bar. Only a
-     real height is written, and the CSS fallback holds until one exists. */
-  function syncChrome() {
-    var root = document.documentElement.style;
-    var top = el.topbar ? el.topbar.offsetHeight : 0;
-    var bottom = el.pager ? el.pager.offsetHeight : 0;
-    /* Without the strip an iPhone keeps for its home indicator, which comes
-       and goes with Safari's own bar. The stylesheet adds that itself. */
-    if (bottom) {
-      var pad = window.getComputedStyle(el.pager);
-      bottom -= Math.round(parseFloat(pad.paddingBottom) - parseFloat(pad.paddingTop));
-    }
-    if (top) root.setProperty('--chrome-top', top + 'px');
-    if (bottom) root.setProperty('--chrome-bottom', bottom + 'px');
-  }
-
 
   /* Written to both lines: the landing page's own, and the reader's, since the
      landing one is hidden the moment a book opens.
@@ -171,7 +148,7 @@
         a.addEventListener('click', function (ev) {
           ev.preventDefault();
           reader.goToPath(n.path, n.fragment);
-          if (api.setDrawer) api.setDrawer(false);
+          if (api.closeWindows) api.closeWindows();
         });
         li.appendChild(a);
         if (n.children && n.children.length) li.appendChild(list(n.children));
@@ -208,11 +185,6 @@
     return (meta.original && meta.original.language) || meta.language || '';
   }
 
-  function titleFor(book, useOriginal) {
-    var meta = useOriginal && book.metadata.original ? book.metadata.original : book.metadata;
-    return meta.title || current.filename;
-  }
-
   /* Re-label the chrome for whichever text is on screen. */
   function syncMarksLabel() {
     if (!el.toggleMarks || !current.reader) return;
@@ -232,7 +204,6 @@
     el.banner.classList.toggle('hidden', !original);
     el.toggleMarks.disabled = original;
     if (current.book) {
-      el.title.textContent = titleFor(current.book, original);
       buildToc(current.book, current.reader, original);
       highlightToc(current.reader.state.path || '');
     }
@@ -258,14 +229,19 @@
     revealCurrentInToc();
   }
 
-  /* The list outruns the sidebar on any real book -- 69 entries in the sample,
+  /* The list outruns its window on any real book -- 69 entries in the sample,
      where chapter 31 sits 941px down and chapter 61 over 2000 -- so opening
      目錄 mid-book showed the beginning and left you to hunt for where you are.
      `nearest` is what keeps it from being annoying: an entry already on screen
      does not move, so clicking through the list never makes it jump. */
   function revealCurrentInToc() {
     var current = el.toc.querySelector('a.current');
-    if (current && current.scrollIntoView) current.scrollIntoView({ block: 'nearest' });
+    if (!current || !current.scrollIntoView) return;
+    /* The bookmarks are pinned over the head of the list, and a row brought to
+       the top of it went in under them: jump back from chapter 52 to 31 and
+       where you are was the one thing not showing. */
+    el.bookmarks.parentNode.style.scrollPaddingTop = el.bookmarks.offsetHeight + 'px';
+    current.scrollIntoView({ block: 'nearest' });
   }
 
   /* ---- bookmarks ---- */
@@ -331,7 +307,7 @@
       }
       go.addEventListener('click', function () {
         current.reader.goToBookmark(bm);
-        if (api.setDrawer) api.setDrawer(false);
+        if (api.closeWindows) api.closeWindows();
       });
 
       var drop = document.createElement('button');
@@ -358,6 +334,7 @@
     el.toggleBookmark.classList.toggle('active', on);
     el.toggleBookmark.setAttribute('aria-pressed', String(on));
     el.toggleBookmark.title = S(on ? 'bar.bookmark.remove.title' : 'bar.bookmark.title');
+    el.bookmarkWord.textContent = S(on ? 'bar.bookmark.on' : 'bar.bookmark');
   }
 
   /* ---- report ---- */
@@ -468,7 +445,6 @@
     current.buffer = buffer;
     current.filename = filename;
 
-    el.title.textContent = book.metadata.title || filename;
     document.title = (book.metadata.title || filename) + ' — 繁花似錦';
 
     /* Focus mode borrows pages for as long as it runs, and it outlives the book
@@ -488,28 +464,22 @@
     });
     current.reader = reader;
 
-    /* Chapter count plus how far through the book, which the index alone does
-       not tell you when chapters differ in length by an order of magnitude. */
     var pos = { index: 0, total: 0 };
     function renderPosition() {
       var pct = current.reader ? current.reader.progress() : null;
       var page = current.reader ? current.reader.pagePosition() : null;
-      /* Three facts, not two spellings of one. The page counts this CHAPTER
-         and the percentage measures the whole BOOK, so showing pages instead
-         of the percentage -- which is what paginating did at first -- quietly
-         took away the only number that says how much of the book is left.
-         Digits either way, so neither needs a word in either language. */
-      var tail = (page ? ' · ' + page.page + '/' + page.pages : '') +
-                 (pct === null ? '' : ' · ' + Math.round(pct * 100) + '%');
-      el.position.textContent = (pos.index + 1) + ' / ' + pos.total + tail;
-      /* The bar's own ground draws the same figure the text just spelled out,
-         from the same variable, so the two cannot drift apart. Kept to two
-         decimals rather than rounded like the text: this one is a length, and
-         a whole book stepping 1% at a time would visibly jump. */
-      if (el.pager) {
-        el.pager.style.setProperty('--read',
-          pct === null ? '0%' : (pct * 100).toFixed(2) + '%');
-      }
+      /* What the two buttons either side of it step through: chapters, or the
+         pages of this one. How far through the BOOK is the spine's to say, and
+         only the spine's: spelled out here as well it was one fact twice. */
+      el.position.textContent = page ? page.page + ' / ' + page.pages
+                                     : (pos.index + 1) + ' / ' + pos.total;
+      /* Two decimals, because this is a length: a whole book stepping 1% at a
+         time would visibly jump. A book with no text to measure has no place
+         to mark, and gets no blossom rather than one stuck at the top. */
+      el.spine.classList.toggle('blank', pct === null);
+      el.spine.style.setProperty('--read', pct === null ? '0%' : (pct * 100).toFixed(2) + '%');
+      el.spine.setAttribute('aria-label',
+        pct === null ? '' : S('spine.read', { pct: Math.round(pct * 100) }));
       /* Here rather than on the chapter event, because paginating, the ends of
          the book are reached by turning a page and no chapter event fires. Left
          on the chapter event with a `!paged` guard, both buttons stayed lit and
@@ -521,19 +491,21 @@
       syncBookmark();
     }
 
+    api.renderPosition = renderPosition;
+
     reader.on('chapter', function (e) {
       reader.state.path = e.path;
       pos.index = e.index;
       pos.total = e.total;
-      /* A new chapter starts at the top, so on a phone that scrolls the pager
-         belongs on screen. Everywhere else the bars answer to the pointer or
-         to a tap, and turning into a chapter is neither. */
-      if (api.tuckPager && isNarrowScreen() && !reader.state.paged) api.tuckPager(false);
+      /* A new chapter starts at the top, so on a phone that scrolls the slip
+         belongs on screen. Everywhere else it answers to the pointer or to a
+         tap, and turning into a chapter is neither. */
+      if (api.tuckSlip && isNarrowScreen() && !reader.state.paged) api.tuckSlip(false);
       if (api.pageTurned) api.pageTurned();
       /* Where the render LEFT the page, not zero. The position has already been
          put back by the time this fires, but its scroll event has not arrived
          yet -- and measured against zero that event reads as the reader having
-         scrolled down the whole way, which tucked both strips. Reopening a
+         scrolled down the whole way, which tucked the slip. Reopening a
          book part way through showed a phone nothing but text. */
       lastViewerScroll = api.readingTop ? api.readingTop() : 0;
       renderPosition();
@@ -587,8 +559,6 @@
 
     show(el.landing, false);
     show(el.chrome, true);
-    /* Now that both strips are laid out, and not before: see syncChrome. */
-    syncChrome();
     setStatus('');
 
     await reader.resume();
@@ -602,7 +572,7 @@
     syncQuotes();
     syncSource();
     if (api.syncPaged) api.syncPaged();
-    if (api.barsOnOpen) api.barsOnOpen();
+    if (api.slipOnOpen) api.slipOnOpen();
   }
 
   /* ---- saved books ---- */
@@ -924,10 +894,9 @@
 
   /* ---- the shelf, inside the reader ----
    *
-   * The shelf opens from its own button on the bar rather than sharing the
-   * sidebar with the table of contents: they answer different questions --
-   * "where am I in this book" versus "which book" -- and nesting one inside
-   * the other made the second hard to find.
+   * A window of its own rather than a part of the contents, though its button
+   * is there: "where am I in this book" and "which book" are different
+   * questions.
    */
   function setShelfOpen(open) {
     el.shelfPanel.classList.toggle('hidden', !open);
@@ -1023,21 +992,21 @@
     el.status = $('status');
     el.readerStatus = $('readerStatus');
     el.error = $('error');
-    el.title = $('bookTitle');
     el.viewer = $('viewer');
     el.toc = $('toc');
     el.bookmarks = $('bookmarks');
     el.bookmarkList = $('bookmarkList');
     el.toggleBookmark = $('toggleBookmark');
+    el.bookmarkWord = $('bookmarkWord');
     el.shelfPanel = $('shelfPanel');
     el.shelfList = $('shelfList');
     el.shelfNote = $('shelfNote');
     el.toggleShelf = $('toggleShelf');
     el.openNew = $('openNew');
-    el.sidebar = $('sidebar');
+    el.contents = $('contents');
     el.prev = $('prev');
-    el.pager = document.querySelector('.pager');
-    el.topbar = $('topbar');
+    el.slip = $('slip');
+    el.spine = $('spine');
     el.back = $('back');
     el.next = $('next');
     el.position = $('position');
@@ -1051,9 +1020,6 @@
     el.toggleFocus = $('toggleFocus');
     el.togglePaged = $('togglePaged');
     el.lang = $('lang');
-    /* By id, like every other piece of chrome. The one element reached for by
-       class was the bar, and a rename would have returned null and silently
-       zeroed an inset rather than failing. */
     el.app = $('app');
     el.fontStyle = $('fontStyle');
     el.lineHeight = $('lineHeight');
@@ -1062,10 +1028,10 @@
     el.exportFormat = $('exportFormat');
     el.docPanel = $('docPanel');
     el.exportRun = $('exportRun');
-    el.toggleSidebar = $('toggleSidebar');
+    el.toggleContents = $('toggleContents');
+    el.toggleReport = $('toggleReport');
     el.aaBtn = $('aaBtn');
     el.aaPanel = $('aaPanel');
-    el.backdrop = $('drawerBackdrop');
     el.toggleMarks = $('toggleMarks');
     el.banner = $('originalBanner');
 
@@ -1173,12 +1139,15 @@
     /* Should the browser never answer about the shelf, the page still opens. */
     setTimeout(function () { el.landing.classList.remove('pending'); }, 1500);
 
-    /* Three dropdowns on one bar, so they share the rules: one open at a time,
-       any outside click closes them, and a click inside keeps them open. */
+    /* Five windows in one place, so they share the rules: one open at a time,
+       any outside click closes them, and a click inside keeps them open. Three
+       of the buttons are inside another window, which closes as theirs opens. */
     var dropdowns = [
+      { btn: el.toggleContents, panel: el.contents, onOpen: revealCurrentInToc },
       { btn: el.toggleShelf, panel: el.shelfPanel, onOpen: renderShelf },
       { btn: el.aaBtn, panel: el.aaPanel },
-      { btn: el.docBtn, panel: el.docPanel }
+      { btn: el.docBtn, panel: el.docPanel },
+      { btn: el.toggleReport, panel: el.reportPanel }
     ];
 
     function setDropdown(entry, open) {
@@ -1190,6 +1159,12 @@
 
     function closeDropdowns(except) {
       dropdowns.forEach(function (d) { if (d !== except) setDropdown(d, false); });
+      if (focusMode.on && !nearEdge) tuckSlip(true);
+    }
+    api.closeWindows = function () { closeDropdowns(null); };
+
+    function openDropdown() {
+      return dropdowns.filter(function (d) { return !d.panel.classList.contains('hidden'); })[0];
     }
 
     dropdowns.forEach(function (entry) {
@@ -1198,6 +1173,12 @@
         var open = entry.panel.classList.contains('hidden');
         closeDropdowns(entry);
         setDropdown(entry, open);
+        /* Opened from the keyboard, with the slip away: it belongs under its
+           window. */
+        if (open) tuckSlip(false);
+        /* The button has just gone with the window it was in, and the
+           keyboard would have been left standing on it. */
+        if (open && !el.slip.contains(entry.btn)) entry.panel.focus({ preventScroll: true });
       });
       entry.panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
     });
@@ -1241,58 +1222,15 @@
     el.next.addEventListener('click', function () { current.reader.nextPage(); });
 
 
-    /* The contents lie over the page at every width and start closed. Below
-     * the breakpoint they are a drawer over the whole screen, with a backdrop
-     * to drive; above it they fill the margin between the two bars. */
     var isNarrow = isNarrowScreen;
 
-    /* Two classes, each owned by its side of the breakpoint: `.open` shows the
-     * phone's drawer, `.hidden` closes the desktop's. Closed is the default of
-     * both, in the stylesheet and in the markup, so a wrong width reading at
-     * startup cannot strand either. */
-    function setDrawer(open) {
-      if (isNarrow()) {
-        el.sidebar.classList.toggle('open', open);
-        el.backdrop.classList.toggle('hidden', !open);
-      } else {
-        el.sidebar.classList.toggle('hidden', !open);
-        el.backdrop.classList.add('hidden');
-      }
-      el.toggleSidebar.setAttribute('aria-expanded', String(open));
-      /* Opening it is the other moment it matters: the highlight may have moved
-         several times while the drawer was shut. */
-      if (open) revealCurrentInToc();
-    }
-
-    function drawerOpen() {
-      return isNarrow()
-        ? el.sidebar.classList.contains('open')
-        : !el.sidebar.classList.contains('hidden');
-    }
-
-    el.toggleSidebar.setAttribute('aria-expanded', String(drawerOpen()));
-    el.toggleSidebar.addEventListener('click', function () {
-      setDrawer(!drawerOpen());
-      closeDropdowns(null);
-    });
-    el.backdrop.addEventListener('click', function () { setDrawer(false); });
-
-    /* The bars get out of the way while you read. What brings them back is
-       whatever the hand is on: a mouse near the top or bottom edge, a finger
-       scrolling back up, or, on pages, where nothing scrolls, a tap on the
-       text. They lie over the page and never move it. */
-    function anyDropdownOpen() {
-      return dropdowns.some(function (d) { return !d.panel.classList.contains('hidden'); });
-    }
-
-    /* Both strips move together: hiding one and leaving the other looks like a
-       glitch rather than a decision. They stay while a panel is open, which
-       hangs off the bar, and on a desktop while the contents are, which hang
-       between the two. */
-    function tuckPager(hide) {
-      var tuck = !!hide && !anyDropdownOpen() && !(drawerOpen() && !isNarrow());
-      el.pager.classList.toggle('tucked', tuck);
-      el.topbar.classList.toggle('tucked', tuck);
+    /* The slip gets out of the way while you read. What brings it back is
+       whatever the hand is on: a mouse near the bottom edge, a finger scrolling
+       back up, or, on pages, where nothing scrolls, a tap on the text. It lies
+       over the page and never moves it. It stays while a window is open, which
+       stands on it. */
+    function tuckSlip(hide) {
+      el.slip.classList.toggle('tucked', !!hide && !openDropdown());
     }
 
     /* Both, because which one moves depends on the breakpoint and the handler
@@ -1309,24 +1247,24 @@
                full: el.viewer.scrollHeight };
     }
 
-    var EDGE = 60;             // how near an edge summons its strip back
+    var EDGE = 60;             // how near the bottom edge summons the slip
     var nearEdge = false, byMouse = true;
 
     function onReadingScroll() {
-      /* In focus mode the strips are hidden because they were asked to be, so
-         scrolling neither hides nor reveals them; only the pointer does. */
+      /* In focus mode the slip is hidden because it was asked to be, so
+         scrolling neither hides nor reveals it; only the pointer does. */
       if (focusMode.on || !current.reader) return;
       var at = readingScroll();
       var delta = at.top - lastViewerScroll;
       if (Math.abs(delta) < 8) return;          /* ignore jitter and bounce */
       lastViewerScroll = at.top;
       if (pagedOn()) return;
-      if (!isNarrow() && byMouse) { tuckPager(!nearEdge); return; }
-      tuckPager(at.top + at.visible >= at.full - 8 ? false : delta > 0);
+      if (!isNarrow() && byMouse) { tuckSlip(!nearEdge); return; }
+      tuckSlip(at.top + at.visible >= at.full - 8 ? false : delta > 0);
     }
 
     /* Pages have no scroll to go by. Turning one with the keyboard is reading
-       on; pressing the pager's own button, with the pointer on it, is not. */
+       on; pressing the slip's own button, with the pointer on it, is not. */
     var lastPage = '';
     function pageAt() {
       var p = current.reader && current.reader.pagePosition();
@@ -1336,29 +1274,29 @@
       var at = pageAt();
       if (at === lastPage) return;
       lastPage = at;
-      if (at && !focusMode.on && !isNarrow() && byMouse) tuckPager(!nearEdge);
+      if (at && !focusMode.on && !isNarrow() && byMouse) tuckSlip(!nearEdge);
     };
-    api.barsOnOpen = function () {
+    api.slipOnOpen = function () {
       lastPage = pageAt();
-      if (!focusMode.on) tuckPager(false);
+      if (!focusMode.on) tuckSlip(false);
     };
     el.viewer.addEventListener('scroll', onReadingScroll, { passive: true });
     window.addEventListener('scroll', onReadingScroll, { passive: true });
 
-    api.tuckPager = tuckPager;
+    api.tuckSlip = tuckSlip;
     api.readingTop = function () { return readingScroll().top; };
 
     /* ---- focus mode ----
      *
-     * The reading column alone: both strips slide off, the table of contents
-     * closes, and the browser goes fullscreen so its tabs and bookmarks go with
-     * them. Nothing is stranded by the missing pager -- the arrow keys and
-     * PageUp/PageDown change chapter whether or not vim mode is on.
+     * The page alone: the slip goes and stays gone, and the browser goes
+     * fullscreen so its tabs and bookmarks go with it. Nothing is stranded --
+     * the arrow keys and PageUp/PageDown turn the pages whether or not vim mode
+     * is on.
      *
-     * Desktop only, and gated twice. Below the breakpoint the bar and the pager
-     * already tuck themselves away as you read, so there would be nothing left
-     * for this to hide; iOS Safari also refuses requestFullscreen for anything
-     * but a video, which is the one place it would have mattered most.
+     * Desktop only, and gated twice. Below the breakpoint the slip already
+     * tucks itself away as you read, so there would be nothing left for this to
+     * hide; iOS Safari also refuses requestFullscreen for anything but a video,
+     * which is the one place it would have mattered most.
      */
     var focusMode = { on: false };
 
@@ -1398,13 +1336,10 @@
         anchor = current.reader ? current.reader.captureAnchor() : null;
       }
 
-      if (on) {
-        closeDropdowns(null);
-        setDrawer(false);
-      }
+      if (on) closeDropdowns(null);
       focusMode.on = on;
       el.app.classList.toggle('focus', on);
-      tuckPager(on);
+      tuckSlip(on);
 
       /* Focus mode BORROWS pages for as long as it runs and hands back what the
          preference asks for; it never writes that preference itself. Read on
@@ -1444,9 +1379,13 @@
          applyPaged, because focus mode reaches setPaged directly. */
       el.app.classList.toggle('paged', on);
       /* Keyed on the LAYOUT, not on focus mode: pages can be on without it. A
-         pager offering 下一章 while the button advances one page would lie. */
-      el.prev.textContent = S(on ? 'pager.prevPage' : 'pager.prev');
-      el.next.textContent = S(on ? 'pager.nextPage' : 'pager.next');
+         button named 下一章 that advances one page would lie. Drawn marks, so
+         the name is what a pointer and a screen reader are given. */
+      [[el.prev, on ? 'pager.prevPage' : 'pager.prev'],
+       [el.next, on ? 'pager.nextPage' : 'pager.next']].forEach(function (p) {
+        p[0].title = S(p[1]);
+        p[0].setAttribute('aria-label', S(p[1]));
+      });
     }
     api.syncPaged = syncPaged;
 
@@ -1470,14 +1409,33 @@
       applyPaged(want);
     });
 
+    /* A press on the page that puts a window away does only that. The page is
+       mostly things that answer a press -- links, marks, the margins -- and the
+       one under the hand is there by accident. First in line, and nothing after
+       it hears of the press. */
+    el.viewer.addEventListener('click', function (ev) {
+      if (!openDropdown()) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      closeDropdowns(null);
+    }, true);
+
     /* The empty margins either side of the page turn it: the only control a
        paged view needs, and the only one it shows. A click inside the column
        falls through to the reader, where the marks and links live. */
-    el.viewer.addEventListener('click', function (ev) {
-      if (!pagedOn() || anyDropdownOpen() || (drawerOpen() && !isNarrow())) return;
+    function marginAt(x) {
       var box = current.reader.mount.getBoundingClientRect();
-      if (ev.clientX < box.left) current.reader.prevPage();
-      else if (ev.clientX > box.right) current.reader.nextPage();
+      if (x < box.left) return -1;
+      /* On a phone the spine is a thumb's width of screen edge, and a tap there
+         is a tap on the page like any other. */
+      if (isNarrow() && x > window.innerWidth - el.spine.offsetWidth) return 0;
+      return x > box.right ? 1 : 0;
+    }
+    el.viewer.addEventListener('click', function (ev) {
+      if (!pagedOn()) return;
+      var side = marginAt(ev.clientX);
+      if (side < 0) current.reader.prevPage();
+      else if (side > 0) current.reader.nextPage();
     });
 
     /* Turning pages by touch, which the margin click above cannot do: it needs
@@ -1513,46 +1471,43 @@
          was a drag down the page -- neither is a page turn. */
       if (Math.abs(dx) < SWIPE_MIN || Math.abs(dy) > Math.abs(dx)) return;
       if (dx < 0) current.reader.nextPage(); else current.reader.prevPage();
-      if (!focusMode.on) tuckPager(true);
+      if (!focusMode.on) tuckSlip(true);
     }, { passive: true });
 
-    /* A mouse asks for the bars by approaching the edge they live on, as a
-       video player does it. Toggling a class to the value it already holds
+    /* A mouse asks for the slip by approaching the edge it lives on, as a video
+       player does it, and keeps it by being on it: it stands taller than the
+       strip that summons it. Toggling a class to the value it already holds
        costs nothing, so this can run on every move. */
     document.addEventListener('pointermove', function (ev) {
       if (ev.pointerType !== 'mouse') return;
       byMouse = true;
-      if (ev.buttons) return;              /* selecting text, not asking for a bar */
-      nearEdge = ev.clientY <= EDGE || ev.clientY >= window.innerHeight - EDGE;
-      if (!isNarrow() && current.reader) tuckPager(!nearEdge);
+      if (ev.buttons) return;              /* selecting text, not asking for it */
+      nearEdge = ev.clientY >= window.innerHeight - EDGE || el.slip.contains(ev.target);
+      if (!isNarrow() && current.reader) tuckSlip(!nearEdge);
     });
     document.addEventListener('pointerdown', function (ev) {
       byMouse = ev.pointerType === 'mouse';
     }, true);
-    /* The keyboard has no edge to approach: reaching one of their buttons is
-       asking for them. */
-    [el.topbar, el.pager].forEach(function (bar) {
-      bar.addEventListener('focusin', function (ev) {
-        if (ev.target.matches(':focus-visible')) tuckPager(false);
-      });
+    /* The keyboard has no edge to approach: reaching one of its buttons is
+       asking for it. */
+    el.slip.addEventListener('focusin', function (ev) {
+      if (ev.target.matches(':focus-visible')) tuckSlip(false);
     });
 
-    /* Nor has a finger: a tap on plain text shows the bars and puts them away.
+    /* Nor has a finger: a tap on plain text shows the slip and puts it away.
        Not a tap that did something already -- a link and a mark both say so
        through preventDefault -- nor one that ends a selection, nor one in the
        margin, which turns the page. A phone that is scrolling needs none of
-       this, and a mouse has the edges. */
+       this, and a mouse has the edge. */
     el.viewer.addEventListener('click', function (ev) {
       if (!current.reader || ev.defaultPrevented) return;
-      if (drawerOpen() && !isNarrow()) { setDrawer(false); return; }
-      if (focusMode.on || anyDropdownOpen()) return;
+      if (focusMode.on) return;
       if (isNarrow() ? !pagedOn() : byMouse) return;
-      var box = current.reader.mount.getBoundingClientRect();
-      if (pagedOn() && (ev.clientX < box.left || ev.clientX > box.right)) return;
+      if (pagedOn() && marginAt(ev.clientX)) return;
       var root = current.reader.shadow;
       var sel = root.getSelection ? root.getSelection() : window.getSelection();
       if (sel && !sel.isCollapsed) return;
-      tuckPager(!el.topbar.classList.contains('tucked'));
+      tuckSlip(!el.slip.classList.contains('tucked'));
     });
 
     /* Leaving fullscreen by the browser's own route -- its Esc, or the window
@@ -1584,7 +1539,6 @@
     /* Crossing the breakpoint only has to clear transient state: the default
        for each layout already comes from CSS. */
     function settleForWidth() {
-      syncChrome();
       /* The layout has just changed which element scrolls, so the reader is
          holding the wrong one. FIRST, because setFocus and applyPaged below
          both rebuild the scroller from the factory named here -- run last, they
@@ -1600,7 +1554,7 @@
          fall back to the one it settled on while the old layout was still up. */
       setFocus(false, null);
       closeDropdowns(null);
-      tuckPager(false);
+      tuckSlip(false);
       syncExportLabel();
       /* The preference outlives the width. It used to be dropped on the way
          down -- a phone could not paginate -- and restored on the way back up;
@@ -1608,18 +1562,14 @@
          gives the column a box to break into. */
       applyPaged(pagedPref());
       syncFocus();
-      el.sidebar.classList.remove('open');
-      el.sidebar.classList.add('hidden');
-      el.backdrop.classList.add('hidden');
-      el.toggleSidebar.setAttribute('aria-expanded', String(drawerOpen()));
     }
     if (narrowQuery.addEventListener) narrowQuery.addEventListener('change', settleForWidth);
     else if (narrowQuery.addListener) narrowQuery.addListener(settleForWidth);
 
     /* Re-settle on resize as well. A frame laid out before it reaches its
      * final width evaluates as narrow at init, and if the media-query change
-     * event is missed the sidebar stays collapsed on a wide window. Only acts
-     * when the breakpoint side actually changed, so it stays cheap. */
+     * event is missed the reader holds the wrong scroller. Only acts when the
+     * breakpoint side actually changed, so it stays cheap. */
     var wasNarrow = isNarrow();
     /* Column geometry is in pixels, so a resized window has to re-derive it.
        Debounced because a drag fires this continuously and each one re-renders
@@ -1629,24 +1579,13 @@
       if (isNarrow() !== wasNarrow) { wasNarrow = isNarrow(); settleForWidth(); }
       if (repaginateTimer) clearTimeout(repaginateTimer);
       repaginateTimer = setTimeout(function () {
-        /* Inside the debounce: reading offsetHeight forces layout, and a drag
-           fires this continuously. The bar only changes height when the
-           breakpoint moves or a title rewraps, and settleForWidth covers the
-           first of those. */
-        syncChrome();
         if (current.reader) current.reader.repaginate();
       }, 150);
     });
-    syncChrome();
-    $('toggleReport').addEventListener('click', function () {
-      el.reportPanel.classList.toggle('hidden');
-    });
-    $('reportClose').addEventListener('click', function () {
-      el.reportPanel.classList.add('hidden');
-    });
+    $('reportClose').addEventListener('click', function () { closeDropdowns(null); });
     current.keys = App.keys.create({
       reader: function () { return current.reader; },
-      toggleToc: function () { el.toggleSidebar.click(); },
+      toggleToc: function () { el.toggleContents.click(); },
       toggleSource: function () { el.toggleSource.click(); },
       toggleMarks: function () { if (!el.toggleMarks.disabled) el.toggleMarks.click(); },
       fontBigger: function () { $('fontBigger').click(); },
@@ -1669,9 +1608,6 @@
       if (current.keys.isEnabled()) current.keys.showHelp();
     });
     syncVim();
-
-    api.drawerOpen = drawerOpen;
-    api.setDrawer = setDrawer;
 
     populateFontStyles('', current.presetId);
     el.fontStyle.addEventListener('change', function () {
@@ -1729,6 +1665,7 @@
       if (current.book) renderReport(current.book, current.fontReport);
       renderBookmarks();
       syncBookmark();
+      if (api.renderPosition) api.renderPosition();
       renderLibrary();
       renderShelf();
       if (!current.reader) document.title = '繁花似錦 — ' + S('app.tagline');
@@ -1784,9 +1721,8 @@
       await current.reader.setSource(next);
       syncSource();
     });
-    /* One button both ways. The list it feeds is in the sidebar, usually shut,
-       so the press has to say what it did somewhere the reader is looking:
-       the status line, just above the pager. */
+    /* One button both ways. The list it feeds is under it, and the button
+       changes its word; the status line says it as well, for a screen reader. */
     el.toggleBookmark.addEventListener('click', function () {
       if (!current.reader) return;
       var result = current.reader.toggleBookmark();
@@ -1821,22 +1757,22 @@
          it, being the way out of focus mode wherever the keyboard happens to
          be. */
       if (ev.key !== 'Escape') return;
-      if (anyDropdownOpen()) { closeDropdowns(null); return; }
-      /* The report first: it is the nearest thing to close, and it had no way
-         out where it sits -- the only control that shut it was the one that
-         opened it, back inside the 文稿 panel. */
-      if (!el.reportPanel.classList.contains('hidden')) {
-        el.reportPanel.classList.add('hidden');
+      var from = openDropdown();
+      if (from) {
+        /* Back to the button on the slip that leads there, if the keyboard was
+           in the window that is closing. */
+        var inside = from.panel.contains(document.activeElement);
+        closeDropdowns(null);
+        if (inside) (el.slip.contains(from.btn) ? from.btn : el.toggleContents).focus();
         return;
       }
-      if (drawerOpen()) { setDrawer(false); return; }
       if (focusMode.on) setFocus(false);
     });
   }
 
   App.ui = { init: init, loadBuffer: loadBuffer, current: current,
              highlightToc: highlightToc,
-             drawerOpen: function () { return el.sidebar && api.drawerOpen(); },
+             contentsOpen: function () { return !el.contents.classList.contains('hidden'); },
              focusOn: function () { return !!api.focusOn && api.focusOn(); },
              setFocus: function (on) { if (api.setFocus) api.setFocus(on); },
              renderLibrary: renderLibrary, renderShelf: renderShelf,

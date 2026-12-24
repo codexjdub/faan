@@ -125,7 +125,7 @@
     }
 
     /* Running out of chapter is exactly where the click used to be. Carry on
-       into the next one rather than stopping dead, which is what the pager
+       into the next one rather than stopping dead, which is what the slip
        button two inches below already does. */
     function pageForward(r) {
       if (r.atChapterEnd && r.atChapterEnd() && !r.atBookEnd()) return r.next();

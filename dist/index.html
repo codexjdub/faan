@@ -18,7 +18,7 @@
  *
  *   size    12 fine print · 14 base · 18 emphasis and × glyphs · 26 page title
  *   weight  600, and nothing else
- *   radius  3 thumbnails · 8 controls and rows · 12 panels
+ *   radius  3 thumbnails · 8 controls and rows · 12 panels · 20 windows
  *   space   4 · 8 · 12 · 16 · 24 · 32 · 48
  *
  * Reach for a value that is already here before adding one. The exceptions
@@ -70,12 +70,21 @@
  */
 /* Bare :root is 封面, the default, and 封面 asks for dark controls. Every theme
    on a light ground therefore has to ask for light ones, or it inherits those.
-   系統 asks for dark again below, when the machine is dark. */
+   系統 asks for dark again below, when the machine is dark.
+
+   The slip goes the same way: the theme's one strong colour on a light page,
+   and a pale slip of paper on a dark one, where a bright block at the foot of
+   the screen would be the loudest thing in the room. */
 :root[data-theme="light"],
 :root[data-theme="system"],
 :root[data-theme="sepia"],
 :root[data-theme="green"],
-:root[data-theme="slate"] { color-scheme: light; }
+:root[data-theme="slate"] {
+  color-scheme: light;
+  --slip: var(--accent);
+  --slip-fg: var(--accent-fg);
+  --slip-on: rgba(255, 255, 255, .18);
+}
 
 :root[data-theme="green"] {
   --bg: #d8e6d0;
@@ -175,6 +184,9 @@
     --warn: #e0b050;
     --warn-bg: #393228;
     --ok: #5dc07f;
+    --slip: #efeae0;
+    --slip-fg: #1d1c1a;
+    --slip-on: rgba(29, 28, 26, .14);
   }
 }
 
@@ -205,6 +217,9 @@
   --warn: #e0b050;
   --warn-bg: #362f25;
   --ok: #5dc07f;
+  --slip: #efeae0;
+  --slip-fg: #1d1c1a;
+  --slip-on: rgba(29, 28, 26, .14);
   /* Read back by the test rather than written twice. */
   --scrim: .78;
 }
@@ -224,12 +239,14 @@
    consequence of it, and the reason --fg has to survive the worst cover
    anyone can drop in. tests/library.html checks that it does. */
 #wash { display: none; }
-:root[data-theme="cover"] #wash {
-  display: block; position: fixed; inset: 0; z-index: -2;
+:root[data-theme="cover"] #wash { display: block; position: fixed; inset: 0; z-index: -2; }
+:root[data-theme="cover"] #wash,
+:root[data-theme="cover"] .ground {
   background-image: var(--wash, none);
   background-size: cover; background-position: center;
 }
-:root[data-theme="cover"] #wash::after {
+:root[data-theme="cover"] #wash::after,
+:root[data-theme="cover"] .ground::after {
   content: ''; position: absolute; inset: 0;
   background: var(--bg); opacity: var(--scrim);
 }
@@ -241,6 +258,7 @@
    photograph goes. */
 @media (prefers-reduced-transparency: reduce) {
   :root[data-theme="cover"] #wash { display: none; }
+  :root[data-theme="cover"] .ground { background-image: none; }
 }
 
 /* The landing page is one column, and this is how wide it is. The settings
@@ -250,11 +268,21 @@
    says why in its own rule. */
 :root { --column: 560px; }
 
-/* What the pager keeps clear at its foot for an iPhone's home indicator, and
-   so what everything standing on the pager adds to its height. One name for
-   it: the bar, the end of the chapter and the two things that float above the
-   bar have to agree, and a phone takes less than iOS offers (see below). */
-:root { --home: env(safe-area-inset-bottom); }
+/* Where the reader's furniture stands. Everything that has to agree about it
+   -- the slip, the windows on it, the end of the chapter, the first line --
+   takes it from here.
+
+   --cap   what an iPhone keeps for its clock
+   --home  and for its home indicator
+   --spine the strip down the right edge */
+:root {
+  --cap: env(safe-area-inset-top);
+  --home: env(safe-area-inset-bottom);
+  --spine: calc(34px + env(safe-area-inset-right));
+  --slip-tall: 56px;
+  --slip-foot: max(20px, calc(var(--home) + 4px));
+  --slip-top: calc(var(--slip-foot) + var(--slip-tall));
+}
 
 * { box-sizing: border-box; }
 
@@ -422,7 +450,7 @@ select, button {
   background: var(--panel); color: var(--fg); cursor: pointer;
   /* A second press within the double-tap window is a press, not a zoom
      gesture. Two controls here are pressed in quick succession by design --
-     下一頁, which is how a page is turned once the pager is the way through a
+     下一頁, which is how a page is turned once the slip is the way through a
      book, and A- / A+, whose markup says outright that they are meant to be
      pressed repeatedly -- and on a touch device the browser holds each of
      those to see whether a second is coming, then treats the pair as a zoom.
@@ -447,52 +475,146 @@ button:disabled { opacity: .5; cursor: default; }
         text-wrap: pretty; }
 
 /* ---- reader chrome ---- */
-/* The bars lie over the page at every width, so hiding them never moves a line
-   of it. When they hide is ui/app.js's business. The panels -- the shelf, Aa
-   and 文稿 -- are absolutely positioned against the top one and travel with
-   it, which is why it stays while one is open. */
-.topbar, .pager {
-  position: fixed; left: 0; right: 0; z-index: 31;
-  display: flex; align-items: center;
-  background: var(--panel);
-  transition: transform .18s ease, opacity .18s ease;
-}
-.topbar {
-  top: 0; z-index: 32; gap: 8px; flex-wrap: wrap;
-  padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
-  box-shadow: 0 1px 12px rgba(0, 0, 0, .1);
-}
-.topbar.tucked { transform: translateY(-100%); opacity: 0; pointer-events: none; box-shadow: none; }
-.pager.tucked { transform: translateY(100%); opacity: 0; pointer-events: none; box-shadow: none; }
-/* Marks and words, without a box round each: the bar is already a surface, and
-   a row of outlined boxes on it was the busiest thing on the screen. */
-.topbar > button, .pager button { border-color: transparent; background: transparent; }
-.topbar > button:hover, .pager button:hover:not(:disabled),
-.topbar > button[aria-expanded="true"] { background: var(--bg); }
-.topbar > button[aria-expanded="true"] { color: var(--accent); }
-/* The title yields space before the controls do: real book titles are long,
-   and wrapping the bar pushes Export onto a second row. */
-.topbar .title { font-weight: 600; font-size: 14px; flex: 1 1 6ch; min-width: 0;
-                 white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
 .main { flex: 1; display: flex; min-height: 0; }
 
-/* Over the margin, between the bars, rather than beside the text: opening it
-   used to take 280px off the page and re-break every line. */
-.sidebar {
-  position: fixed; left: 0; z-index: 30;
-  top: var(--chrome-top, 58px); bottom: var(--chrome-bottom, 58px);
-  width: 280px; overflow-y: auto;
-  padding: 12px 12px 12px max(12px, env(safe-area-inset-left));
-  background: var(--panel); box-shadow: 12px 0 34px rgba(0, 0, 0, .12);
+/* ---- the spine ----
+ *
+ * The thread-bound book on the icon, as the edge of the page: a thread, three
+ * stitches out to the edge, and the blossom at the place you have read to.
+ *
+ * Under the text's own box rather than over it, so that a scrollbar, where a
+ * machine shows one, covers the stitches and not the other way about.
+ *
+ * Deliberately unanimated. A line creeping along the edge of a screen is the
+ * universal idiom for "still working", and this is progress through a book. */
+.spine {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: -1;
+  width: var(--spine); pointer-events: none;
+  background:
+    linear-gradient(var(--line), var(--line)) 0 26% / 100% 2px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 50% / 100% 2px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 74% / 100% 2px no-repeat;
 }
-.sidebar.hidden { display: none; }
-/* The same treatment as 書架, and for the same reason: uppercase does nothing
-   to 目錄 and the letter-spacing only pushes its two characters apart. Both are
-   English habits, and this app's headings are Chinese. */
+/* The blossom's run, clear of the clock and the corners. The thread itself
+   goes on past both ends of the screen, and stops at the petals rather than
+   passing through them. */
+.spine .run {
+  position: absolute; left: 0; width: 2px;
+  top: calc(var(--cap) + 14px); bottom: calc(var(--home) + 14px);
+}
+.spine .run::before, .spine .run::after { content: ''; position: absolute; left: 0; width: 2px; }
+.spine .run::before {
+  top: -200px; height: calc(189px + var(--read, 0%)); background: var(--accent);
+}
+.spine .run::after {
+  top: calc(11px + var(--read, 0%)); bottom: -200px; background: var(--line);
+}
+.blossom {
+  position: absolute; left: 1px; top: var(--read, 0%); width: 26px; height: 26px;
+  transform: translate(-50%, -50%); background: var(--accent);
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-18 -18 36 36'%3E%3Cg fill='none' stroke='%23000' stroke-width='2.8'%3E%3Cpath d='M-7.06 -9.72A7.1 7.1 0 0 1 7.06 -9.72A7.1 7.1 0 0 1 11.43 3.71A7.1 7.1 0 0 1 0.00 12.02A7.1 7.1 0 0 1 -11.43 3.71A7.1 7.1 0 0 1 -7.06 -9.72Z'/%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask: var(--mark) center / 100% no-repeat;
+  mask: var(--mark) center / 100% no-repeat;
+}
+/* Nothing to measure, so no place to mark. */
+.spine.blank .blossom { display: none; }
+.spine.blank .run::before { height: 189px; }
+.spine.blank .run::after { top: -11px; }
+
+/* ---- the page, over the text ----
+ *
+ * The same ground as the page and, under 封面, the same picture in the same
+ * place, cut down to the two strips that need it. Whole and then cut, so that
+ * nothing has to work out which slice of the picture belongs there. Both stop
+ * short of the spine and its petals. */
+.ground {
+  position: fixed; inset: 0; z-index: 28; pointer-events: none; background-color: var(--bg);
+}
+.cap { clip-path: inset(0 calc(var(--spine) + 14px) calc(100% - var(--cap)) 0); }
+.fade {
+  clip-path: inset(0 calc(var(--spine) + 14px) 0 0);
+  --above: calc(var(--slip-top) + 36px);
+  -webkit-mask-image: linear-gradient(to top, #000 calc(var(--above) * .38), transparent var(--above));
+  mask-image: linear-gradient(to top, #000 calc(var(--above) * .38), transparent var(--above));
+  transition: opacity .2s ease;
+}
+.slip.tucked ~ .fade { opacity: 0; }
+
+/* ---- the slip ----
+ *
+ * It lies over the page, so hiding it never moves a line. When it hides is
+ * ui/app.js's business. The windows stand on it, which is why it stays while
+ * one is open. */
+.slip {
+  position: fixed; left: 50%; bottom: var(--slip-foot); z-index: 33;
+  display: flex; align-items: center;
+  height: var(--slip-tall); padding: 0 8px; border-radius: calc(var(--slip-tall) / 2);
+  /* ↩ and a chapter in three figures are 2px more than the smallest phone; the
+     buttons give way, not the number. */
+  max-width: calc(100vw - 16px);
+  background: var(--slip); color: var(--slip-fg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .27);
+  transform: translateX(-50%);
+  transition: transform .2s ease, opacity .2s ease;
+}
+.slip.tucked {
+  transform: translate(-50%, calc(100% + var(--slip-foot)));
+  opacity: 0; pointer-events: none;
+}
+.slip button {
+  display: flex; align-items: center; justify-content: center;
+  width: 48px; height: 48px; padding: 0; border: 0; border-radius: 24px;
+  background: none; color: inherit; font-size: 18px;
+}
+.slip button[hidden] { display: none; }
+.slip #prev, .slip #next { width: 44px; }
+/* Its own colours all through: the accent, which marks an open button and a
+   focused one everywhere else, is the slip itself on a light page. */
+.slip button.active { color: inherit; background: var(--slip-on); }
+@media (hover: hover) { .slip button:hover:not(:disabled) { background: var(--slip-on); } }
+.slip button:disabled { opacity: .35; }
+.slip :focus-visible { outline-color: currentColor; outline-offset: -4px; }
+.slip .pos {
+  flex: none; min-width: 52px; padding: 0 4px; text-align: center; white-space: nowrap;
+  font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+
+/* ---- the windows ----
+ *
+ * The contents, the shelf, Aa, 文稿 and the report: one place, one width, one
+ * look. The contents used to be a page from the left and the report a sheet
+ * from below, for no reason that a reader could have given. */
+.window {
+  --width: min(369px, calc(100vw - 24px));
+  --stands: calc(var(--slip-top) + 12px);
+  position: fixed; z-index: 34; left: calc(50% - var(--width) / 2); bottom: var(--stands);
+  width: var(--width); padding: 16px;
+  border: 1px solid var(--line); border-radius: 20px;
+  background: var(--panel); box-shadow: 0 12px 34px rgba(0, 0, 0, .28);
+  /* A ceiling, and its own scroll under it: nothing else here scrolls while
+     paginating, and what ran past the edge could not be reached. */
+  max-height: calc(100vh - var(--stands) - var(--cap) - 24px);
+  max-height: calc(100dvh - var(--stands) - var(--cap) - 24px);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+/* Focused by the script, to put the keyboard inside it. Not a control. */
+.window:focus-visible { outline: none; }
+
+/* ---- the contents ---- */
+.contents { display: flex; flex-direction: column; overflow: hidden; }
+.tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; flex: none; margin-bottom: 16px; }
+.tools button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; height: 66px; padding: 0; border: 0; border-radius: 12px;
+  background: var(--bg); font-size: 12px;
+}
+.tools button:hover { color: var(--accent); }
+/* To the window's own edges, so that rows go under them and not into thin air. */
+.lists { min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+         margin: 0 -16px -16px; padding: 0 16px 16px; scroll-padding-bottom: 16px; }
 /* The 8px at the sides is the rows' own padding, so the heading starts where
    the words under it do rather than where their highlight does. */
-.sidebar h2 { font-size: 12px; color: var(--muted); margin: 4px 8px 12px; }
+.contents h2 { font-size: 12px; color: var(--muted); margin: 4px 8px 12px; }
 .toc ul { list-style: none; margin: 0; padding-left: 16px; }
 .toc > ul { padding-left: 0; }
 .toc a { display: block; padding: 4px 8px; border-radius: 8px; color: inherit;
@@ -506,68 +628,53 @@ button:disabled { opacity: .5; cursor: default; }
    that one mean less. */
 .toc a.current { background: var(--bg); color: var(--accent); font-weight: 600; }
 
-/* ---- the three marks on the bar ----
+/* ---- the marks ----
  *
- * 書架, 目錄 and 書籤 wear marks instead of their words. All three are DRAWN,
- * as SVG masks, and not one is a character: ≡ ▤ ⇩ were tried as characters and
- * they sit in ranges the CJK fonts also cover, so font fallback -- which is
- * chosen by LANGUAGE -- rendered them full-width on devices whose interface
- * font lacked one, small ink adrift in a wide button, invisible to every
- * measurement taken on a machine that had the glyph. A mask takes no font. The
- * name a screen reader announces is the button's aria-label.
+ * DRAWN, as SVG masks, and not one is a character: ≡ ▤ ⇩ were tried as
+ * characters and they sit in ranges the CJK fonts also cover, so font fallback
+ * -- which is chosen by LANGUAGE -- rendered them full-width on devices whose
+ * interface font lacked one, small ink adrift in a wide button, invisible to
+ * every measurement taken on a machine that had the glyph. A mask takes no
+ * font. Where there is no word under it, the name a screen reader announces is
+ * the button's aria-label: a word hidden in the box takes width on an iPhone.
  *
- * They take no padding of their own. An ID selector outranks `.topbar button`,
- * so a mark that pinned its own padding never received the enlarged touch
- * padding the phone gives every other button, and sat 8px short of its
- * neighbours there.
- *
- * The BOX is the ink, not the em. Giving the ribbon a two-character box was
- * the obvious reading of "match the bar" and it was wrong: a bookmark occupies
- * the middle 60% of its square, so widening the button moved the mark further
- * from its own edges -- 13.3px of air each side became 17.3, against 10.9 for
- * a label. So the box is one line of text tall, which keeps the button level
- * with its neighbours, and as wide as the ink needs plus the sliver a label
- * gets inside its own advance.
- *
- * All of which now falls out of three numbers per mark, and a new mark needs
- * nothing else: the drawing, the fraction of the line it is drawn at, and how
- * much of its own 24-unit box the ink spans. The widths used to be worked out
- * by hand -- six of them, two per mark, kept in step with nothing checking
- * them -- and are the arithmetic itself here.
+ * The BOX is the ink, not the em: as wide as the ink needs and a sliver, so a
+ * mark sits in the middle of its button and not beside it. All of which falls
+ * out of three numbers per mark, and a new mark needs nothing else: the
+ * drawing, the fraction of the line it is drawn at, and how much of its own
+ * 24-unit box the ink spans.
  *
  * A stroke is not a weight until it is scaled. What inks on screen is the
- * stroke times the fraction, so the ribbon's 2.3 at 75% and the other two's
- * 2.0 at 85% all land within 1.5% of each other -- 1.725 against 1.70. The
- * shelf was drawn at 1.9 to begin with, which is only 0.1 away on paper and
- * 6% light on screen, and a test now checks the product rather than the
- * number, because the number on its own says nothing.
+ * stroke times the fraction, so the ribbon's 2.3 at 75% and the others' 2.0 at
+ * 85% land within 1.5% of each other. A test checks the product rather than
+ * the number, because the number on its own says nothing.
  *
  * The fractions differ because the constraint is the ink and these are
- * different shapes. The ribbon is tall and narrow: drawn at a full line it
- * inked 20.1px against 12.9px for the characters beside it, half again as
- * tall, and read as looming rather than as one control among six. The other
- * two are wide and short, and the ribbon's 75% would have left the contents
- * mark 9.8px tall. */
-#toggleShelf,
-#toggleSidebar,
-#toggleBookmark,
-#docBtn {
-  font-size: 0;
-  line-height: 0;
-}
-#toggleShelf::before,
-#toggleSidebar::before,
-#toggleBookmark::before,
-#docBtn::before {
+ * different shapes. The ribbon is tall and narrow, and drawn as large as the
+ * others it loomed; they are wide and short. */
+.mark::before {
   content: "" / "";
-  display: inline-block; vertical-align: middle;
+  display: block; flex: none;
   background: currentColor;
   --mark-line: 20.8px;                                  /* one line of bar text */
+  --mark-of-line: .85;
   --mark-drawn: calc(var(--mark-line) * var(--mark-of-line));
   height: var(--mark-line);
   width: calc(var(--mark-drawn) * var(--mark-ink) + 1.5px);
   -webkit-mask: var(--mark) center / auto var(--mark-drawn) no-repeat;
   mask: var(--mark) center / auto var(--mark-drawn) no-repeat;
+}
+#prev::before {
+  --mark-ink: .3334;                                    /* 8 of 24 across */
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M15 6l-6 6 6 6' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+#next::before {
+  --mark-ink: .3334;
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 6l6 6-6 6' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+#back::before {
+  --mark-ink: .7084;                                    /* 17 of 24 across */
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8.5 5.5l-4 4 4 4'/%3E%3Cpath d='M4.5 9.5h10.5a4.5 4.5 0 0 1 0 9h-4'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 /* An open book, after three families of upright-spine marks failed the only
@@ -578,7 +685,6 @@ button:disabled { opacity: .5; cursor: default; }
    Chinese interface, where a mark that resembles a character is worse than one
    that resembles nothing. */
 #toggleShelf::before {
-  --mark-of-line: .85;
   --mark-ink: .7875;                                    /* 18.9 of 24 across */
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 7.6C9.8 5.6 6.4 5 3.6 5.4v12.4c2.8-.4 6.2.2 8.4 2.2'/%3E%3Cpath d='M12 7.6c2.2-2 5.6-2.6 8.4-2.2v12.4c-2.8-.4-6.2.2-8.4 2.2'/%3E%3Cpath d='M12 7.6V20'/%3E%3C/g%3E%3C/svg%3E");
 }
@@ -587,15 +693,12 @@ button:disabled { opacity: .5; cursor: default; }
    titles and titles are not all one length. That is the whole idea of the
    mark and the part most at risk from the size: at 15px the longest and
    shortest differ by about 3px of ink. */
-#toggleSidebar::before {
-  --mark-of-line: .85;
+#toggleContents::before {
   --mark-ink: .75;                                      /* 18 of 24 across */
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 5h16'/%3E%3Cpath d='M4 11h11'/%3E%3Cpath d='M4 17h14'/%3E%3C/g%3E%3C/svg%3E");
 }
 
-/* Hollow while the spot is unmarked, filled once it is. The button also
-   reverses to the accent colour, so the two say the same thing twice -- which
-   is right here, because unlike 文稿 this control has no word left to read. */
+/* Hollow while the spot is unmarked, filled once it is. */
 #toggleBookmark::before {
   --mark-of-line: .75;
   --mark-ink: .5958;                                    /* 14.3 of 24 across */
@@ -606,10 +709,8 @@ button:disabled { opacity: .5; cursor: default; }
    pages is the universal COPY mark, not the original beside the conversion; a
    page with a downward arrow is DOWNLOAD, which is the half of this panel
    below the rule and not the half you reach for while reading; and a page
-   ruled with text lines rhymes with the contents mark three buttons to its
-   left, which is the one place on the bar two marks must not look alike. */
+   ruled with text lines rhymes with the contents mark. */
 #docBtn::before {
-  --mark-of-line: .85;
   --mark-ink: .6667;                                    /* 16 of 24 across */
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='%23000' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M14 3.4H6.6a1.6 1.6 0 0 0-1.6 1.6v14a1.6 1.6 0 0 0 1.6 1.6h10.8a1.6 1.6 0 0 0 1.6-1.6V8.4Z'/%3E%3Cpath d='M14 3.4v5h5'/%3E%3C/g%3E%3C/svg%3E");
 }
@@ -623,17 +724,17 @@ button:disabled { opacity: .5; cursor: default; }
    first. The rule is BELOW this section, since this one now comes first. */
 .bookmarks {
   margin-bottom: 16px; border-bottom: 1px solid var(--line); padding-bottom: 12px;
-  /* Stuck to the top, because moving it up is not enough on its own: the panel
-     scrolls itself to the chapter you are reading, so at chapter 52 of 60 it
-     sat at scrollTop 1212 and this section was off-screen ABOVE instead of
-     below. Sticky, it stays put while the contents scroll under it.
+  /* Stuck to the top, because moving it up is not enough on its own: the list
+     scrolls itself to the chapter you are reading, so at chapter 52 of 60 this
+     section was off-screen ABOVE instead of below. Sticky, it stays put while
+     the contents scroll under it.
 
-     Needs the panel's own background -- it is transparent by default and the
+     Needs the window's own background -- it is transparent by default and the
      contents would show through it -- and a cap, so twenty bookmarks take a
-     share of the panel rather than all of it, scrolling within themselves. */
-  position: sticky; top: -12px; z-index: 1;
+     share of the window rather than all of it, scrolling within themselves. */
+  position: sticky; top: 0; z-index: 1;
   background: var(--panel);
-  max-height: 45%; overflow-y: auto;
+  max-height: 26vh; max-height: 26dvh; overflow-y: auto;
 }
 /* The first heading in the panel sits tight to the top; the contents heading
    needs its own space once something is above it. */
@@ -663,52 +764,19 @@ button:disabled { opacity: .5; cursor: default; }
 
 .viewer {
   flex: 1; overflow: auto; min-width: 0;
-  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  padding: 0 var(--spine) 0 env(safe-area-inset-left);
 }
-/* The bars' own height, held at each end of the chapter so its first and last
-   lines are never stuck underneath them. app.js measures it; the literal only
-   covers the first frame. Constant whether the bars are out or not: the reader
-   watches this box, and stops saving your place when its size changes. */
+/* Room at each end of the chapter: above the first line, and below the last
+   one, which has to come clear of the slip. Constant whether the slip is out
+   or not: the reader watches this box, and stops saving your place when its
+   size changes. The scroller's inset is this padding-top (see scrollerFor). */
 .reader-mount {
   min-height: 100%;
-  padding-top: var(--chrome-top, 58px);
-  padding-bottom: calc(var(--chrome-bottom, 58px) + var(--home));
+  padding-top: calc(var(--cap) + 12px);
+  padding-bottom: calc(var(--slip-top) + 20px);
 }
-
-.pager { bottom: 0; gap: 12px; justify-content: center;
-         padding: 12px 12px calc(12px + var(--home));
-         box-shadow: 0 -1px 12px rgba(0, 0, 0, .1); }
-
-/* The bar IS the measure: its whole ground fills from the left as the book
-   goes by.
-
-   The buttons on it have no ground of their own, which is what lets the fill
-   pass behind them instead of showing in the gaps.
-
-   Deliberately unanimated. A bar creeping left to right along the foot of a
-   screen is the universal idiom for "still working", and the conversion's own
-   status line sits in this very bar, so anything that moves on its own would
-   be read as progress through a JOB rather than through a book. */
-.pager::before {
-  content: ""; position: absolute; top: 0; bottom: 0; left: 0;
-  width: var(--read, 0%);
-  background: var(--accent); opacity: .16;
-  z-index: 0;
-}
-/* The fill is absolutely positioned, so without this it would paint over the
-   in-flow text and buttons rather than behind them. */
-.pager > * { position: relative; z-index: 1; }
-.pager .pos { color: var(--fg); font-size: 12px; min-width: 9ch; text-align: center; }
 
 /* ---- report ---- */
-.report { position: fixed; right: max(16px, env(safe-area-inset-right)); z-index: 34; width: 420px;
-          bottom: calc(var(--chrome-bottom, 58px) + var(--home) + 16px);
-          padding: 16px; border: 1px solid var(--line); border-radius: 12px;
-          background: var(--panel); box-shadow: 0 12px 34px rgba(0, 0, 0, .28);
-          max-height: 60vh; max-height: 60dvh; overflow-y: auto; }
-.report.hidden { display: none; }
-/* The third of three, after 書架 and 目錄: uppercase does nothing to a Chinese
-   heading and the letter-spacing only pushes its characters apart. */
 .report-head {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   margin: 0 0 12px;
@@ -737,23 +805,16 @@ button.active { color: var(--accent); }
   padding: 8px 16px; font-size: 14px; text-align: center;
   background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--line);
 }
-/* Hung off the bar, and it comes and goes with it. */
+/* Across the top of the page, and it comes and goes with the slip. */
 .originalBanner {
-  position: fixed; left: 0; right: 0; top: var(--chrome-top, 58px); z-index: 30;
-  transition: transform .18s ease, opacity .18s ease;
+  position: fixed; left: 0; right: calc(var(--spine) + 14px); top: var(--cap); z-index: 30;
+  transition: transform .2s ease, opacity .2s ease;
 }
-.topbar.tucked ~ .originalBanner {
-  transform: translateY(calc(-100% - var(--chrome-top, 58px)));
+.slip.tucked ~ .originalBanner {
+  transform: translateY(calc(-100% - var(--cap)));
   opacity: 0; pointer-events: none;
 }
 .originalBanner.hidden { display: none; }
-
-/* The reader bar's controls used to be deliberately smaller than the landing
-   page's -- 13px type in 6px/9px of padding against 14px in 7px/11px. Snapping
-   both to the scale made the two identical, so the rule that said so became a
-   no-op restating the generic one, and its comment became false. Deleted
-   rather than left to mislead: the bar's controls are the app's controls now. */
-.topbar label { gap: 0; }
 
 /* ---- keyboard help ---- */
 .keyhelp {
@@ -785,35 +846,8 @@ button.active { color: var(--accent); }
 .keyhelp-panel dd { margin: 0; color: var(--fg); }
 .keyhelp-panel p { margin: 0; font-size: 12px; color: var(--muted); }
 
-/* ---- the panels that open from the bar ----
- *
- * Dropdowns at every width, rather than controls in a row on a desktop and a
- * menu on a phone: fifteen of them wrapped the bar to two rows at 1280px. What
- * changes on a phone is at the end of this file. */
-.bar-panel {
-  display: none;
-  position: absolute; top: calc(100% + 4px); right: max(8px, env(safe-area-inset-right)); z-index: 45;
-  flex-direction: column; align-items: stretch; gap: 4px;
-  background: var(--panel); border: 1px solid var(--line);
-  border-radius: 12px; padding: 12px 16px; min-width: 300px;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, .28);
-  /* A ceiling, and its own scroll under it. Aa is eleven controls and 544px
-     tall; on a 560px screen it ran 44px past the bottom with Vim 模式 off it
-     entirely, and nothing could reach it -- the panel hangs off the bar, which
-     does not scroll on a phone, and while paginating nothing scrolls at all.
-     The subtraction WAS a hand-measured 64px, and it went stale the moment the
-     bar's padding moved: snapping the spacing scale grew the bar by 4px and
-     the panel promptly hung 4px past the bottom of a 460px screen. 100% here
-     is the bar's own height -- this panel is absolutely positioned against it
-     -- so the ceiling now measures the thing it depends on instead of
-     remembering a number about it.
-
-     5px: the 4px gap between the bar and the panel, and one to spare. */
-  max-height: calc(100vh - 100% - 5px);
-  max-height: calc(100dvh - 100% - 5px - env(safe-area-inset-bottom));
-  overflow-y: auto;
-}
-.bar-panel:not(.hidden) { display: flex; }
+/* ---- the reading settings and 文稿 ---- */
+.bar-panel { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 /* One row to a setting: its name on the left, and on the right whatever sets
    it. Under three headings, since what these change is the text, the page or
    the colours. */
@@ -878,13 +912,6 @@ button.active { color: var(--accent); }
    column with a gap, so a bare line is enough; a heading each side would say
    out loud what the order already says. */
 .bar-panel .split { border-top: 1px solid var(--line); margin: 4px 0; }
-.drawer-backdrop { display: none; }
-
-/* The title used to be dropped below 420px so fifteen controls could keep
-   their touch targets. There are five now, and shortening the export label to
-   匯出 frees 41px more, so it stays and ellipses instead: knowing which book
-   you are in matters more than the last three characters of its name. */
-
 .bar-panel input[type="range"] { min-width: 90px; accent-color: var(--accent); }
 
 /* ---- saved books ---- */
@@ -1017,16 +1044,7 @@ button.active { color: var(--accent); }
 }
 .library-row .remove:hover { color: var(--warn); }
 
-/* ---- shelf, opened from the bar ---- */
-.shelf-panel {
-  display: none;
-  position: absolute; top: calc(100% + 4px); left: max(8px, env(safe-area-inset-left)); z-index: 46;
-  background: var(--panel); border: 1px solid var(--line);
-  border-radius: 12px; padding: 12px; min-width: 260px; max-width: 340px;
-  max-height: 60vh; max-height: 60dvh; overflow-y: auto;
-  box-shadow: 0 12px 34px rgba(0, 0, 0, .28);
-}
-.shelf-panel:not(.hidden) { display: block; }
+/* ---- the shelf, while reading ---- */
 .shelf-panel .hint { margin: 8px 4px 4px; text-align: left; font-size: 12px; }
 
 .shelf-row {
@@ -1081,12 +1099,12 @@ button.active { color: var(--accent); }
 .shelf-row .cover.blank { font-size: 12px; }
 
 /* The reader's own status line. Empty most of the time, and floating just
-   above the pager's place rather than sitting in it: in the row, a message
-   took its width from the two buttons, and moved both. Beside the pager in the
-   markup, so it is still seen while the bars are away. */
+   above the slip's place rather than sitting in it. Beside the slip in the
+   markup, so it is still seen while that is away. It stands where the windows
+   do, so an open one covers it whole and not all but the last few pixels. */
 .status-line {
   position: fixed; left: 50%; z-index: 32; transform: translateX(-50%);
-  bottom: calc(var(--chrome-bottom, 58px) + var(--home) + 8px);
+  bottom: calc(var(--slip-top) + 12px);
   width: max-content; max-width: calc(100% - 32px);
   padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--panel); box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
@@ -1100,8 +1118,8 @@ button.active { color: var(--accent); }
    long library makes it most useful. The background is opaque so rows pass
    underneath rather than through it. */
 .shelf-foot {
-  position: sticky; bottom: -12px; z-index: 1;
-  margin: 4px -12px -12px; padding: 8px 12px 12px;
+  position: sticky; bottom: -16px; z-index: 1;
+  margin: 4px -16px -16px; padding: 8px 16px 16px;
   background: var(--panel); border-top: 1px solid var(--line);
 }
 .shelf-panel .open-new {
@@ -1118,7 +1136,7 @@ button.active { color: var(--accent); }
    rules come later in the file and won it that way. !important so the next
    rule that animates a strip cannot quietly take this back either. */
 @media (prefers-reduced-motion: reduce) {
-  .pager, .topbar, .originalBanner, .sidebar { transition: none !important; }
+  .slip, .fade, .originalBanner { transition: none !important; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -1126,10 +1144,9 @@ button.active { color: var(--accent); }
 
    A media query adds no specificity, so whether one wins is decided by source
    order alone. These blocks used to sit in the middle of the file with
-   ordinary rules below them, and a `.topbar { position: relative }` written
-   260 lines further down quietly beat the phone layout's `position: fixed` --
-   the bar animated correctly and the reading column never grew, which is the
-   kind of wrong that does not look wrong. Anything added below this line will
+   ordinary rules below them, and one written 260 lines further down quietly
+   beat the phone's: the bar there was then animated correctly and the reading
+   column never grew, which is the kind of wrong that does not look wrong. Anything added below this line will
    do the same, so add it above.
    --------------------------------------------------------------------------- */
 
@@ -1160,12 +1177,7 @@ button.active { color: var(--accent); }
      them on a common line each side. */
   .options select { width: 60%; }
 
-  .topbar {
-    flex-wrap: nowrap; gap: 8px;
-    padding: calc(8px + env(safe-area-inset-top)) 8px 8px;
-  }
-  /* Title yields all remaining space; the controls matter more here. */
-  .topbar .title { flex: 1 1 0; min-width: 0; font-size: 14px; }
+  :root { --spine: calc(23px + env(safe-area-inset-right)); }
 
   /* The DOCUMENT scrolls here, not an inner box. Browsers collapse their own
      chrome in response to the root scroller moving and ignore an overflow
@@ -1185,7 +1197,7 @@ button.active { color: var(--accent); }
 
      So this puts the desktop's shape back for as long as pages are on: one
      viewport tall and the viewer bounded. The page takes the whole of it, and
-     a tap lays the two bars over the page or takes them away.
+     a tap lays the slip over the page or takes it away.
 
      The cost is the browser's own chrome: it collapses only for a scrolling
      root scroller, so on iOS the URL bar stays out -- about 60px of a phone
@@ -1194,119 +1206,38 @@ button.active { color: var(--accent); }
      the default. */
   .app.paged { height: 100dvh; min-height: 0; overflow: hidden; }
   .app.paged .main { display: flex; min-height: 0; }
-  .app.paged .viewer { overflow: hidden; }
+  /* The page has 32px of its own above the text, which is not enough to clear
+     an iPhone's clock. This makes up the rest, and nothing where there is no
+     clock. */
+  .app.paged .viewer { overflow: hidden; padding-top: max(0px, calc(var(--cap) - 20px)); }
   .app.paged .reader-mount { padding-top: 0; padding-bottom: 0; }
 
   /* Where the document scrolls, the notice can keep a place in the flow and
      the text starts below it, however many lines it runs to. The mount already
-     reserves the bar's height, so the margin that puts the notice below the
-     bar is taken back underneath it. Dropping the mount's padding instead
-     looks the same and is not: that changes the size of the box the reader
-     watches, and it stops saving your place when that moves. */
+     reserves what lies under the clock, so the margin that puts the notice
+     below that is taken back underneath it. Dropping the mount's padding
+     instead looks the same and is not: that changes the size of the box the
+     reader watches, and it stops saving your place when that moves. */
   .app:not(.paged) .originalBanner {
     position: sticky;
-    margin: var(--chrome-top, 58px) 0 calc(-1 * var(--chrome-top, 58px));
+    margin: var(--cap) calc(var(--spine) + 14px) calc(-1 * var(--cap)) 0;
   }
-
-  .bar-panel { left: 4px; right: 4px; min-width: 0; }
 
   /* Touch targets: iOS wants 44, Android 48. The landing page's own two
      selects were the only interactive controls in the app left out of this
      list, and measured 37px. */
-  .topbar button, .topbar select,
-  .bar-panel button, .bar-panel select,
-  .options select,
-  .pager button {
+  .window button, .window select, .options select {
     min-height: 44px;
     padding: 8px 12px;
     font-size: 14px;
   }
-  /* 8px, not 12: these buttons hold a drawn mark rather than text, so padding
-     is the whole of their height. At 12px they measured 48px and pushed the
-     bar to 65 -- above the 44px minimum the rule above exists to reach, and
-     8px of a phone screen spent on chrome. At 8px the mark's box lands back on
-     that minimum. */
-  .topbar button { padding: 8px; }
-  /* CJK labels are two characters wide; a squeezed button wrapped them onto
-     a second line and took the whole bar to 80px. */
-  .topbar button { white-space: nowrap; }
-  /* A line of text tall, at the size text is here, and as wide as that
-     leaves the ink. Without this the ribbon kept its desktop box while the
-     padding around it grew, which is where the original 8px came from. */
-  /* A line of text is taller here, and every mark follows it: the drawn size
-     and the box width are both derived from it, so this is the only number
-     the breakpoint has to restate. It used to be six. */
-  #toggleShelf::before,
-  #toggleSidebar::before,
-  #toggleBookmark::before,
-  #docBtn::before { --mark-line: 22.4px; }
+  .tools button { padding: 0; font-size: 12px; }
+  /* A line of text is taller here, and every mark follows it. */
+  .mark::before { --mark-line: 22.4px; }
 
-  /* A drawer over the whole screen, sliding in from the edge. */
-  .sidebar {
-    top: 0; bottom: 0; z-index: 40;
-    padding-top: calc(12px + env(safe-area-inset-top));
-    width: min(320px, 85vw);
-    transform: translateX(0);
-    transition: transform .2s ease;
-    overscroll-behavior: contain;
-  }
-  /* Closed is the DEFAULT here, expressed in CSS rather than applied by JS at
-     init. A width read at startup can be wrong (a frame not yet at its final
-     size), and nothing would correct it; a media query always reflects the
-     real current width. `.hidden` is the desktop collapse state and must not
-     display:none the drawer, so it is neutralised. `.open` wins over both.
-
-     No shadow while closed. A shadow is drawn outside the box, so a drawer
-     parked at translateX(-100%) still laid 34px of shade down the left edge of
-     every page. It goes only once the slide out has finished -- the delayed
-     0s transition holds it for the .2s the drawer is still moving -- and the
-     .open rule's own transition list, which has no delay, brings it straight
-     back on the way in. */
-  .sidebar,
-  .sidebar.hidden {
-    display: block !important;
-    transform: translateX(-100%);
-    box-shadow: none; visibility: hidden;
-    transition: transform .2s ease, box-shadow 0s linear .2s, visibility 0s linear .2s;
-  }
-  .sidebar.open {
-    display: block !important;
-    transform: translateX(0); visibility: visible;
-    box-shadow: 0 0 34px rgba(0, 0, 0, .32);
-    transition: transform .2s ease;
-  }
   .toc a { padding: 12px 8px; }
 
-  .drawer-backdrop {
-    display: block;
-    position: fixed; inset: 0; z-index: 35;
-    background: rgba(0, 0, 0, .42);
-  }
-  .drawer-backdrop.hidden { display: none !important; }
-
-  /* iOS offers 34px and the indicator itself sits in the lowest 13. The words
-     are centred in 44px buttons, so 20 still leaves them well above it, and
-     the bar was 86px tall with most of that empty. */
-  :root { --home: max(0px, calc(env(safe-area-inset-bottom) - 14px)); }
-  .pager { padding: 0 12px var(--home); gap: 8px; }
-  .pager .pos { font-size: 12px; min-width: 6ch; }
-  /* A sheet over the foot of the screen: over the pager, under the drawer's
-     backdrop (35) and the drawer. */
-  .report {
-    left: 0; right: 0; bottom: 0; width: auto;
-    border-width: 1px 0 0; border-radius: 12px 12px 0 0;
-    box-shadow: 0 -8px 30px rgba(0, 0, 0, .22);
-  }
   .report .close { min-width: 44px; min-height: 44px; }
-  /* The page buttons take the slack. Measured at 390px they were 84px each
-     with 121px of the strip going spare -- a small target for the control
-     pressed most while reading, and the one a thumb reaches for without
-     looking. flex:1 splits whatever the position line does not need, about
-     127px each. The cap only bites at the top of this range, where a 700px
-     window still gets these rules and an unbounded pair would look silly. */
-  .pager button { flex: 1; max-width: 220px; }
-
-  .report { max-height: 55vh; max-height: 55dvh; }
   .keyhelp-panel { padding: 16px; }
 
 
@@ -1342,12 +1273,7 @@ button.active { color: var(--accent); }
   /* Width too, now that it is an icon floating in a corner rather than a
      full-width row: min-height alone left it 27px across. */
   .library-row .remove { min-width: 44px; }
-  .shelf-panel { left: 4px; right: 4px; max-width: none; }
   .shelf-row .pick, .shelf-row .drop { min-height: 44px; }
-}
-
-@media (max-width: 420px) {
-  .topbar .title { font-size: 12px; }
 }
 
 </style>
@@ -1388,161 +1314,142 @@ button.active { color: var(--accent); }
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.44</p>
+      <p class="hint build">v1.36.45</p>
     </div>
     <div id="error" class="error hidden"></div>
     <div id="status" class="status"></div>
   </div>
 
   <div id="chrome" class="hidden" style="display:contents">
-    <div class="topbar" id="topbar">
-      <button id="toggleShelf" type="button" aria-expanded="false"
-              aria-controls="shelfPanel" data-i18n-title="bar.shelf.title"
-              data-i18n-label="bar.shelf"></button>
-      <!-- A mark rather than the word, like the bookmark beside it. Its name is
-           the aria-label; the title repeats it for a pointer, from the same key
-           rather than a second phrase to keep in step. -->
-      <button id="toggleSidebar" type="button" aria-expanded="false"
-              aria-controls="sidebar" data-i18n-title="bar.toc"
+    <!-- The page's own ground, laid over the text in two places: under an
+         iPhone's clock, and behind the slip, where the last lines fade out. -->
+    <div class="ground cap" aria-hidden="true"></div>
+
+    <!-- The stitched spine from the icon. The thread is the book, and the
+         blossom is where you are in it. -->
+    <div class="spine" id="spine" role="img"><div class="run"><i class="blossom"></i></div></div>
+
+    <!-- The whole of the reader's chrome, at every width. What is wanted while
+         reading is on it; the rest is one press away, in the contents. -->
+    <div class="slip" id="slip">
+      <button id="toggleContents" class="mark" type="button" aria-expanded="false"
+              aria-controls="contents" data-i18n-title="bar.toc"
               data-i18n-label="bar.toc"></button>
-      <!-- Next to 目錄 because it belongs to the same question -- where am I,
-           and where do I want to get back to -- and because the list it adds
-           to lives in the panel 目錄 opens. On the bar rather than in a panel
-           because this one IS needed on sight: the whole gesture is "mark
-           this, now", and it is worth nothing behind two clicks. -->
-      <button id="toggleBookmark" type="button" aria-pressed="false"
-              data-i18n-title="bar.bookmark.title" data-i18n-label="bar.bookmark"></button>
-      <span class="title" id="bookTitle"></span>
-      <!-- Order follows the surfaces: 書架 and 目錄 open panels anchored to the
-           left edge, so they sit left of the title; Aa and 轉換 open panels
-           anchored right, so they sit right of it. With the title free to take
-           the slack, 目錄 had ended up 734px from the sidebar it opens.
-
-           Two groups rather than fifteen controls in a row: how the page looks,
-           and what the conversion did. At 1280px the flat bar wrapped to two
-           rows and left the title 77px. -->
-      <button id="aaBtn" class="grouped" type="button" aria-expanded="false"
+      <button id="back" class="mark" type="button" hidden
+              data-i18n-title="pager.back" data-i18n-label="pager.back"></button>
+      <button id="prev" class="mark" type="button"
+              data-i18n-title="pager.prev" data-i18n-label="pager.prev"></button>
+      <span class="pos" id="position"></span>
+      <button id="next" class="mark" type="button"
+              data-i18n-title="pager.next" data-i18n-label="pager.next"></button>
+      <button id="aaBtn" type="button" aria-expanded="false"
               aria-controls="aaPanel" data-i18n-title="bar.aa.title">Aa</button>
-      <!-- 文稿: one button where 轉換 and 匯出 were two. They are one question
-           asked twice -- which written form of this book am I reading, and can
-           I have a copy of it -- and splitting them put the answer on both
-           sides of the title while costing the bar a control at every width.
-           Six and a title did not fit 320px, so 匯出 used to leave the bar
-           there and come back as a second way in from the shelf. Five fit.
-
-           Not .primary any more: the emphasis belongs on the button that
-           writes the file, inside the panel, not on the way in. -->
-      <button id="docBtn" class="grouped" type="button" aria-expanded="false"
-              aria-controls="docPanel" data-i18n-title="bar.doc.title"
-              data-i18n-label="bar.doc"></button>
-
-      <div class="bar-panel hidden" id="aaPanel">
-        <h3 data-i18n="panel.sec.text">文字</h3>
-        <label><span data-i18n="panel.typeface.title">字體</span>
-          <select id="fontStyle"></select></label>
-        <div class="line"><span data-i18n="panel.size">字級</span>
-          <span class="steps">
-            <button id="fontSmaller" type="button" data-keep-open>A−</button>
-            <button id="fontBigger" type="button" data-keep-open>A+</button>
-          </span></div>
-        <label class="range"><span data-i18n="panel.leading">行距</span>
-          <input type="range" id="lineHeight" min="1.4" max="2.4" step="0.1"/></label>
-        <button id="toggleQuotes" class="switch" type="button" aria-pressed="true" data-keep-open
-                data-i18n="panel.punct">「」引號</button>
-
-        <h3 data-i18n="panel.sec.page">版面</h3>
-        <button id="togglePaged" class="switch" type="button" aria-pressed="false" data-keep-open
-                data-i18n-title="panel.paged.title" data-i18n="panel.paged">翻頁</button>
-        <label class="range measure"><span data-i18n="panel.measure">行寬</span>
-          <input type="range" id="measure" min="26" max="50" step="2"/></label>
-        <label><span data-i18n="panel.align.title">對齊方式</span>
-          <select id="align"></select></label>
-        <button id="toggleFocus" class="switch" type="button" aria-pressed="false"
-                data-i18n-title="panel.focus.title" data-i18n="panel.focus">專注閱讀</button>
-
-        <h3 data-i18n="landing.theme">主題</h3>
-        <div class="swatches" id="swatches" role="group"></div>
-
-        <div class="split"></div>
-        <button id="toggleVim" class="switch" type="button" aria-pressed="false"
-                data-i18n-title="panel.vim.title" data-i18n="panel.vim">Vim 模式</button>
-        <button id="lang" type="button"
-                data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
-      </div>
-
-      <!-- In reading order. Above the rule, what this book IS -- which form
-           it was converted to, whether you are looking at the original, what
-           was changed, and the report on it -- all of which you reach for
-           while reading. Below it, the file you take away, which you reach for
-           once, at the end. -->
-      <div class="bar-panel hidden" id="docPanel">
-        <label><span data-i18n="landing.convertTo">轉換為</span> <select id="presetTop"></select></label>
-        <button id="toggleSource" type="button" aria-pressed="false" data-i18n="reader.source.original">原文</button>
-        <button id="toggleMarks" type="button" aria-pressed="false" data-i18n="panel.marks.show">顯示標記</button>
-        <button id="toggleReport" type="button" data-i18n="panel.report">轉換報告</button>
-        <div class="split"></div>
-        <label><span data-i18n="panel.format.title">匯出格式</span> <select id="exportFormat"></select></label>
-        <button id="exportRun" class="primary" type="button" data-i18n="panel.export.run">匯出檔案</button>
-      </div>
-
-      <div class="shelf-panel hidden" id="shelfPanel">
-        <div id="shelfList"></div>
-        <p class="hint" id="shelfNote"></p>
-        <!-- The only click or keyboard route to the file picker once a book is
-             open: the landing page holds the dropzone, and it is hidden while
-             reading. Dropping a file on the window has always worked, but
-             nothing said so.
-
-             Anchored to the foot of the panel, which scrolls once there are
-             more than about six books: the list leads, because the shelf sorts
-             most-recent-first and that is usually what you came for, and the
-             action stays put instead of scrolling out of reach. -->
-        <div class="shelf-foot">
-          <button id="openNew" type="button" class="open-new" data-i18n="shelf.open">開啟新書…</button>
-          <p class="hint drag-hint for-mouse" data-i18n="shelf.drag">也可以把 EPUB 拖進視窗</p>
-        </div>
-      </div>
     </div>
+    <div class="ground fade" aria-hidden="true"></div>
 
-    <div id="originalBanner" class="originalBanner hidden" data-i18n="reader.banner">
-      正在顯示未轉換的原文，標記與更正暫時隱藏。
-    </div>
-
-    <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
-
-    <div class="main">
-      <aside id="sidebar" class="sidebar hidden">
+    <!-- Five windows, and they are the same window: one place, one width, one
+         open at a time. -->
+    <div class="window contents hidden" id="contents">
+      <!-- Outside the part that scrolls. The list follows the chapter you are
+           in, and at chapter 52 of 60 it would have taken these with it. -->
+      <div class="tools">
+        <button id="toggleShelf" class="mark" type="button" aria-expanded="false"
+                aria-controls="shelfPanel" data-i18n-title="bar.shelf.title"><span
+                data-i18n="bar.shelf">書架</span></button>
+        <button id="toggleBookmark" class="mark" type="button" aria-pressed="false"
+                data-i18n-title="bar.bookmark.title"><span id="bookmarkWord"
+                data-i18n="bar.bookmark">加書籤</span></button>
+        <!-- 文稿: one button where 轉換 and 匯出 were two. They are one question
+             asked twice: which written form of this book am I reading, and can
+             I have a copy of it. -->
+        <button id="docBtn" class="mark" type="button" aria-expanded="false"
+                aria-controls="docPanel" data-i18n-title="bar.doc.title"><span
+                data-i18n="bar.doc">文稿</span></button>
+      </div>
+      <div class="lists" id="lists">
         <!-- ABOVE the contents, and hidden until there is one. Underneath, it
-             was unreachable: measured on a 60-chapter book, the table of
-             contents ran 1823px in a 643px panel and put this section 1240px
-             below the fold, so finding a bookmark meant scrolling past every
-             chapter to reach the handful of places you had marked yourself.
-             A short list you made deliberately comes before a long one the
-             publisher made. Hidden while empty, so a reader who never makes
-             one still sees the contents first. -->
+             was unreachable: measured on a 60-chapter book, finding a bookmark
+             meant scrolling past every chapter to reach the handful of places
+             you had marked yourself. A short list you made deliberately comes
+             before a long one the publisher made. -->
         <section id="bookmarks" class="bookmarks hidden">
-          <h2 data-i18n="sidebar.bookmarks">書籤</h2>
+          <h2 data-i18n="contents.bookmarks">書籤</h2>
           <div id="bookmarkList"></div>
         </section>
-        <h2 data-i18n="sidebar.toc">目錄</h2>
+        <h2 data-i18n="contents.toc">目錄</h2>
         <nav id="toc" class="toc"></nav>
-      </aside>
-      <div id="viewer" class="viewer"></div>
+      </div>
     </div>
 
-    <div class="pager">
-      <button id="back" type="button" hidden data-i18n="pager.back">↩ 返回</button>
-      <button id="prev" type="button" data-i18n="pager.prev">← 上一章</button>
-      <span class="pos" id="position"></span>
-      <button id="next" type="button" data-i18n="pager.next">下一章 →</button>
+    <div class="window bar-panel hidden" id="aaPanel">
+      <h3 data-i18n="panel.sec.text">文字</h3>
+      <label><span data-i18n="panel.typeface.title">字體</span>
+        <select id="fontStyle"></select></label>
+      <div class="line"><span data-i18n="panel.size">字級</span>
+        <span class="steps">
+          <button id="fontSmaller" type="button" data-keep-open>A−</button>
+          <button id="fontBigger" type="button" data-keep-open>A+</button>
+        </span></div>
+      <label class="range"><span data-i18n="panel.leading">行距</span>
+        <input type="range" id="lineHeight" min="1.4" max="2.4" step="0.1"/></label>
+      <button id="toggleQuotes" class="switch" type="button" aria-pressed="true" data-keep-open
+              data-i18n="panel.punct">「」引號</button>
+
+      <h3 data-i18n="panel.sec.page">版面</h3>
+      <button id="togglePaged" class="switch" type="button" aria-pressed="false" data-keep-open
+              data-i18n-title="panel.paged.title" data-i18n="panel.paged">翻頁</button>
+      <label class="range measure"><span data-i18n="panel.measure">行寬</span>
+        <input type="range" id="measure" min="26" max="50" step="2"/></label>
+      <label><span data-i18n="panel.align.title">對齊方式</span>
+        <select id="align"></select></label>
+      <button id="toggleFocus" class="switch" type="button" aria-pressed="false"
+              data-i18n-title="panel.focus.title" data-i18n="panel.focus">專注閱讀</button>
+
+      <h3 data-i18n="landing.theme">主題</h3>
+      <div class="swatches" id="swatches" role="group"></div>
+
+      <div class="split"></div>
+      <button id="toggleVim" class="switch" type="button" aria-pressed="false"
+              data-i18n-title="panel.vim.title" data-i18n="panel.vim">Vim 模式</button>
+      <button id="lang" type="button"
+              data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
     </div>
 
-    <!-- #status lives in the landing page, which is hidden while reading, so
-         every reader-mode message went nowhere. Beside the pager and not in
-         it, or it would be hidden along with the bars. -->
-    <span class="status-line" id="readerStatus" role="status"></span>
+    <!-- In reading order. Above the rule, what this book IS -- which form
+         it was converted to, whether you are looking at the original, what
+         was changed, and the report on it -- all of which you reach for
+         while reading. Below it, the file you take away, which you reach for
+         once, at the end. -->
+    <div class="window bar-panel hidden" id="docPanel" tabindex="-1">
+      <label><span data-i18n="landing.convertTo">轉換為</span> <select id="presetTop"></select></label>
+      <button id="toggleSource" type="button" aria-pressed="false" data-i18n="reader.source.original">原文</button>
+      <button id="toggleMarks" type="button" aria-pressed="false" data-i18n="panel.marks.show">顯示標記</button>
+      <button id="toggleReport" type="button" aria-expanded="false"
+              aria-controls="reportPanel" data-i18n="panel.report">轉換報告</button>
+      <div class="split"></div>
+      <label><span data-i18n="panel.format.title">匯出格式</span> <select id="exportFormat"></select></label>
+      <button id="exportRun" class="primary" type="button" data-i18n="panel.export.run">匯出檔案</button>
+    </div>
 
-    <div id="reportPanel" class="report hidden">
+    <div class="window shelf-panel hidden" id="shelfPanel" tabindex="-1">
+      <div id="shelfList"></div>
+      <p class="hint" id="shelfNote"></p>
+      <!-- The only click or keyboard route to the file picker once a book is
+           open: the landing page holds the dropzone, and it is hidden while
+           reading. Dropping a file on the window has always worked, but
+           nothing said so.
+
+           Anchored to the foot of the panel, which scrolls once there are
+           more than about six books: the list leads, because the shelf sorts
+           most-recent-first and that is usually what you came for, and the
+           action stays put instead of scrolling out of reach. -->
+      <div class="shelf-foot">
+        <button id="openNew" type="button" class="open-new" data-i18n="shelf.open">開啟新書…</button>
+        <p class="hint drag-hint for-mouse" data-i18n="shelf.drag">也可以把 EPUB 拖進視窗</p>
+      </div>
+    </div>
+
+    <div id="reportPanel" class="window report hidden" tabindex="-1">
       <div class="report-head">
         <h2 data-i18n="report.title">Conversion report</h2>
         <button type="button" id="reportClose" class="close"
@@ -1550,6 +1457,19 @@ button.active { color: var(--accent); }
       </div>
       <div id="reportBody"></div>
     </div>
+
+    <div id="originalBanner" class="originalBanner hidden" data-i18n="reader.banner">
+      正在顯示未轉換的原文，標記與更正暫時隱藏。
+    </div>
+
+    <div class="main">
+      <div id="viewer" class="viewer"></div>
+    </div>
+
+    <!-- #status lives in the landing page, which is hidden while reading, so
+         every reader-mode message went nowhere. Beside the slip and not in it,
+         or it would go when the slip does. -->
+    <span class="status-line" id="readerStatus" role="status"></span>
   </div>
 
 </div>
@@ -3356,8 +3276,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
    */
   function pagedCss(mount, scale, measure, flat) {
     var parent = mount.parentNode;
-    var base = parseFloat(window.getComputedStyle(parent).fontSize) || 16;
-    var avail = parent.clientWidth || 600;
+    var around = window.getComputedStyle(parent);
+    var base = parseFloat(around.fontSize) || 16;
+    /* Less the strip the caller keeps beside the page: clientWidth counts it. */
+    var avail = (parent.clientWidth || 600) -
+                (parseFloat(around.paddingLeft) || 0) - (parseFloat(around.paddingRight) || 0);
     var width = Math.max(240, Math.min(measure * base * scale, avail - PAGE_SIDE * 2));
     var col = Math.max(160, width - PAGE_GAP);
     /* The band the page keeps clear of each edge of the screen, less whatever
@@ -3454,16 +3377,16 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
   /* How far to scroll to put a point of a block at the top of the readable
    * area. In one step: aligning the block to the box and then stepping back by
-   * the bar's height came up short at the end of a chapter, where the first
+   * the inset came up short at the end of a chapter, where the first
    * half had already run out of page. */
   function pastTop(el, fraction, readable) {
     var rect = el.getBoundingClientRect();
     return rect.top + (fraction || 0) * rect.height - readable;
   }
 
-  /* `inset` is the height of a bar lying across the top, as it is for the
-   * document below: a position is read from the line underneath it and put back
-   * there, so a book never reopens with your line behind the bar. */
+  /* `inset` is the room kept clear across the top, as it is for the document
+   * below: a position is read from the line underneath it and put back there, so
+   * a book never reopens with your line hard against the edge. */
   function elementScroller(element, inset) {
     function chrome() { return inset ? inset() : 0; }
     return {
@@ -3493,10 +3416,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
    * Only this makes a mobile browser collapse its own chrome: browsers watch
    * the root scroller, and an inner overflow container is invisible to them.
    *
-   * `inset` is the height of any fixed chrome across the top. It matters
+   * `inset` is the room kept clear across the top. It matters
    * because the anchor is measured from the top of the READABLE area, not the
    * top of the window -- get it wrong and every restored position sits that
-   * far under the bar. Capture and restore both read it, so they agree.
+   * far under an iPhone's clock. Capture and restore both read it, so they agree.
    */
   function documentScroller(inset) {
     var doc = document.scrollingElement || document.documentElement;
@@ -3930,7 +3853,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
     /* One gesture, both ways: press it where there is no bookmark and one is
        made, press it where there is and it goes. Returns what happened so the
-       caller can say so -- the list lives in the sidebar, which is usually
+       caller can say so -- the list lives in the contents, which are usually
        shut, and a button that appears to do nothing is worse than no button. */
     function toggleBookmark() {
       var existing = bookmarkAt();
@@ -4191,7 +4114,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
       if (fragment) {
         var anchor = content.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(fragment) : fragment));
-        /* A footnote target lands under the bar otherwise, like any anchor. */
+        /* A footnote target lands against the edge otherwise, like any anchor. */
         if (anchor && anchor.scrollIntoView) scroll.alignStart(anchor, 0);
       } else if (restoreScroll) {
         var pending = restoreScroll;
@@ -4258,7 +4181,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       return scroll.top() + scroll.extent() >= scroll.contentExtent() - 2;
     }
 
-    /* The two ends of the BOOK -- what the pager buttons can actually run out
+    /* The two ends of the BOOK -- what the slip's buttons can actually run out
      * of. Paginating, a chapter boundary is not the end of anything, since the
      * buttons carry straight across it; the end is the last page of the last
      * chapter. Scrolling, the chapter index is the whole story, because there
@@ -4285,7 +4208,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
     /* Paginating, nextPage() already carries the reader across a boundary, so
        what follows is the scrolling reader's version of the same thing -- and
-       the reason the pager's button had to be pressed at all.
+       the reason the slip's button had to be pressed at all.
 
        Backwards lands at the FOOT of the previous chapter, never its head.
        Arriving at the top of a chapter you have just scrolled up into would
@@ -4335,7 +4258,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          stops the reload but does not hand the gesture back, so going back a
          chapter this way could not be made to work from here. Forward is the
          direction that removes the repeated pressing; 上一章 is still in the
-         pager, a thumb away, for the rarer other one. A wheel keeps both. */
+         slip, a thumb away, for the rarer other one. A wheel keeps both. */
       if (byTouch && !forward) { edgePush = 0; return; }
       if (forward ? !atChapterEnd() : !atChapterStart()) { edgePush = 0; return; }
       if (edgePush !== 0 && (edgePush > 0) !== forward) edgePush = 0;
@@ -4419,8 +4342,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
      * both scrollers speak the same shape. */
     /* `anchor` is for a caller that is about to change the layout around the
      * reader, or has just done so. Capturing here would then measure a page
-     * that was never on screen: focus mode reopens the sidebar and puts its
-     * two strips back in the flow, and the columns re-break against the new
+     * that was never on screen: focus mode used to put two strips back in
+     * the flow on its way out, and the columns re-break against the new
      * width and height before this function is ever reached. Same failure the
      * breakpoint swap already guards against, and the same remedy -- take the
      * reading position while it still means something. */
@@ -4745,7 +4668,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     }
 
     /* Running out of chapter is exactly where the click used to be. Carry on
-       into the next one rather than stopping dead, which is what the pager
+       into the next one rather than stopping dead, which is what the slip
        button two inches below already does. */
     function pageForward(r) {
       if (r.atChapterEnd && r.atChapterEnd() && !r.atBookEnd()) return r.next();
@@ -5440,9 +5363,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* The same 書架 the bar button names, because it is the same list: the
        landing page and the reader's shelf are one set of books in two sets of
        clothes. 你的書 named it as if it were something else. English says
-       Bookshelf here and Shelf on the bar -- the heading has room for the
-       whole word and the bar does not, where every label competes with the
-       title for width. */
+       Bookshelf here and Shelf on the button, a third of a phone wide. */
     'landing.books': ['書架', 'Bookshelf'],
     'landing.drm': ['有 DRM 保護的檔案無法轉換。圖片裡的文字也不會被轉換，' +
                     '報告會告訴你書中有沒有這樣的圖片。',
@@ -5450,7 +5371,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
                     'cannot be converted either — the report will tell you if the book ' +
                     'contains any.'],
 
-    /* ---- the bar ---- */
+    /* ---- what the slip and the contents open ---- */
     'bar.shelf': ['書架', 'Shelf'],
     'bar.shelf.title': ['已存的書', 'Books saved on this device'],
     'bar.toc': ['目錄', 'Contents'],
@@ -5458,7 +5379,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* One name for the conversion and the export together, since they are one
        question: what this book is, and what you can take away. 轉換 named
        only the first half and 匯出 only the second, and neither could hold
-       both. The bar's button opens the panel; the one inside writes the file,
+       both. This button opens the window; the one inside writes the file,
        and names the format, so this label does not. */
     'bar.doc': ['文稿', 'Document'],
     'bar.doc.title': ['轉換與匯出', 'Conversion and export'],
@@ -5513,10 +5434,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     'panel.marks.show': ['顯示標記', 'Show marks'],
     'panel.marks.hide': ['隱藏標記', 'Hide marks'],
     'panel.report': ['轉換報告', 'Conversion report'],
-    'bar.bookmark': ['書籤', 'Bookmark'],
+    /* What the press will do, so the word changes once there is one here. */
+    'bar.bookmark': ['加書籤', 'Bookmark'],
+    'bar.bookmark.on': ['移除書籤', 'Remove'],
     'bar.bookmark.title': ['把讀到的地方記下來', 'Keep this spot'],
     'bar.bookmark.remove.title': ['移除這裡的書籤', 'Remove the bookmark here'],
-    'sidebar.bookmarks': ['書籤', 'Bookmarks'],
+    'contents.bookmarks': ['書籤', 'Bookmarks'],
     'bookmark.added': ['已加入書籤', 'Bookmark added'],
     'bookmark.removed': ['已移除書籤', 'Bookmark removed'],
     'bookmark.removeNamed': ['移除書籤：{label}', 'Remove bookmark: {label}'],
@@ -5565,7 +5488,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     'reader.source.converted': ['轉換後', 'Converted'],
     'reader.banner': ['正在顯示未轉換的原文，標記與更正暫時隱藏。',
                       'Showing the unconverted original. Marks and corrections are hidden.'],
-    'sidebar.toc': ['目錄', 'Contents'],
+    'contents.toc': ['目錄', 'Contents'],
     'toc.empty': ['這本書沒有目錄。', 'This book has no table of contents.'],
 
     /* ---- the shelf ---- */
@@ -5592,24 +5515,18 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     'library.yesterday': ['昨天', 'yesterday'],
     'library.days': ['{n} 天前', '{n} days ago'],
 
-    /* ---- the pager ---- */
-    'pager.back': ['↩ 返回', '↩ Back'],
-    /* Two parallel pairs, as in the Chinese: 上一章/下一章 against 上一頁/下一頁.
-       The English used to say "Previous" for one and "Page back" for the other,
-       blurring the very distinction the buttons exist to make.
-
-       The direction comes from the arrow and the unit from the word, which is
-       how the Chinese does it too -- 上一章 is three characters, not "previous
-       chapter". The English has to be as terse for the same reason. Measured on
-       a 375px phone against the widest position readout a long book produces,
-       "← Previous chapter" wrapped to two lines and took the pager from 55px to
-       78px; "← Prev chapter" wrapped as well. Only this fits every case. */
-    'pager.prev': ['← 上一章', '← Chapter'],
-    'pager.next': ['下一章 →', 'Chapter →'],
+    /* ---- the slip and the spine ---- */
+    /* Names for drawn marks: read out, and shown to a pointer that rests on
+       one. Nothing here has to fit anywhere. */
+    'pager.back': ['返回', 'Back'],
+    'pager.prev': ['上一章', 'Previous chapter'],
+    'pager.next': ['下一章', 'Next chapter'],
     /* Pages are a setting of their own, so the same two buttons turn pages
        wherever it is on -- in focus mode or out of it. */
-    'pager.prevPage': ['← 上一頁', '← Page'],
-    'pager.nextPage': ['下一頁 →', 'Page →'],
+    'pager.prevPage': ['上一頁', 'Previous page'],
+    'pager.nextPage': ['下一頁', 'Next page'],
+    /* The spine is a picture of this, and a picture needs saying. */
+    'spine.read': ['已讀 {pct}%', '{pct}% read'],
 
     /* ---- what the app is doing ---- */
     /* Delimited in both: 《》 in Chinese, quotes in English. Bare, a long title
@@ -6167,17 +6084,21 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
   /* Which element scrolls is a layout decision, so it is made here rather than
      in the reader: below the breakpoint the document scrolls, so the browser
-     will collapse its own chrome; above it an inner container does. The inset
-     is the bar across the top, which the anchor measures from -- without it a
-     restored position sits that far underneath it. */
+     will collapse its own chrome; above it an inner container does. A position
+     is measured from the inset, so a restored line has the same air above it
+     that the first line of a chapter does. */
   function scrollerFor() {
-    /* The bar's height whether or not it is currently tucked. Letting the
-       inset follow the tuck made capture and restore disagree by 57px
-       whenever the two happened on opposite sides of a scroll: a constant is
-       slightly conservative while the bar is away, and always consistent. */
-    function inset() { return el.topbar ? el.topbar.offsetHeight : 0; }
-    if (isNarrowScreen()) return function () { return App.reader.documentScroller(inset); };
-    return function (mount) { return App.reader.elementScroller(mount.parentNode, inset); };
+    /* The room the page keeps clear above its first line, read off the page
+       itself, so that the two cannot disagree. The same whether the slip is
+       out or not: when this followed the bars, capture and restore differed by
+       57px whenever they fell on opposite sides of a scroll. */
+    function insetOf(mount) {
+      return function () { return parseFloat(window.getComputedStyle(mount).paddingTop) || 0; };
+    }
+    if (isNarrowScreen()) {
+      return function (mount) { return App.reader.documentScroller(insetOf(mount)); };
+    }
+    return function (mount) { return App.reader.elementScroller(mount.parentNode, insetOf(mount)); };
   }
 
   /* Decided here for the same reason the scroller is: the breakpoint lives on
@@ -6200,33 +6121,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   }
 
   function show(node, visible) { node.classList.toggle('hidden', !visible); }
-
-  /* The fixed chrome's height, written where the stylesheet can reach it.
-     Both strips are position: fixed, so the reading column reserves
-     their height as padding -- and that reservation used to be two literals,
-     58px each, measured by hand. One of them went stale the moment the bar's
-     padding moved and left 7px of every chapter underneath the bar. This is
-     the same measurement the scroller's inset already takes; taking it once
-     and publishing it means the two cannot disagree.
-
-     A zero is not a measurement. Both strips are hidden while the landing page
-     is up, so the first call of all reads 0 for each -- publishing that
-     reserves nothing and puts the opened book straight under the bar. Only a
-     real height is written, and the CSS fallback holds until one exists. */
-  function syncChrome() {
-    var root = document.documentElement.style;
-    var top = el.topbar ? el.topbar.offsetHeight : 0;
-    var bottom = el.pager ? el.pager.offsetHeight : 0;
-    /* Without the strip an iPhone keeps for its home indicator, which comes
-       and goes with Safari's own bar. The stylesheet adds that itself. */
-    if (bottom) {
-      var pad = window.getComputedStyle(el.pager);
-      bottom -= Math.round(parseFloat(pad.paddingBottom) - parseFloat(pad.paddingTop));
-    }
-    if (top) root.setProperty('--chrome-top', top + 'px');
-    if (bottom) root.setProperty('--chrome-bottom', bottom + 'px');
-  }
-
 
   /* Written to both lines: the landing page's own, and the reader's, since the
      landing one is hidden the moment a book opens.
@@ -6292,7 +6186,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         a.addEventListener('click', function (ev) {
           ev.preventDefault();
           reader.goToPath(n.path, n.fragment);
-          if (api.setDrawer) api.setDrawer(false);
+          if (api.closeWindows) api.closeWindows();
         });
         li.appendChild(a);
         if (n.children && n.children.length) li.appendChild(list(n.children));
@@ -6329,11 +6223,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return (meta.original && meta.original.language) || meta.language || '';
   }
 
-  function titleFor(book, useOriginal) {
-    var meta = useOriginal && book.metadata.original ? book.metadata.original : book.metadata;
-    return meta.title || current.filename;
-  }
-
   /* Re-label the chrome for whichever text is on screen. */
   function syncMarksLabel() {
     if (!el.toggleMarks || !current.reader) return;
@@ -6353,7 +6242,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.banner.classList.toggle('hidden', !original);
     el.toggleMarks.disabled = original;
     if (current.book) {
-      el.title.textContent = titleFor(current.book, original);
       buildToc(current.book, current.reader, original);
       highlightToc(current.reader.state.path || '');
     }
@@ -6379,14 +6267,19 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     revealCurrentInToc();
   }
 
-  /* The list outruns the sidebar on any real book -- 69 entries in the sample,
+  /* The list outruns its window on any real book -- 69 entries in the sample,
      where chapter 31 sits 941px down and chapter 61 over 2000 -- so opening
      目錄 mid-book showed the beginning and left you to hunt for where you are.
      `nearest` is what keeps it from being annoying: an entry already on screen
      does not move, so clicking through the list never makes it jump. */
   function revealCurrentInToc() {
     var current = el.toc.querySelector('a.current');
-    if (current && current.scrollIntoView) current.scrollIntoView({ block: 'nearest' });
+    if (!current || !current.scrollIntoView) return;
+    /* The bookmarks are pinned over the head of the list, and a row brought to
+       the top of it went in under them: jump back from chapter 52 to 31 and
+       where you are was the one thing not showing. */
+    el.bookmarks.parentNode.style.scrollPaddingTop = el.bookmarks.offsetHeight + 'px';
+    current.scrollIntoView({ block: 'nearest' });
   }
 
   /* ---- bookmarks ---- */
@@ -6452,7 +6345,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       }
       go.addEventListener('click', function () {
         current.reader.goToBookmark(bm);
-        if (api.setDrawer) api.setDrawer(false);
+        if (api.closeWindows) api.closeWindows();
       });
 
       var drop = document.createElement('button');
@@ -6479,6 +6372,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.toggleBookmark.classList.toggle('active', on);
     el.toggleBookmark.setAttribute('aria-pressed', String(on));
     el.toggleBookmark.title = S(on ? 'bar.bookmark.remove.title' : 'bar.bookmark.title');
+    el.bookmarkWord.textContent = S(on ? 'bar.bookmark.on' : 'bar.bookmark');
   }
 
   /* ---- report ---- */
@@ -6589,7 +6483,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     current.buffer = buffer;
     current.filename = filename;
 
-    el.title.textContent = book.metadata.title || filename;
     document.title = (book.metadata.title || filename) + ' — 繁花似錦';
 
     /* Focus mode borrows pages for as long as it runs, and it outlives the book
@@ -6609,28 +6502,22 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     });
     current.reader = reader;
 
-    /* Chapter count plus how far through the book, which the index alone does
-       not tell you when chapters differ in length by an order of magnitude. */
     var pos = { index: 0, total: 0 };
     function renderPosition() {
       var pct = current.reader ? current.reader.progress() : null;
       var page = current.reader ? current.reader.pagePosition() : null;
-      /* Three facts, not two spellings of one. The page counts this CHAPTER
-         and the percentage measures the whole BOOK, so showing pages instead
-         of the percentage -- which is what paginating did at first -- quietly
-         took away the only number that says how much of the book is left.
-         Digits either way, so neither needs a word in either language. */
-      var tail = (page ? ' · ' + page.page + '/' + page.pages : '') +
-                 (pct === null ? '' : ' · ' + Math.round(pct * 100) + '%');
-      el.position.textContent = (pos.index + 1) + ' / ' + pos.total + tail;
-      /* The bar's own ground draws the same figure the text just spelled out,
-         from the same variable, so the two cannot drift apart. Kept to two
-         decimals rather than rounded like the text: this one is a length, and
-         a whole book stepping 1% at a time would visibly jump. */
-      if (el.pager) {
-        el.pager.style.setProperty('--read',
-          pct === null ? '0%' : (pct * 100).toFixed(2) + '%');
-      }
+      /* What the two buttons either side of it step through: chapters, or the
+         pages of this one. How far through the BOOK is the spine's to say, and
+         only the spine's: spelled out here as well it was one fact twice. */
+      el.position.textContent = page ? page.page + ' / ' + page.pages
+                                     : (pos.index + 1) + ' / ' + pos.total;
+      /* Two decimals, because this is a length: a whole book stepping 1% at a
+         time would visibly jump. A book with no text to measure has no place
+         to mark, and gets no blossom rather than one stuck at the top. */
+      el.spine.classList.toggle('blank', pct === null);
+      el.spine.style.setProperty('--read', pct === null ? '0%' : (pct * 100).toFixed(2) + '%');
+      el.spine.setAttribute('aria-label',
+        pct === null ? '' : S('spine.read', { pct: Math.round(pct * 100) }));
       /* Here rather than on the chapter event, because paginating, the ends of
          the book are reached by turning a page and no chapter event fires. Left
          on the chapter event with a `!paged` guard, both buttons stayed lit and
@@ -6642,19 +6529,21 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       syncBookmark();
     }
 
+    api.renderPosition = renderPosition;
+
     reader.on('chapter', function (e) {
       reader.state.path = e.path;
       pos.index = e.index;
       pos.total = e.total;
-      /* A new chapter starts at the top, so on a phone that scrolls the pager
-         belongs on screen. Everywhere else the bars answer to the pointer or
-         to a tap, and turning into a chapter is neither. */
-      if (api.tuckPager && isNarrowScreen() && !reader.state.paged) api.tuckPager(false);
+      /* A new chapter starts at the top, so on a phone that scrolls the slip
+         belongs on screen. Everywhere else it answers to the pointer or to a
+         tap, and turning into a chapter is neither. */
+      if (api.tuckSlip && isNarrowScreen() && !reader.state.paged) api.tuckSlip(false);
       if (api.pageTurned) api.pageTurned();
       /* Where the render LEFT the page, not zero. The position has already been
          put back by the time this fires, but its scroll event has not arrived
          yet -- and measured against zero that event reads as the reader having
-         scrolled down the whole way, which tucked both strips. Reopening a
+         scrolled down the whole way, which tucked the slip. Reopening a
          book part way through showed a phone nothing but text. */
       lastViewerScroll = api.readingTop ? api.readingTop() : 0;
       renderPosition();
@@ -6708,8 +6597,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
     show(el.landing, false);
     show(el.chrome, true);
-    /* Now that both strips are laid out, and not before: see syncChrome. */
-    syncChrome();
     setStatus('');
 
     await reader.resume();
@@ -6723,7 +6610,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     syncQuotes();
     syncSource();
     if (api.syncPaged) api.syncPaged();
-    if (api.barsOnOpen) api.barsOnOpen();
+    if (api.slipOnOpen) api.slipOnOpen();
   }
 
   /* ---- saved books ---- */
@@ -7045,10 +6932,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
   /* ---- the shelf, inside the reader ----
    *
-   * The shelf opens from its own button on the bar rather than sharing the
-   * sidebar with the table of contents: they answer different questions --
-   * "where am I in this book" versus "which book" -- and nesting one inside
-   * the other made the second hard to find.
+   * A window of its own rather than a part of the contents, though its button
+   * is there: "where am I in this book" and "which book" are different
+   * questions.
    */
   function setShelfOpen(open) {
     el.shelfPanel.classList.toggle('hidden', !open);
@@ -7144,21 +7030,21 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.status = $('status');
     el.readerStatus = $('readerStatus');
     el.error = $('error');
-    el.title = $('bookTitle');
     el.viewer = $('viewer');
     el.toc = $('toc');
     el.bookmarks = $('bookmarks');
     el.bookmarkList = $('bookmarkList');
     el.toggleBookmark = $('toggleBookmark');
+    el.bookmarkWord = $('bookmarkWord');
     el.shelfPanel = $('shelfPanel');
     el.shelfList = $('shelfList');
     el.shelfNote = $('shelfNote');
     el.toggleShelf = $('toggleShelf');
     el.openNew = $('openNew');
-    el.sidebar = $('sidebar');
+    el.contents = $('contents');
     el.prev = $('prev');
-    el.pager = document.querySelector('.pager');
-    el.topbar = $('topbar');
+    el.slip = $('slip');
+    el.spine = $('spine');
     el.back = $('back');
     el.next = $('next');
     el.position = $('position');
@@ -7172,9 +7058,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.toggleFocus = $('toggleFocus');
     el.togglePaged = $('togglePaged');
     el.lang = $('lang');
-    /* By id, like every other piece of chrome. The one element reached for by
-       class was the bar, and a rename would have returned null and silently
-       zeroed an inset rather than failing. */
     el.app = $('app');
     el.fontStyle = $('fontStyle');
     el.lineHeight = $('lineHeight');
@@ -7183,10 +7066,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.exportFormat = $('exportFormat');
     el.docPanel = $('docPanel');
     el.exportRun = $('exportRun');
-    el.toggleSidebar = $('toggleSidebar');
+    el.toggleContents = $('toggleContents');
+    el.toggleReport = $('toggleReport');
     el.aaBtn = $('aaBtn');
     el.aaPanel = $('aaPanel');
-    el.backdrop = $('drawerBackdrop');
     el.toggleMarks = $('toggleMarks');
     el.banner = $('originalBanner');
 
@@ -7294,12 +7177,15 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* Should the browser never answer about the shelf, the page still opens. */
     setTimeout(function () { el.landing.classList.remove('pending'); }, 1500);
 
-    /* Three dropdowns on one bar, so they share the rules: one open at a time,
-       any outside click closes them, and a click inside keeps them open. */
+    /* Five windows in one place, so they share the rules: one open at a time,
+       any outside click closes them, and a click inside keeps them open. Three
+       of the buttons are inside another window, which closes as theirs opens. */
     var dropdowns = [
+      { btn: el.toggleContents, panel: el.contents, onOpen: revealCurrentInToc },
       { btn: el.toggleShelf, panel: el.shelfPanel, onOpen: renderShelf },
       { btn: el.aaBtn, panel: el.aaPanel },
-      { btn: el.docBtn, panel: el.docPanel }
+      { btn: el.docBtn, panel: el.docPanel },
+      { btn: el.toggleReport, panel: el.reportPanel }
     ];
 
     function setDropdown(entry, open) {
@@ -7311,6 +7197,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
     function closeDropdowns(except) {
       dropdowns.forEach(function (d) { if (d !== except) setDropdown(d, false); });
+      if (focusMode.on && !nearEdge) tuckSlip(true);
+    }
+    api.closeWindows = function () { closeDropdowns(null); };
+
+    function openDropdown() {
+      return dropdowns.filter(function (d) { return !d.panel.classList.contains('hidden'); })[0];
     }
 
     dropdowns.forEach(function (entry) {
@@ -7319,6 +7211,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         var open = entry.panel.classList.contains('hidden');
         closeDropdowns(entry);
         setDropdown(entry, open);
+        /* Opened from the keyboard, with the slip away: it belongs under its
+           window. */
+        if (open) tuckSlip(false);
+        /* The button has just gone with the window it was in, and the
+           keyboard would have been left standing on it. */
+        if (open && !el.slip.contains(entry.btn)) entry.panel.focus({ preventScroll: true });
       });
       entry.panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
     });
@@ -7362,58 +7260,15 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.next.addEventListener('click', function () { current.reader.nextPage(); });
 
 
-    /* The contents lie over the page at every width and start closed. Below
-     * the breakpoint they are a drawer over the whole screen, with a backdrop
-     * to drive; above it they fill the margin between the two bars. */
     var isNarrow = isNarrowScreen;
 
-    /* Two classes, each owned by its side of the breakpoint: `.open` shows the
-     * phone's drawer, `.hidden` closes the desktop's. Closed is the default of
-     * both, in the stylesheet and in the markup, so a wrong width reading at
-     * startup cannot strand either. */
-    function setDrawer(open) {
-      if (isNarrow()) {
-        el.sidebar.classList.toggle('open', open);
-        el.backdrop.classList.toggle('hidden', !open);
-      } else {
-        el.sidebar.classList.toggle('hidden', !open);
-        el.backdrop.classList.add('hidden');
-      }
-      el.toggleSidebar.setAttribute('aria-expanded', String(open));
-      /* Opening it is the other moment it matters: the highlight may have moved
-         several times while the drawer was shut. */
-      if (open) revealCurrentInToc();
-    }
-
-    function drawerOpen() {
-      return isNarrow()
-        ? el.sidebar.classList.contains('open')
-        : !el.sidebar.classList.contains('hidden');
-    }
-
-    el.toggleSidebar.setAttribute('aria-expanded', String(drawerOpen()));
-    el.toggleSidebar.addEventListener('click', function () {
-      setDrawer(!drawerOpen());
-      closeDropdowns(null);
-    });
-    el.backdrop.addEventListener('click', function () { setDrawer(false); });
-
-    /* The bars get out of the way while you read. What brings them back is
-       whatever the hand is on: a mouse near the top or bottom edge, a finger
-       scrolling back up, or, on pages, where nothing scrolls, a tap on the
-       text. They lie over the page and never move it. */
-    function anyDropdownOpen() {
-      return dropdowns.some(function (d) { return !d.panel.classList.contains('hidden'); });
-    }
-
-    /* Both strips move together: hiding one and leaving the other looks like a
-       glitch rather than a decision. They stay while a panel is open, which
-       hangs off the bar, and on a desktop while the contents are, which hang
-       between the two. */
-    function tuckPager(hide) {
-      var tuck = !!hide && !anyDropdownOpen() && !(drawerOpen() && !isNarrow());
-      el.pager.classList.toggle('tucked', tuck);
-      el.topbar.classList.toggle('tucked', tuck);
+    /* The slip gets out of the way while you read. What brings it back is
+       whatever the hand is on: a mouse near the bottom edge, a finger scrolling
+       back up, or, on pages, where nothing scrolls, a tap on the text. It lies
+       over the page and never moves it. It stays while a window is open, which
+       stands on it. */
+    function tuckSlip(hide) {
+      el.slip.classList.toggle('tucked', !!hide && !openDropdown());
     }
 
     /* Both, because which one moves depends on the breakpoint and the handler
@@ -7430,24 +7285,24 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
                full: el.viewer.scrollHeight };
     }
 
-    var EDGE = 60;             // how near an edge summons its strip back
+    var EDGE = 60;             // how near the bottom edge summons the slip
     var nearEdge = false, byMouse = true;
 
     function onReadingScroll() {
-      /* In focus mode the strips are hidden because they were asked to be, so
-         scrolling neither hides nor reveals them; only the pointer does. */
+      /* In focus mode the slip is hidden because it was asked to be, so
+         scrolling neither hides nor reveals it; only the pointer does. */
       if (focusMode.on || !current.reader) return;
       var at = readingScroll();
       var delta = at.top - lastViewerScroll;
       if (Math.abs(delta) < 8) return;          /* ignore jitter and bounce */
       lastViewerScroll = at.top;
       if (pagedOn()) return;
-      if (!isNarrow() && byMouse) { tuckPager(!nearEdge); return; }
-      tuckPager(at.top + at.visible >= at.full - 8 ? false : delta > 0);
+      if (!isNarrow() && byMouse) { tuckSlip(!nearEdge); return; }
+      tuckSlip(at.top + at.visible >= at.full - 8 ? false : delta > 0);
     }
 
     /* Pages have no scroll to go by. Turning one with the keyboard is reading
-       on; pressing the pager's own button, with the pointer on it, is not. */
+       on; pressing the slip's own button, with the pointer on it, is not. */
     var lastPage = '';
     function pageAt() {
       var p = current.reader && current.reader.pagePosition();
@@ -7457,29 +7312,29 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var at = pageAt();
       if (at === lastPage) return;
       lastPage = at;
-      if (at && !focusMode.on && !isNarrow() && byMouse) tuckPager(!nearEdge);
+      if (at && !focusMode.on && !isNarrow() && byMouse) tuckSlip(!nearEdge);
     };
-    api.barsOnOpen = function () {
+    api.slipOnOpen = function () {
       lastPage = pageAt();
-      if (!focusMode.on) tuckPager(false);
+      if (!focusMode.on) tuckSlip(false);
     };
     el.viewer.addEventListener('scroll', onReadingScroll, { passive: true });
     window.addEventListener('scroll', onReadingScroll, { passive: true });
 
-    api.tuckPager = tuckPager;
+    api.tuckSlip = tuckSlip;
     api.readingTop = function () { return readingScroll().top; };
 
     /* ---- focus mode ----
      *
-     * The reading column alone: both strips slide off, the table of contents
-     * closes, and the browser goes fullscreen so its tabs and bookmarks go with
-     * them. Nothing is stranded by the missing pager -- the arrow keys and
-     * PageUp/PageDown change chapter whether or not vim mode is on.
+     * The page alone: the slip goes and stays gone, and the browser goes
+     * fullscreen so its tabs and bookmarks go with it. Nothing is stranded --
+     * the arrow keys and PageUp/PageDown turn the pages whether or not vim mode
+     * is on.
      *
-     * Desktop only, and gated twice. Below the breakpoint the bar and the pager
-     * already tuck themselves away as you read, so there would be nothing left
-     * for this to hide; iOS Safari also refuses requestFullscreen for anything
-     * but a video, which is the one place it would have mattered most.
+     * Desktop only, and gated twice. Below the breakpoint the slip already
+     * tucks itself away as you read, so there would be nothing left for this to
+     * hide; iOS Safari also refuses requestFullscreen for anything but a video,
+     * which is the one place it would have mattered most.
      */
     var focusMode = { on: false };
 
@@ -7519,13 +7374,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         anchor = current.reader ? current.reader.captureAnchor() : null;
       }
 
-      if (on) {
-        closeDropdowns(null);
-        setDrawer(false);
-      }
+      if (on) closeDropdowns(null);
       focusMode.on = on;
       el.app.classList.toggle('focus', on);
-      tuckPager(on);
+      tuckSlip(on);
 
       /* Focus mode BORROWS pages for as long as it runs and hands back what the
          preference asks for; it never writes that preference itself. Read on
@@ -7565,9 +7417,13 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          applyPaged, because focus mode reaches setPaged directly. */
       el.app.classList.toggle('paged', on);
       /* Keyed on the LAYOUT, not on focus mode: pages can be on without it. A
-         pager offering 下一章 while the button advances one page would lie. */
-      el.prev.textContent = S(on ? 'pager.prevPage' : 'pager.prev');
-      el.next.textContent = S(on ? 'pager.nextPage' : 'pager.next');
+         button named 下一章 that advances one page would lie. Drawn marks, so
+         the name is what a pointer and a screen reader are given. */
+      [[el.prev, on ? 'pager.prevPage' : 'pager.prev'],
+       [el.next, on ? 'pager.nextPage' : 'pager.next']].forEach(function (p) {
+        p[0].title = S(p[1]);
+        p[0].setAttribute('aria-label', S(p[1]));
+      });
     }
     api.syncPaged = syncPaged;
 
@@ -7591,14 +7447,33 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       applyPaged(want);
     });
 
+    /* A press on the page that puts a window away does only that. The page is
+       mostly things that answer a press -- links, marks, the margins -- and the
+       one under the hand is there by accident. First in line, and nothing after
+       it hears of the press. */
+    el.viewer.addEventListener('click', function (ev) {
+      if (!openDropdown()) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      closeDropdowns(null);
+    }, true);
+
     /* The empty margins either side of the page turn it: the only control a
        paged view needs, and the only one it shows. A click inside the column
        falls through to the reader, where the marks and links live. */
-    el.viewer.addEventListener('click', function (ev) {
-      if (!pagedOn() || anyDropdownOpen() || (drawerOpen() && !isNarrow())) return;
+    function marginAt(x) {
       var box = current.reader.mount.getBoundingClientRect();
-      if (ev.clientX < box.left) current.reader.prevPage();
-      else if (ev.clientX > box.right) current.reader.nextPage();
+      if (x < box.left) return -1;
+      /* On a phone the spine is a thumb's width of screen edge, and a tap there
+         is a tap on the page like any other. */
+      if (isNarrow() && x > window.innerWidth - el.spine.offsetWidth) return 0;
+      return x > box.right ? 1 : 0;
+    }
+    el.viewer.addEventListener('click', function (ev) {
+      if (!pagedOn()) return;
+      var side = marginAt(ev.clientX);
+      if (side < 0) current.reader.prevPage();
+      else if (side > 0) current.reader.nextPage();
     });
 
     /* Turning pages by touch, which the margin click above cannot do: it needs
@@ -7634,46 +7509,43 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          was a drag down the page -- neither is a page turn. */
       if (Math.abs(dx) < SWIPE_MIN || Math.abs(dy) > Math.abs(dx)) return;
       if (dx < 0) current.reader.nextPage(); else current.reader.prevPage();
-      if (!focusMode.on) tuckPager(true);
+      if (!focusMode.on) tuckSlip(true);
     }, { passive: true });
 
-    /* A mouse asks for the bars by approaching the edge they live on, as a
-       video player does it. Toggling a class to the value it already holds
+    /* A mouse asks for the slip by approaching the edge it lives on, as a video
+       player does it, and keeps it by being on it: it stands taller than the
+       strip that summons it. Toggling a class to the value it already holds
        costs nothing, so this can run on every move. */
     document.addEventListener('pointermove', function (ev) {
       if (ev.pointerType !== 'mouse') return;
       byMouse = true;
-      if (ev.buttons) return;              /* selecting text, not asking for a bar */
-      nearEdge = ev.clientY <= EDGE || ev.clientY >= window.innerHeight - EDGE;
-      if (!isNarrow() && current.reader) tuckPager(!nearEdge);
+      if (ev.buttons) return;              /* selecting text, not asking for it */
+      nearEdge = ev.clientY >= window.innerHeight - EDGE || el.slip.contains(ev.target);
+      if (!isNarrow() && current.reader) tuckSlip(!nearEdge);
     });
     document.addEventListener('pointerdown', function (ev) {
       byMouse = ev.pointerType === 'mouse';
     }, true);
-    /* The keyboard has no edge to approach: reaching one of their buttons is
-       asking for them. */
-    [el.topbar, el.pager].forEach(function (bar) {
-      bar.addEventListener('focusin', function (ev) {
-        if (ev.target.matches(':focus-visible')) tuckPager(false);
-      });
+    /* The keyboard has no edge to approach: reaching one of its buttons is
+       asking for it. */
+    el.slip.addEventListener('focusin', function (ev) {
+      if (ev.target.matches(':focus-visible')) tuckSlip(false);
     });
 
-    /* Nor has a finger: a tap on plain text shows the bars and puts them away.
+    /* Nor has a finger: a tap on plain text shows the slip and puts it away.
        Not a tap that did something already -- a link and a mark both say so
        through preventDefault -- nor one that ends a selection, nor one in the
        margin, which turns the page. A phone that is scrolling needs none of
-       this, and a mouse has the edges. */
+       this, and a mouse has the edge. */
     el.viewer.addEventListener('click', function (ev) {
       if (!current.reader || ev.defaultPrevented) return;
-      if (drawerOpen() && !isNarrow()) { setDrawer(false); return; }
-      if (focusMode.on || anyDropdownOpen()) return;
+      if (focusMode.on) return;
       if (isNarrow() ? !pagedOn() : byMouse) return;
-      var box = current.reader.mount.getBoundingClientRect();
-      if (pagedOn() && (ev.clientX < box.left || ev.clientX > box.right)) return;
+      if (pagedOn() && marginAt(ev.clientX)) return;
       var root = current.reader.shadow;
       var sel = root.getSelection ? root.getSelection() : window.getSelection();
       if (sel && !sel.isCollapsed) return;
-      tuckPager(!el.topbar.classList.contains('tucked'));
+      tuckSlip(!el.slip.classList.contains('tucked'));
     });
 
     /* Leaving fullscreen by the browser's own route -- its Esc, or the window
@@ -7705,7 +7577,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* Crossing the breakpoint only has to clear transient state: the default
        for each layout already comes from CSS. */
     function settleForWidth() {
-      syncChrome();
       /* The layout has just changed which element scrolls, so the reader is
          holding the wrong one. FIRST, because setFocus and applyPaged below
          both rebuild the scroller from the factory named here -- run last, they
@@ -7721,7 +7592,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          fall back to the one it settled on while the old layout was still up. */
       setFocus(false, null);
       closeDropdowns(null);
-      tuckPager(false);
+      tuckSlip(false);
       syncExportLabel();
       /* The preference outlives the width. It used to be dropped on the way
          down -- a phone could not paginate -- and restored on the way back up;
@@ -7729,18 +7600,14 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          gives the column a box to break into. */
       applyPaged(pagedPref());
       syncFocus();
-      el.sidebar.classList.remove('open');
-      el.sidebar.classList.add('hidden');
-      el.backdrop.classList.add('hidden');
-      el.toggleSidebar.setAttribute('aria-expanded', String(drawerOpen()));
     }
     if (narrowQuery.addEventListener) narrowQuery.addEventListener('change', settleForWidth);
     else if (narrowQuery.addListener) narrowQuery.addListener(settleForWidth);
 
     /* Re-settle on resize as well. A frame laid out before it reaches its
      * final width evaluates as narrow at init, and if the media-query change
-     * event is missed the sidebar stays collapsed on a wide window. Only acts
-     * when the breakpoint side actually changed, so it stays cheap. */
+     * event is missed the reader holds the wrong scroller. Only acts when the
+     * breakpoint side actually changed, so it stays cheap. */
     var wasNarrow = isNarrow();
     /* Column geometry is in pixels, so a resized window has to re-derive it.
        Debounced because a drag fires this continuously and each one re-renders
@@ -7750,24 +7617,13 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       if (isNarrow() !== wasNarrow) { wasNarrow = isNarrow(); settleForWidth(); }
       if (repaginateTimer) clearTimeout(repaginateTimer);
       repaginateTimer = setTimeout(function () {
-        /* Inside the debounce: reading offsetHeight forces layout, and a drag
-           fires this continuously. The bar only changes height when the
-           breakpoint moves or a title rewraps, and settleForWidth covers the
-           first of those. */
-        syncChrome();
         if (current.reader) current.reader.repaginate();
       }, 150);
     });
-    syncChrome();
-    $('toggleReport').addEventListener('click', function () {
-      el.reportPanel.classList.toggle('hidden');
-    });
-    $('reportClose').addEventListener('click', function () {
-      el.reportPanel.classList.add('hidden');
-    });
+    $('reportClose').addEventListener('click', function () { closeDropdowns(null); });
     current.keys = App.keys.create({
       reader: function () { return current.reader; },
-      toggleToc: function () { el.toggleSidebar.click(); },
+      toggleToc: function () { el.toggleContents.click(); },
       toggleSource: function () { el.toggleSource.click(); },
       toggleMarks: function () { if (!el.toggleMarks.disabled) el.toggleMarks.click(); },
       fontBigger: function () { $('fontBigger').click(); },
@@ -7790,9 +7646,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       if (current.keys.isEnabled()) current.keys.showHelp();
     });
     syncVim();
-
-    api.drawerOpen = drawerOpen;
-    api.setDrawer = setDrawer;
 
     populateFontStyles('', current.presetId);
     el.fontStyle.addEventListener('change', function () {
@@ -7850,6 +7703,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       if (current.book) renderReport(current.book, current.fontReport);
       renderBookmarks();
       syncBookmark();
+      if (api.renderPosition) api.renderPosition();
       renderLibrary();
       renderShelf();
       if (!current.reader) document.title = '繁花似錦 — ' + S('app.tagline');
@@ -7905,9 +7759,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       await current.reader.setSource(next);
       syncSource();
     });
-    /* One button both ways. The list it feeds is in the sidebar, usually shut,
-       so the press has to say what it did somewhere the reader is looking:
-       the status line, just above the pager. */
+    /* One button both ways. The list it feeds is under it, and the button
+       changes its word; the status line says it as well, for a screen reader. */
     el.toggleBookmark.addEventListener('click', function () {
       if (!current.reader) return;
       var result = current.reader.toggleBookmark();
@@ -7942,22 +7795,22 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          it, being the way out of focus mode wherever the keyboard happens to
          be. */
       if (ev.key !== 'Escape') return;
-      if (anyDropdownOpen()) { closeDropdowns(null); return; }
-      /* The report first: it is the nearest thing to close, and it had no way
-         out where it sits -- the only control that shut it was the one that
-         opened it, back inside the 文稿 panel. */
-      if (!el.reportPanel.classList.contains('hidden')) {
-        el.reportPanel.classList.add('hidden');
+      var from = openDropdown();
+      if (from) {
+        /* Back to the button on the slip that leads there, if the keyboard was
+           in the window that is closing. */
+        var inside = from.panel.contains(document.activeElement);
+        closeDropdowns(null);
+        if (inside) (el.slip.contains(from.btn) ? from.btn : el.toggleContents).focus();
         return;
       }
-      if (drawerOpen()) { setDrawer(false); return; }
       if (focusMode.on) setFocus(false);
     });
   }
 
   App.ui = { init: init, loadBuffer: loadBuffer, current: current,
              highlightToc: highlightToc,
-             drawerOpen: function () { return el.sidebar && api.drawerOpen(); },
+             contentsOpen: function () { return !el.contents.classList.contains('hidden'); },
              focusOn: function () { return !!api.focusOn && api.focusOn(); },
              setFocus: function (on) { if (api.setFocus) api.setFocus(on); },
              renderLibrary: renderLibrary, renderShelf: renderShelf,

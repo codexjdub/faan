@@ -28,19 +28,11 @@
 
   function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-  /* What "it looks like the buttons beside it" actually means: the space
-     between the button's edge and the ink inside it. Comparing BOXES was the
-     mistake that shipped -- a bookmark occupies the middle 60% of its square,
-     so matching the button's width to a two-character label pushed the ribbon
-     further from its own edges rather than closer, and the air each side went
-     from 13.3px to 17.3 against a label's 11.4.
-
-     Asserted as two font-independent facts rather than as a measured air
-     figure, because the label's ink depends on a CJK font this machine may
-     not share with CI: the button takes the same padding as its neighbours,
-     and its box carries the ink rather than empty margin. Those two together
-     ARE the matching air. The ink is measured off the artwork, so redrawing
-     the mark keeps the test honest.
+  /* A mark is in the middle of its button when its BOX is, and its box is all
+     ink. Comparing boxes alone was the mistake that shipped -- a bookmark
+     occupies the middle 60% of its square, so the ribbon sat with twice the
+     air a label had. The ink is measured off the artwork, so redrawing a mark
+     keeps the test honest.
 
      The mark is drawn into a canvas at 8x and read back, which is also the
      only way to know it is not being clipped by the narrowed box. */
@@ -90,19 +82,12 @@
     return stroke && fraction ? parseFloat(stroke[1]) * fraction : null;
   }
 
-  function padOf(doc, id) {
-    var cs = doc.defaultView.getComputedStyle(doc.getElementById(id));
-    return [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].join(' ');
-  }
-
   async function checkMarkFits(t, doc, id, name, where) {
     var m = await markInk(doc, id);
-    /* Against Aa, which is the last control on this bar still setting its own
-       width from text -- 書架 and then 文稿 were the earlier bases and are
-       marks themselves now. Comparing one mark to another would pass with
-       both of them wrong the same way. */
-    t.eq(name + ' is padded like the labels beside it' + where,
-         padOf(doc, id), padOf(doc, 'aaBtn'));
+    var cs = doc.defaultView.getComputedStyle(doc.getElementById(id));
+    t.eq(name + ' stands in the middle of its button' + where,
+         [cs.display, cs.justifyContent, cs.alignItems, cs.paddingLeft === cs.paddingRight].join(' '),
+         'flex center center true');
     t.check(name + '\'s box carries the ink, not empty margin' + where,
             m.box - m.ink < 3,
             'box ' + m.box.toFixed(1) + ', ink ' + m.ink.toFixed(1) +
@@ -133,7 +118,7 @@
       var f = document.createElement('iframe');
       f.width = width; f.height = height; f.src = '/index.html';
       f.onload = function () {
-        /* Kill transitions inside the frame. The drawer slides via a CSS
+        /* Kill transitions inside the frame. The slip slides via a CSS
          * transform transition, and a test frame parked off-screen has its
          * rendering throttled, so the animation may never tick -- measuring
          * an in-flight property would be testing the animation, not the
@@ -225,45 +210,31 @@
       var W = await loadBook(phone);
       var D = phone.contentDocument;
       var doc = D.documentElement;
-      var bar = D.getElementById('topbar');
-      var sidebar = D.getElementById('sidebar');
+      var slip = D.getElementById('slip');
+      var spine = D.getElementById('spine');
+      var contents = D.getElementById('contents');
       var viewer = D.getElementById('viewer');
-      var backdrop = D.getElementById('drawerBackdrop');
+      var mountEl = D.querySelector('.reader-mount');
       var aaBtn = D.getElementById('aaBtn');
       var aa = D.getElementById('aaPanel');
       setPanelOpen = function (open) {
         if (aa.classList.contains('hidden') === open) aaBtn.click();
       };
 
-      var pagerEl = function () { return D.querySelector('.pager'); };
-      /* The bar is addressed by id like every other piece of chrome. It used
-         to be the one exception, reached by CSS class from JS -- and the
-         anchor inset read it that way, so a rename would have returned null,
-         zeroed the inset and put every restored position a bar height out
-         without anything looking wrong. */
-      t.check('the bar is addressed by id, like everything else',
-              !!D.getElementById('topbar'), 'no #topbar');
-      t.eq('and it is the element the inset measures',
-           D.getElementById('topbar'), D.querySelector('.topbar'));
       t.eq('phone viewport', W.innerWidth, PHONE);
       t.check('no horizontal page overflow', doc.scrollWidth <= doc.clientWidth,
               (doc.scrollWidth - doc.clientWidth) + 'px over');
 
       /* The headline defect: the reading column was 95px of a 375px screen. */
-      t.check('reading column gets the full width', px(viewer).width >= PHONE - 40,
-              Math.round(px(viewer).width) + 'px of ' + PHONE);
+      t.check('reading column gets the full width', px(mountEl).width >= PHONE - 40,
+              Math.round(px(mountEl).width) + 'px of ' + PHONE);
+      t.check('beside the spine and not under it', px(mountEl).right <= px(spine).left + 0.5,
+              px(mountEl).right + ' over ' + px(spine).left);
 
-      t.check('toolbar is a single compact row', px(bar).height <= 70,
-              Math.round(px(bar).height) + 'px tall');
+      t.check('the slip is a single compact row, clear of both edges',
+              px(slip).height <= 70 && px(slip).left >= 0 && px(slip).right <= PHONE,
+              Math.round(px(slip).height) + 'px tall, ' + px(slip).left + ' to ' + px(slip).right);
 
-      /* The pager floats at the foot on a phone rather than sitting in the
-         flow, and tucks away while you read: 55px of a 812px screen was held
-         for controls touched a few times a chapter. */
-      var pager = pagerEl();
-      /* The title used to be dropped below 420px, from when fifteen controls
-         needed the room. Five need less, and 匯出 instead of 匯出 EPUB frees
-         41px more -- knowing which book you are in beats the last characters
-         of its name. */
       /* 100vh on iOS Safari is the LARGE viewport, the height with the URL bar
          hidden, so while that bar shows the app is taller than the screen --
          and since the document never scrolls, its bottom is unreachable. dvh
@@ -272,7 +243,7 @@
       /* The DOCUMENT scrolls on a phone, which is the only thing a browser
          watches when deciding to collapse its own chrome; an inner overflow
          container is invisible to it. The shell is therefore as tall as the
-         chapter, and the bar and pager are fixed rather than in the flow. */
+         chapter, and the slip and the spine are fixed rather than in the flow. */
       t.check('the document is what scrolls',
               D.documentElement.scrollHeight > D.documentElement.clientHeight,
               D.documentElement.scrollHeight + ' vs ' + D.documentElement.clientHeight);
@@ -291,9 +262,9 @@
            docStyle.overscrollBehaviorY, 'contain');
       t.eq('and does not re-anchor when the chapter under it is replaced',
            docStyle.overflowAnchor, 'none');
-      t.check('and the pager is reachable however far down you are',
-              px(pagerEl()).bottom <= W.innerHeight + 1,
-              Math.round(px(pagerEl()).bottom) + ' vs ' + W.innerHeight);
+      t.check('and the slip is reachable however far down you are',
+              px(slip).bottom <= W.innerHeight + 1,
+              Math.round(px(slip).bottom) + ' vs ' + W.innerHeight);
       if (W.CSS && W.CSS.supports) {
         t.check('sized in dvh where the browser knows it',
                 !W.CSS.supports('height', '100dvh') ||
@@ -301,20 +272,12 @@
                 'no height resolved');
       }
 
-      t.check('the book title is shown on a phone',
-              D.getElementById('bookTitle').getClientRects().length > 0, 'hidden');
-      t.check('with room to read some of it',
-              px(D.getElementById('bookTitle')).width > 30,
-              Math.round(px(D.getElementById('bookTitle')).width) + 'px');
-      t.eq('the document button is named the same on a phone',
-           D.getElementById('docBtn').getAttribute('aria-label'), '文稿');
-
       /* The landing page is three stacked blocks on a phone -- drop zone,
          shelf, footer -- and if they do not share edges the screen reads as
          unaligned even though each is fine by itself. Measured with the
          landing shown, since it is hidden the moment a book opens and a hidden
          element measures zero, which would agree with anything. Nothing is
-         clicked or scrolled here, so the chrome-tucking tests below still see
+         clicked or scrolled here, so the tests of the slip below still see
          the state they expect. */
       var landingEl = D.getElementById('landing');
       var landingWasHidden = landingEl.classList.contains('hidden');
@@ -346,8 +309,7 @@
       /* Every control a thumb reaches, measured while the landing page is up so
          its own two selects are included -- they were the only interactive
          controls in the app outside the touch-target rule, and sat at 37px. */
-      var reachable = '.topbar button, .topbar select, .bar-panel button,' +
-                      ' .bar-panel select, .options select, .pager button,' +
+      var reachable = '.slip button, .window button, .window select, .options select,' +
                       ' .library-row .open, .library-row .remove';
       var tooSmall = Array.prototype.filter.call(
         D.querySelectorAll(reachable),
@@ -361,18 +323,15 @@
 
       if (landingWasHidden) landingEl.classList.add('hidden');
 
-      /* The bar is fixed, so the reading column has to reserve its height --
-         and that reservation was a hand-measured 58px that went stale the
-         moment the bar's padding moved, leaving 7px of every chapter beneath
+      /* The slip lies over the foot of the page, so the chapter has to end above
          it. Two measurements compared against each other, never against a
-         number: a literal here would go stale in exactly the same way as the
-         one it is guarding. */
-      var barHeight = D.querySelector('.topbar').getBoundingClientRect().height;
-      var reserved = parseFloat(
-        W.getComputedStyle(D.querySelector('.reader-mount')).paddingTop);
-      t.check('the reading column reserves the whole of the fixed bar',
-              reserved >= barHeight - 0.5,
-              Math.round(reserved) + 'px reserved for a ' + Math.round(barHeight) + 'px bar');
+         number: a literal here would go stale the moment the slip moved. */
+      var footRoom = function () {
+        return parseFloat(W.getComputedStyle(mountEl).paddingBottom);
+      };
+      t.check('the chapter ends clear of the slip',
+              footRoom() >= W.innerHeight - px(slip).top,
+              Math.round(footRoom()) + 'px kept, ' + Math.round(W.innerHeight - px(slip).top) + ' wanted');
 
       /* Turning a page is a repeated press, and so is A- / A+. Without this
          the browser holds each tap to see whether a second is coming and reads
@@ -384,69 +343,99 @@
              W.getComputedStyle(D.getElementById(id)).touchAction, 'manipulation');
       });
 
-      t.eq('the pager leaves the flow on a phone',
-           W.getComputedStyle(pager).position, 'fixed');
-      t.eq('and so does the bar', W.getComputedStyle(bar).position, 'fixed');
-      /* Both out of the flow means the column is the whole screen. A stray
-         `.topbar { position: relative }` sitting 260 lines below the phone
-         layout used to win on source order and quietly cost 57px. */
+      t.eq('the slip and the spine are out of the flow',
+           [slip, spine].map(function (n) { return W.getComputedStyle(n).position; }).join(), 'fixed,fixed');
       t.check('so the reading column is the whole screen',
               px(viewer).height >= W.innerHeight - 2,
               Math.round(px(viewer).height) + 'px of ' + W.innerHeight);
-      t.check('and the panels still hang off the bar', (function () {
-        D.getElementById('aaBtn').click();
-        var gap = px(D.getElementById('aaPanel')).top - px(bar).bottom;
-        D.getElementById('aaBtn').click();
-        return gap >= 0 && gap < 12;
-      })(), 'panel is not anchored to the bar');
+      /* The fading strip behind the slip covers words that can be tapped. */
+      var under = D.elementFromPoint(12, W.innerHeight - 70);
+      t.check('and what fades out behind the slip can still be touched',
+              !!under && viewer.contains(under), under ? under.className : 'nothing there');
+
+      /* One place, one width, one at a time. The contents were a page from the
+         left and the settings a window, for no reason a reader could give. */
+      var WINDOWS = [['toggleContents', 'contents'], ['toggleShelf', 'shelfPanel'], ['aaBtn', 'aaPanel'],
+                     ['docBtn', 'docPanel'], ['toggleReport', 'reportPanel']];
+      var windowsAgree = function (win, where) {
+        var d = win.document, foot = d.getElementById('slip');
+        var seen = WINDOWS.map(function (p) {
+          d.getElementById(p[0]).click();
+          var r = px(d.getElementById(p[1]));
+          return { open: WINDOWS.filter(function (q) {
+                     return !d.getElementById(q[1]).classList.contains('hidden');
+                   }).map(function (q) { return q[1]; }).join(),
+                   want: p[1], at: [r.left, r.width, r.bottom].map(Math.round).join(' '),
+                   gap: px(foot).top - r.bottom, top: r.top };
+        });
+        d.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        t.eq('opening each window closes the last' + where,
+             seen.map(function (x) { return x.open; }).join(' '), seen.map(function (x) { return x.want; }).join(' '));
+        t.eq('and all five stand in one place, at one width' + where,
+             seen.map(function (x) { return x.at; }).filter(function (x) { return x !== seen[0].at; }).join(' | '), '');
+        t.check('just above the slip, and on the screen' + where,
+                seen.every(function (x) { return x.gap >= 4 && x.gap <= 16 && x.top >= 0; }),
+                seen.map(function (x) { return Math.round(x.gap) + '/' + Math.round(x.top); }).join(' '));
+      };
+      windowsAgree(W, ' on a phone');
 
       /* Scroll the document, not the viewer: the viewer stopped scrolling
          when the document took over. */
       var scrollTo = function (top) { W.scrollTo(0, top); };
-      t.check('it starts on screen', !pager.classList.contains('tucked'), 'tucked at rest');
+      t.check('it starts on screen', !slip.classList.contains('tucked'), 'tucked at rest');
       scrollTo(300);
       await wait(120);
-      t.check('reading forward tucks it away', pager.classList.contains('tucked'), 'stayed put');
-      t.check('and takes the bar with it', bar.classList.contains('tucked'),
-              'the bar stayed while the pager left');
+      t.check('reading forward tucks it away', slip.classList.contains('tucked'), 'stayed put');
+      t.eq('and the fade behind it, or the last lines stay grey',
+           W.getComputedStyle(D.querySelector('.fade')).opacity, '0');
+      t.check('while the spine stays', px(spine).right <= PHONE && px(spine).height >= W.innerHeight - 1, 'gone');
       scrollTo(120);
       await wait(120);
-      t.check('scrolling back brings it out', !pager.classList.contains('tucked'), 'stayed hidden');
+      t.check('scrolling back brings it out', !slip.classList.contains('tucked'), 'stayed hidden');
       scrollTo(D.documentElement.scrollHeight);
       await wait(120);
       t.check('and the end of a chapter always shows it',
-              !pager.classList.contains('tucked'), 'hidden where 下一章 is wanted');
+              !slip.classList.contains('tucked'), 'hidden where 下一章 is wanted');
       scrollTo(0);
       await wait(120);
 
-      /* A panel hangs off the bar, so tucking would carry it off screen. */
-      D.getElementById('docBtn').click();
+      /* A window stands on the slip, so tucking would leave it on nothing. */
+      setPanelOpen(true);
       await wait(60);
       scrollTo(600);
       await wait(150);
-      t.check('an open panel keeps the bar in place',
-              !bar.classList.contains('tucked'), 'tucked with a panel open');
-      D.getElementById('docBtn').click();
+      t.check('an open window keeps the slip in place',
+              !slip.classList.contains('tucked'), 'tucked with a window open');
+      setPanelOpen(false);
       await wait(60);
       scrollTo(0);
       await wait(120);
 
-      var chrome = px(bar).height + px(D.querySelector('.pager')).height;
-      t.check('chrome takes under a fifth of the screen', chrome / W.innerHeight < 0.2,
-              Math.round(chrome / W.innerHeight * 100) + '%');
+      t.check('chrome takes under a tenth of the screen', px(slip).height / W.innerHeight < 0.1,
+              Math.round(px(slip).height / W.innerHeight * 100) + '%');
 
-      /* No frame here has a home indicator, so --home, which is what the
-         stylesheet makes of one, is set by hand. The end of the chapter has to
-         clear the bar as it then stands, and by no more than that. */
-      var foot = D.querySelector('.pager'), footWas = foot.offsetHeight;
-      D.documentElement.style.setProperty('--home', '20px');
+      /* No frame here has a home indicator or a clock, so --home and --cap,
+         which are what the stylesheet makes of them, are set by hand. */
+      var clearOfSlip = footRoom() - (W.innerHeight - px(slip).top);
+      D.documentElement.style.setProperty('--home', '40px');
+      D.documentElement.style.setProperty('--cap', '59px');
       W.dispatchEvent(new W.Event('resize'));
       await wait(200);
-      t.eq('the pager stands clear of a home indicator', foot.offsetHeight - footWas, 20);
-      t.eq('and the chapter ends clear of the pager, and no further',
-           Math.round(parseFloat(W.getComputedStyle(D.querySelector('.reader-mount')).paddingBottom)),
-           foot.offsetHeight);
+      t.check('the slip stands clear of a home indicator', W.innerHeight - px(slip).bottom >= 40,
+              Math.round(W.innerHeight - px(slip).bottom) + 'px');
+      t.eq('and the chapter still ends as far above it',
+           Math.round(footRoom() - (W.innerHeight - px(slip).top)), Math.round(clearOfSlip));
+      t.check('the first line is clear of a clock',
+              px(W.App.ui.current.reader.content.children[0]).top >= 59,
+              'at ' + Math.round(px(W.App.ui.current.reader.content.children[0]).top));
+      t.check('and so is the tallest window', (function () {
+        setPanelOpen(true);
+        var top = px(aa).top;
+        setPanelOpen(false);
+        return top >= 59;
+      })(), 'under the clock');
       D.documentElement.style.removeProperty('--home');
+      D.documentElement.style.removeProperty('--cap');
       W.dispatchEvent(new W.Event('resize'));
       await wait(200);
 
@@ -481,42 +470,62 @@
       await wait(60);
       t.check('and so does Escape', report.classList.contains('hidden'), 'still open');
 
-      // drawer
-      t.eq('sidebar is taken out of the flow',
-           W.getComputedStyle(sidebar).position, 'fixed');
-      t.check('drawer starts closed', !W.App.ui.drawerOpen(), 'open at load');
-      t.check('closed drawer is off-screen', px(sidebar).right <= 1,
-              'right edge at ' + Math.round(px(sidebar).right));
-      /* Off the screen is not off the page: a shadow is drawn outside the box,
-         and the drawer parked at translateX(-100%) laid its 34px of shade down
-         the left edge of every page. */
-      t.eq('and casts no shadow onto the page',
-           W.getComputedStyle(sidebar).boxShadow, 'none');
-      t.check('backdrop hidden while closed', backdrop.classList.contains('hidden'), 'visible');
-
-      D.getElementById('toggleSidebar').click();
+      // the contents
+      var firstLine = function () {
+        var r = px(mountEl.shadowRoot.querySelector('p'));
+        return [r.left, r.top, r.width].join();
+      };
+      var lineWas = firstLine();
+      t.check('the contents start closed', !W.App.ui.contentsOpen(), 'open at load');
+      t.eq('and cannot be tabbed into while they are', W.getComputedStyle(contents).display, 'none');
+      D.getElementById('toggleContents').click();
       await wait(60);
-      t.check('drawer opens over the text', px(sidebar).left >= -1 && px(sidebar).width > 200,
-              'left ' + Math.round(px(sidebar).left) + ', width ' + Math.round(px(sidebar).width));
-      t.check('and lifts off the text with its shadow once open',
-              W.getComputedStyle(sidebar).boxShadow !== 'none', 'no shadow');
-      t.check('backdrop appears with the drawer', !backdrop.classList.contains('hidden'), 'no backdrop');
-      t.check('drawer does not shrink the reading column',
-              px(viewer).width >= PHONE - 40, Math.round(px(viewer).width) + 'px');
+      t.check('one press opens them', W.App.ui.contentsOpen() && px(contents).width > 200,
+              Math.round(px(contents).width) + 'px');
+      t.eq('and no line of the page moves', firstLine(), lineWas);
+      t.eq('the shelf, the bookmark and 文稿 are the first things in them',
+           Array.prototype.map.call(contents.querySelectorAll('button'), function (b) { return b.id; })
+             .slice(0, 3).join(), 'toggleShelf,toggleBookmark,docBtn');
+      var tilesSmall = Array.prototype.filter.call(contents.querySelectorAll('.tools button'), function (b) {
+        return px(b).height < 44 || px(b).width < 44;
+      });
+      t.eq('each big enough for a thumb', tilesSmall.length, 0);
 
-      backdrop.click();
+      /* A press outside puts it away, and does nothing else: the page is mostly
+         things that answer a press, and the one under the hand is there by
+         accident. The dark sheet that used to be behind the contents caught
+         this; there is no sheet now. */
+      var trap = D.createElement('a'), sprung = 0;
+      trap.setAttribute('href', '#');
+      trap.addEventListener('click', function (ev) { ev.preventDefault(); sprung++; });
+      mountEl.shadowRoot.querySelector('p').appendChild(trap);
+      tapOn(W, trap, 'touch');
       await wait(60);
-      t.check('tapping the backdrop closes the drawer',
-              !W.App.ui.drawerOpen(), 'still open');
+      t.check('a tap on the page closes them', !W.App.ui.contentsOpen(), 'still open');
+      t.eq('and does not press what was under it', sprung, 0);
+      tapOn(W, trap, 'touch');
+      t.eq('which the next tap does', sprung, 1);
+      trap.remove();
 
-      // choosing a chapter dismisses the drawer
-      D.getElementById('toggleSidebar').click();
+      // choosing a chapter dismisses them
+      D.getElementById('toggleContents').click();
       await wait(60);
       var link = D.querySelector('#toc a');
-      t.check('TOC rendered links to tap', !!link, 'no links in the drawer');
+      t.check('TOC rendered links to tap', !!link, 'no links in the contents');
       if (link) { link.click(); await wait(120); }
-      t.check('choosing a chapter dismisses the drawer',
-              !W.App.ui.drawerOpen(), 'drawer stayed open');
+      t.check('choosing a chapter dismisses the contents', !W.App.ui.contentsOpen(), 'stayed open');
+
+      /* The button that opened a window from inside another has gone with it,
+         and the keyboard would be left standing on nothing. */
+      D.getElementById('toggleContents').click();
+      D.getElementById('toggleShelf').focus();
+      D.getElementById('toggleShelf').click();
+      t.check('the keyboard goes with you from one window to the next',
+              D.getElementById('shelfPanel').contains(D.activeElement),
+              'on ' + (D.activeElement.id || D.activeElement.localName));
+      D.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      t.eq('and back to the slip when it closes', D.activeElement.id, 'toggleContents');
+      D.activeElement.blur();
 
       // the reading-settings panel
       t.check('reading settings start collapsed',
@@ -527,18 +536,13 @@
               W.getComputedStyle(aa).display !== 'none', 'did not open');
       t.check('panel stays on screen', px(aa).right <= W.innerWidth + 1,
               'overflows by ' + Math.round(px(aa).right - W.innerWidth));
-      /* One at a time: opening one panel closes whatever else was open. */
-      D.getElementById('docBtn').click();
-      await wait(60);
-      t.check('opening 文稿 closes Aa',
-              W.getComputedStyle(aa).display === 'none', 'both open at once');
-      D.getElementById('docBtn').click();
+      setPanelOpen(false);
       await wait(60);
       /* Only buttons dismiss the menu, so use one whose effect is trivially
          reversible rather than a control that re-renders the chapter. */
       /* The size steppers are meant to be pressed repeatedly, so they must not
          close the panel under the cursor after the first press. */
-      setPanelOpen(true);            // the 轉換 checks above left nothing open
+      setPanelOpen(true);
       await wait(60);
       D.getElementById('fontBigger').click();
       await wait(60);
@@ -591,8 +595,8 @@
       }
 
       setPanelOpen(false);
-      var barSmall = undersized(D.querySelectorAll('.topbar > button, .pager button'));
-      t.check('visible toolbar and pager controls meet the 44px target',
+      var barSmall = undersized(D.querySelectorAll('.slip button'));
+      t.check('the controls on the slip meet the 44px target',
               barSmall.length === 0, barSmall.join(', '));
 
       /* The collapsed controls need checking too -- once opened they are what
@@ -608,35 +612,32 @@
       var desk = await mount(DESKTOP, 800);
       var DW = await loadBook(desk);
       var DD = desk.contentDocument;
-      var dSidebar = DD.getElementById('sidebar');
+      var dContents = DD.getElementById('contents');
+      var dSlip = DD.getElementById('slip');
       var dAa = DD.getElementById('aaPanel');
 
       t.eq('desktop viewport', DW.innerWidth, DESKTOP);
-      /* A calm page: the contents wait to be asked for, and lie over the
-         margin when they are, so the text neither narrows nor moves. */
-      t.check('the contents start closed on a desktop', !DW.App.ui.drawerOpen(), 'open');
+      /* A calm page: the contents wait to be asked for, and lie over it when
+         they are, so the text neither narrows nor moves. */
+      t.check('the contents start closed on a desktop', !DW.App.ui.contentsOpen(), 'open');
       t.eq('and the button says so',
-           DD.getElementById('toggleSidebar').getAttribute('aria-expanded'), 'false');
+           DD.getElementById('toggleContents').getAttribute('aria-expanded'), 'false');
       var dLine = DD.querySelector('.reader-mount').shadowRoot.querySelector('p');
       var dLineWas = px(dLine);
-      DD.getElementById('toggleSidebar').click();
+      DD.getElementById('toggleContents').click();
       await wait(60);
-      t.check('one press opens them', DW.App.ui.drawerOpen() && px(dSidebar).width > 200,
-              Math.round(px(dSidebar).width) + 'px');
+      t.check('one press opens them', DW.App.ui.contentsOpen() && px(dContents).width > 200,
+              Math.round(px(dContents).width) + 'px');
       t.eq('without moving the text', [px(dLine).left, px(dLine).top, px(dLine).width].join(),
            [dLineWas.left, dLineWas.top, dLineWas.width].join());
-      t.check('between the two bars',
-              Math.abs(px(dSidebar).top - px(DD.getElementById('topbar')).bottom) < 1 &&
-              Math.abs(px(dSidebar).bottom - px(DD.querySelector('.pager')).top) < 1,
-              px(dSidebar).top + ' to ' + px(dSidebar).bottom);
-      /* The panels behave the same at every width now. Fifteen inline controls
-         wrapped the bar to two rows at 1280px and left the title 77px, so the
-         grouping is not a phone concession. */
-      /* The bar's button is a way into the panel, not the action, so it reads
-         the same at every width; the format is named on the button that
-         actually writes the file, where the format is chosen. */
-      t.eq('the bar button is named 文稿',
-           DD.getElementById('docBtn').getAttribute('aria-label'), '文稿');
+      DD.getElementById('viewer').click();
+      await wait(40);
+      t.check('and a click on the page closes them again', !DW.App.ui.contentsOpen(), 'stayed open');
+      windowsAgree(DW, ' on a desktop');
+      /* The button is a way into the window, not the action, so it reads the
+         same at every width; the format is named on the button that actually
+         writes the file, where the format is chosen. */
+      t.eq('the document button is named 文稿', DD.getElementById('docBtn').textContent.trim(), '文稿');
       DD.getElementById('docBtn').click();
       await wait(80);
       t.check('pressing it opens the document panel',
@@ -689,30 +690,10 @@
 
       t.eq('reading settings are a panel on desktop too',
            DW.getComputedStyle(dAa).display, 'none');
-      t.check('the bar itself is a single row',
-              px(DD.getElementById('topbar')).height < 70,
-              Math.round(px(DD.getElementById('topbar')).height) + 'px tall');
-      t.check('and the title gets real room',
-              px(DD.getElementById('bookTitle')).width > 200,
-              Math.round(px(DD.getElementById('bookTitle')).width) + 'px');
-      /* A control sits on the side of the surface it opens. 書架 and 目錄 open
-         left-anchored panels, Aa and 轉換 right-anchored ones; with the title
-         free to take the slack, 目錄 had drifted 734px from its own sidebar. */
-      var dTitle = px(DD.getElementById('bookTitle'));
-      t.check('左: the contents button sits beside the contents',
-              px(DD.getElementById('toggleSidebar')).right <= dTitle.left + 1 &&
-              px(DD.getElementById('toggleShelf')).right <= dTitle.left + 1,
-              'a left control is right of the title');
-      t.check('右: the settings buttons sit with their panels',
-              px(DD.getElementById('aaBtn')).left >= dTitle.right - 1 &&
-              px(DD.getElementById('docBtn')).left >= dTitle.right - 1,
-              'a right control is left of the title');
-      t.check('the contents button overlaps the sidebar it opens',
-              px(DD.getElementById('toggleSidebar')).left < px(dSidebar).right,
-              'button sits past the sidebar');
-      DD.getElementById('viewer').click();
-      await wait(40);
-      t.check('and a click on the page closes them again', !DW.App.ui.drawerOpen(), 'stayed open');
+      t.check('the slip is small and in the middle of the window',
+              px(dSlip).height < 70 && px(dSlip).width < DESKTOP / 3 &&
+              Math.abs(px(dSlip).left + px(dSlip).right - DW.innerWidth) < 2,
+              px(dSlip).left + ' to ' + px(dSlip).right);
 
       /* #status sits in the landing page, which is hidden the moment a book
          opens, so every reader-mode message -- export progress included -- was
@@ -729,20 +710,19 @@
               'landing status still rendered');
       pointAt(DW, 400);
       await wait(260);
-      t.check('and it is still there once the bars have gone',
+      t.check('and it is still there once the slip has gone',
               DW.getComputedStyle(readerStatus).opacity === '1' &&
               px(readerStatus).height > 0 && px(readerStatus).bottom <= DW.innerHeight,
-              'hidden with the pager');
-      pointAt(DW, 10);
+              'hidden with the slip');
+      pointAt(DW, 790);
       readerStatus.textContent = '';
       landingStatus.textContent = '';
 
-      t.check('the controls that stay on the bar are visible',
-              ['toggleShelf', 'toggleSidebar', 'toggleBookmark', 'aaBtn', 'docBtn']
-                .every(function (id) {
-                  var e = DD.getElementById(id);
-                  return e && e.getClientRects().length > 0;
-                }), 'a bar control is hidden on desktop');
+      t.check('what is wanted while reading is on the slip',
+              ['toggleContents', 'prev', 'position', 'next', 'aaBtn'].every(function (id) {
+                var e = DD.getElementById(id);
+                return dSlip.contains(e) && e.getClientRects().length > 0;
+              }), 'a control is missing from it');
       DD.getElementById('aaBtn').click();
       await wait(60);
       t.check('and the rest are one click away',
@@ -751,15 +731,6 @@
                 return e && e.getClientRects().length > 0;
               }), 'a control is unreachable on desktop');
       DD.getElementById('aaBtn').click();
-      /* Wrapping is acceptable; losing a control off the right edge is not --
-         that was the actual bug when the bar was set to nowrap. */
-      var dLast = px(DD.getElementById('docBtn'));
-      t.check('the last control stays fully on screen on desktop',
-              dLast.right <= DW.innerWidth + 1 && dLast.left >= 0,
-              'right edge at ' + Math.round(dLast.right) + ' of ' + DW.innerWidth);
-      t.check('toolbar stays a sensible height',
-              px(DD.getElementById('topbar')).height <= 110,
-              Math.round(px(DD.getElementById('topbar')).height) + 'px');
       t.check('desktop reading column is generous',
               px(DD.getElementById('viewer')).width > 700,
               Math.round(px(DD.getElementById('viewer')).width) + 'px');
@@ -830,11 +801,11 @@
       var FD = foc.contentDocument;
       await loadBook(foc);
 
-      var fBar = FD.getElementById('topbar');
-      var fPager = FD.querySelector('.pager');
+      var fSlip = FD.getElementById('slip');
+      var fSpine = FD.getElementById('spine');
       var fViewer = FD.getElementById('viewer');
       function fCol() { return px(FD.querySelector('.reader-mount')); }
-      function offCentre(r) { return Math.abs((r.left + r.right) / 2 - FW.innerWidth / 2); }
+      function offCentre(r) { return Math.abs((r.left + r.right) / 2 - px(fSpine).left / 2); }
 
       t.check('the reading settings panel holds the way in',
               !!FD.getElementById('toggleFocus'), 'no focus control in the panel');
@@ -843,29 +814,28 @@
       await wait(60);
 
       t.check('focus mode engages on desktop', FW.App.ui.focusOn(), 'refused');
-      t.check('both strips are tucked away',
-              fBar.classList.contains('tucked') && fPager.classList.contains('tucked'),
-              'a strip stayed on screen');
+      t.check('the slip is tucked away', fSlip.classList.contains('tucked'), 'stayed on screen');
+      t.check('and the spine stays, which is part of the page', px(fSpine).width > 0, 'gone');
       t.eq('which gives the column no more room than it had',
            px(fViewer).height, beforeHeight);
-      t.check('the contents close with it', !FW.App.ui.drawerOpen(), 'sidebar stayed open');
-      t.check('and the text column centres in the window',
+      t.check('the contents close with it', !FW.App.ui.contentsOpen(), 'stayed open');
+      t.check('and the text column centres in what the spine leaves',
               offCentre(fCol()) < 2,
               Math.round(offCentre(fCol())) + 'px off centre');
 
-      /* Revealing a strip must not move the text, which is what being out of
-         the flow buys. */
+      /* Revealing it must not move the text, which is what being out of the
+         flow buys. */
       var revealedFrom = px(fViewer).height;
-      pointAt(FW, 10);
+      pointAt(FW, 790);
       await wait(40);
-      t.check('the bar returns when the pointer nears the top edge',
-              !fBar.classList.contains('tucked'), 'stayed hidden');
+      t.check('it returns when the pointer nears the bottom edge',
+              !fSlip.classList.contains('tucked'), 'stayed hidden');
       t.eq('and revealing it does not move the text',
            Math.round(px(fViewer).height), Math.round(revealedFrom));
       pointAt(FW, 400);
       await wait(40);
       t.check('it goes again in the middle of the page',
-              fBar.classList.contains('tucked'), 'stayed visible');
+              fSlip.classList.contains('tucked'), 'stayed visible');
 
 
       /* Focus mode paginates: that is what it is for. */
@@ -874,7 +844,7 @@
       t.check('which are wider than the view',
               fHost.scrollWidth > fHost.clientWidth,
               fHost.scrollWidth + ' vs ' + fHost.clientWidth);
-      t.eq('and the buttons say so', FD.getElementById('next').textContent, '下一頁 →');
+      t.eq('and the buttons say so', FD.getElementById('next').getAttribute('aria-label'), '下一頁');
       /* The ends of the BOOK disable them, not the ends of a chapter: paging
          runs straight across a chapter boundary, so disabling on the last
          chapter would lock the reader out of the rest of it. Here we are at
@@ -894,7 +864,7 @@
       t.check('clicking the right margin turns the page',
               FW.App.ui.current.reader.scrollPosition() > atPage,
               'stayed at ' + atPage);
-      /* And the pager keeps up with a PAGE turn, which fires no chapter event.
+      /* And the slip keeps up with a PAGE turn, which fires no chapter event.
          Judged on the chapter alone, prev stayed dead here. */
       t.check('turning one page brings prev back',
               !FD.getElementById('prev').disabled,
@@ -910,14 +880,14 @@
       FD.dispatchEvent(new FW.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await wait(80);
       t.check('Esc leaves focus mode', !FW.App.ui.focusOn(), 'still in focus mode');
-      t.check('and the bars come back', !fBar.classList.contains('tucked'), 'stayed hidden');
+      t.check('and the slip comes back', !fSlip.classList.contains('tucked'), 'stayed hidden');
       t.eq('and the text goes back to scrolling',
            FW.App.ui.current.reader.scrollerKind(), 'element');
       t.eq('with the chapter buttons named again',
-           FD.getElementById('next').textContent, '下一章 →');
+           FD.getElementById('next').getAttribute('aria-label'), '下一章');
       foc.remove();
 
-      /* Below the breakpoint the strips already tuck themselves as you read, so
+      /* Below the breakpoint the slip already tucks itself as you read, so
          there is nothing for this to hide and the CSS does not apply. */
       var pFoc = await mount(PHONE, 812);
       await loadBook(pFoc);
@@ -944,8 +914,31 @@
       t.eq('pressing it paginates', kind(), 'paged');
       t.check('without turning focus mode on', !OW.App.ui.focusOn(),
               'focus mode came along uninvited');
-      t.eq('and the pager follows the layout',
-           OD.getElementById('next').textContent, '下一頁 →');
+      t.eq('and the buttons follow the layout',
+           OD.getElementById('next').getAttribute('aria-label'), '下一頁');
+      /* What they step through is what is counted between them. */
+      var optPages = OW.App.ui.current.reader.pagePosition();
+      t.eq('with the pages counted between them', OD.getElementById('position').textContent,
+           optPages.page + ' / ' + optPages.pages);
+      /* A page is as wide as the room it is given, and the spine has some of
+         it: worked out from the whole box, the text ran in under the thread. */
+      var underSpine = function (w, d) {
+        var ps = d.querySelector('.reader-mount').shadowRoot.querySelectorAll('p');
+        var right = px(ps[0]).right;
+        return right > px(d.getElementById('spine')).left ? Math.round(right) + ' past ' +
+               Math.round(px(d.getElementById('spine')).left) : '';
+      };
+      OD.getElementById('measure').value = OD.getElementById('measure').max;
+      OD.getElementById('measure').dispatchEvent(new OW.Event('input', { bubbles: true }));
+      OD.getElementById('measure').dispatchEvent(new OW.Event('change', { bubbles: true }));
+      opt.width = 800;
+      await wait(500);
+      t.eq('at its widest in a narrow window the page keeps off the spine', underSpine(OW, OD), '');
+      opt.width = DESKTOP;
+      OD.getElementById('measure').value = 38;
+      OD.getElementById('measure').dispatchEvent(new OW.Event('input', { bubbles: true }));
+      OD.getElementById('measure').dispatchEvent(new OW.Event('change', { bubbles: true }));
+      await wait(500);
 
       /* The page keeps the same band clear of the screen edge whether or not
          the chrome is there to help: measured from the screen, because that is
@@ -986,8 +979,8 @@
 
       optBtn.click(); await wait(250);
       t.eq('pressing it again returns to scrolling', kind(), 'element');
-      t.eq('and the pager names chapters again',
-           OD.getElementById('next').textContent, '下一章 →');
+      t.eq('and the buttons name chapters again',
+           OD.getElementById('next').getAttribute('aria-label'), '下一章');
 
       OW.App.ui.setFocus(true);  await wait(300);
       t.eq('focus mode still borrows them', kind(), 'paged');
@@ -1016,8 +1009,7 @@
       t.check('the language control is offered', !!pick, 'no control');
       t.eq('Chinese is the default', LW.App.strings.locale(), 'zh');
       t.eq('and the document says so', LD.documentElement.getAttribute('lang'), 'zh-Hant');
-      t.eq('the bar starts Chinese',
-           LD.getElementById('toggleShelf').getAttribute('aria-label'), '書架');
+      t.eq('the contents start Chinese', LD.getElementById('toggleShelf').textContent.trim(), '書架');
       /* The button names the way OUT, not the room you are in. */
       t.eq('and the switch offers the other language', pick.textContent, 'English');
 
@@ -1026,16 +1018,18 @@
 
       /* A mark has no word to relabel, so what has to follow the language is
          the name a screen reader reads and the title a pointer is given. */
-      t.eq('switching renames the bar',
-           LD.getElementById('toggleShelf').getAttribute('aria-label'), 'Shelf');
-      t.eq('and the contents button',
-           LD.getElementById('toggleSidebar').getAttribute('aria-label'), 'Contents');
-      t.eq('and the document button',
-           LD.getElementById('docBtn').getAttribute('aria-label'), 'Document');
+      t.eq('switching renames the marks',
+           ['toggleContents', 'prev', 'next', 'back'].map(function (id) {
+             return LD.getElementById(id).getAttribute('aria-label');
+           }).join(), 'Contents,Previous chapter,Next chapter,Back');
+      t.eq('and the words under the others',
+           ['toggleShelf', 'toggleBookmark', 'docBtn'].map(function (id) {
+             return LD.getElementById(id).textContent.trim();
+           }).join(), 'Shelf,Bookmark,Document');
+      t.eq('and what the spine says', LD.getElementById('spine').getAttribute('aria-label'), '0% read');
       t.eq('and the title a pointer is given',
            LD.getElementById('toggleShelf').getAttribute('title'), 'Books saved on this device');
       t.eq('and the action inside it', LD.getElementById('exportRun').textContent, 'Export EPUB');
-      t.eq('and the pager', LD.getElementById('next').textContent, 'Chapter →');
       t.eq('and the reading settings', LD.getElementById('toggleFocus').textContent, 'Focus');
       t.eq('including the pagination toggle',
            LD.getElementById('togglePaged').textContent, 'Pagination');
@@ -1070,21 +1064,21 @@
            LD.getElementById('align').options[0].textContent, 'Publisher');
 
       /* The sweep that catches whatever the list above forgot. Every button on
-         the bar and in its panels is a pure label, so none may still be Chinese
+         the slip and in its windows is a pure label, so none may still be Chinese
          -- unlike the typeface names and 「 」, which are Chinese on purpose.
          The shelf rows are excluded because they carry BOOK TITLES: those are
          the reader's data, and a Chinese book keeps its Chinese name in an
          English interface. */
       var cjk = /[\u4e00-\u9fff]/;
       var stragglers = Array.prototype.filter.call(
-        LD.querySelectorAll('#topbar button'),
+        LD.querySelectorAll('.slip button, .window button'),
         function (b) {
           /* #lang is Chinese here ON PURPOSE -- it names the language it would
              switch to, which from English is 中文. Asserted just above. */
           return b.id !== 'lang' && !b.closest('.shelf-row') && cjk.test(b.textContent);
         }).map(
         function (b) { return (b.id || b.className) + ': ' + b.textContent; });
-      t.eq('and nothing on the bar is left in Chinese', stragglers.join(' | '), '');
+      t.eq('and none of them is left in Chinese', stragglers.join(' | '), '');
       t.check('while a Chinese book keeps its Chinese title',
               Array.prototype.some.call(LD.querySelectorAll('.shelf-row .pick'),
                 function (b) { return cjk.test(b.textContent); }),
@@ -1118,35 +1112,29 @@
       pick.click();
       await wait(350);
       t.eq('and switching back restores Chinese',
-           LD.getElementById('toggleShelf').getAttribute('aria-label'), '書架');
+           LD.getElementById('toggleShelf').textContent.trim() + LD.getElementById('next').getAttribute('aria-label'),
+           '書架下一章');
 
-      /* ---- the smallest bar ----
-         Six controls and a title did not fit 320px, so 匯出 used to leave the
-         bar here and come back as a second way in from the shelf. 轉換 and 匯出
-         are one button now, and five fit -- so the media query, the shelf
-         button and its label are all gone, and what stands in their place is
-         the plain claim they were working around. */
+      /* ---- the smallest screen ----
+         With everything on the slip it ever holds: ↩ shows once a link has been
+         followed, and a long book numbers its chapters in three figures. */
       var tiny = await mount(320, 700);
       await loadBook(tiny);
-      var TD = tiny.contentDocument;
-      function shown(doc, id) {
-        var e = doc.getElementById(id);
-        return !!(e && e.offsetParent !== null);
-      }
-      t.check('at 320px every control stays on the bar',
-              ['toggleShelf', 'toggleSidebar', 'toggleBookmark', 'aaBtn', 'docBtn']
-                .every(function (id) { return shown(TD, id); }),
-              'a control left the bar at 320px');
-      var tinyRows = {};
-      Array.prototype.forEach.call(TD.querySelectorAll('#topbar > button'), function (b) {
-        if (b.offsetParent !== null) tinyRows[Math.round(px(b).top)] = 1;
-      });
-      t.eq('and the bar fits on one row', Object.keys(tinyRows).length, 1);
-      t.check('leaving the title something to say',
-              px(TD.getElementById('bookTitle')).width >= 30,
-              Math.round(px(TD.getElementById('bookTitle')).width) + 'px of title');
+      var TD = tiny.contentDocument, tSlip = TD.getElementById('slip');
+      TD.getElementById('back').hidden = false;
+      TD.getElementById('position').textContent = '123 / 456';
+      var tKids = Array.prototype.slice.call(tSlip.children);
+      t.eq('at 320px everything on the slip shows',
+           tKids.filter(function (n) { return n.offsetParent === null && !n.getClientRects().length; }).length, 0);
+      t.check('on one row, inside the screen',
+              px(tSlip).left >= 0 && px(tSlip).right <= 320 &&
+              tKids.every(function (n) { return px(n).top >= px(tSlip).top && px(n).bottom <= px(tSlip).bottom; }),
+              px(tSlip).left + ' to ' + px(tSlip).right);
+      t.check('with nothing pushed out of it',
+              tKids.every(function (n) { return px(n).left >= px(tSlip).left && px(n).right <= px(tSlip).right; }) &&
+              px(TD.getElementById('position')).height < 30, 'something overflows');
       /* The workaround has to go WITH the width that needed it. Left behind,
-         it would be a button in the shelf opening a panel the bar already
+         it would be a button in the shelf opening a window the contents already
          opens, at every width. */
       t.check('and the shelf carries no second way to export',
               !TD.getElementById('exportFromShelf'),
@@ -1157,12 +1145,14 @@
       await loadBook(ordinary);
       var OD = ordinary.contentDocument;
 
-      /* At the width it was reported from, and the reason it was worse here:
-         the touch-target rule enlarges every bar button, and an ID selector
-         on this one made it the exception, so its padding stayed behind while
-         everything around it grew. */
+      /* At the width it was reported from. */
+      OD.getElementById('back').hidden = false;
+      await checkMarkFits(t, OD, 'toggleContents', 'the contents mark', ' at 375px');
+      await checkMarkFits(t, OD, 'prev', 'the back chevron', ' at 375px');
+      await checkMarkFits(t, OD, 'next', 'the forward chevron', ' at 375px');
+      await checkMarkFits(t, OD, 'back', 'the return mark', ' at 375px');
+      OD.getElementById('toggleContents').click();
       await checkMarkFits(t, OD, 'toggleBookmark', 'the ribbon', ' at 375px');
-      await checkMarkFits(t, OD, 'toggleSidebar', 'the contents mark', ' at 375px');
       await checkMarkFits(t, OD, 'toggleShelf', 'the shelf mark', ' at 375px');
       await checkMarkFits(t, OD, 'docBtn', 'the document mark', ' at 375px');
       ordinary.remove();
@@ -1211,7 +1201,7 @@
       var vpadCs = PW.getComputedStyle(pgMount());
       t.eq('and a flat margin above and below, not the desktop band',
            [vpadCs.paddingTop, vpadCs.paddingBottom].join(' '), '32px 32px');
-      t.check('the page has the whole screen, bars or no bars',
+      t.check('the page has the whole screen, slip or no slip',
               Math.abs(px(pgMount()).height - PW.innerHeight) <= 2,
               Math.round(px(pgMount()).height) + ' of ' + PW.innerHeight);
 
@@ -1228,28 +1218,21 @@
       t.check('and the column has somewhere to break',
               pgMount().scrollWidth > pgMount().clientWidth + 1,
               'scrollWidth ' + pgMount().scrollWidth + ', clientWidth ' + pgMount().clientWidth);
-      /* The page counts this chapter, the percentage measures the book. They
-         are different facts and paginating showed only the first for a while,
-         which took away the one number that says how much is left. */
-      t.check('the position line carries the page AND the percentage',
-              /\d+\/\d+ · \d+%$/.test(PD.getElementById('position').textContent.trim()),
+      /* The page counts this chapter, the spine measures the book. They are
+         different facts and paginating showed only the first for a while, which
+         took away the one thing that says how much is left. */
+      t.check('the slip counts the pages', /^1 \/ \d+$/.test(PD.getElementById('position').textContent),
               PD.getElementById('position').textContent);
+      t.check('and the spine still says how far through the book',
+              /\d+%/.test(PD.getElementById('spine').getAttribute('aria-label')),
+              PD.getElementById('spine').getAttribute('aria-label'));
+      t.eq('and the page keeps off it', underSpine(PW, PD), '');
 
-      /* The two page buttons take the slack rather than hugging their labels:
-         84px each with 121px of the strip going spare is a small target for
-         the control pressed most while reading. Asserted as the strip being
-         used end to end, which is what flex:1 does here -- a width in pixels
-         would be a claim about this machine's font. */
-      var pgrBox = PD.querySelector('.pager').getBoundingClientRect();
       var pvBox = PD.getElementById('prev').getBoundingClientRect();
       var nxBox = PD.getElementById('next').getBoundingClientRect();
-      t.check('the page buttons are the same size as each other',
-              Math.abs(pvBox.width - nxBox.width) < 1,
+      t.check('the page buttons are the same size as each other, and a thumb wide',
+              Math.abs(pvBox.width - nxBox.width) < 1 && nxBox.width >= 44,
               Math.round(pvBox.width) + ' and ' + Math.round(nxBox.width));
-      t.check('and between them they use the strip end to end',
-              pvBox.left - pgrBox.left <= 20 && pgrBox.right - nxBox.right <= 20,
-              'left gap ' + Math.round(pvBox.left - pgrBox.left) +
-              ', right gap ' + Math.round(pgrBox.right - nxBox.right));
 
       /* The gesture, and the three things that must NOT be one. */
       t.eq('the browser can build a touch here', typeof PW.TouchEvent, 'function');
@@ -1279,28 +1262,36 @@
       await wait(250);
       t.eq('and a tap turns nothing', pgLeft(), turned);
 
-      /* Nothing scrolls here, so a tap on plain text is what shows the bars and
-         puts them away. The page underneath is the same page either way. */
-      var pgGone = function () { return PD.getElementById('topbar').classList.contains('tucked'); };
+      /* The spine is a thumb's width of screen edge, not a margin: a tap there
+         is a tap on the page like any other. */
+      PD.getElementById('viewer').dispatchEvent(new PW.MouseEvent('click', {
+        clientX: wide - 6, clientY: midY, bubbles: true, cancelable: true }));
+      await wait(250);
+      t.eq('nor does one on the spine', pgLeft(), turned);
+      PD.getElementById('slip').classList.add('tucked');
+
+      /* Nothing scrolls here, so a tap on plain text is what shows the slip and
+         puts it away. The page underneath is the same page either way. */
+      var pgGone = function () { return PD.getElementById('slip').classList.contains('tucked'); };
       var pgText = pgMount().shadowRoot.querySelector('p');
       var pgBox = function () { return pgMount().clientWidth + 'x' + pgMount().clientHeight; };
-      t.check('turning a page puts the bars away', pgGone(), 'still over the text');
+      t.check('turning a page puts the slip away', pgGone(), 'still over the text');
       var pgBoxWas = pgBox();
       tapOn(PW, pgText, 'touch');
-      t.check('a tap on the text brings them back', !pgGone(), 'still hidden');
+      t.check('a tap on the text brings it back', !pgGone(), 'still hidden');
       t.eq('without touching the page', [pgBox(), pgLeft()].join(), [pgBoxWas, turned].join());
       tapOn(PW, pgText, 'touch');
-      t.check('and another puts them away', pgGone(), 'still showing');
+      t.check('and another puts it away', pgGone(), 'still showing');
       var pgLink = PD.createElement('a');
       pgLink.setAttribute('href', 'https://example.com/');
       pgText.appendChild(pgLink);
       tapOn(PW, pgLink, 'touch');
-      t.check('a tap that follows a link is not one', pgGone(), 'the bars came out');
+      t.check('a tap that follows a link is not one', pgGone(), 'the slip came out');
       pgLink.remove();
       tapOn(PW, pgText, 'touch');
       PD.getElementById('next').click();
       await wait(300);
-      t.check('and the button on the bar does not send the bar away', !pgGone(), 'gone');
+      t.check('and the button on the slip does not send the slip away', !pgGone(), 'gone');
       PD.getElementById('prev').click();
       await wait(300);
 
@@ -1314,7 +1305,7 @@
       /* ---- the tallest panel on the shortest window ----
          Aa stood 544px tall when it held eleven controls. On a 560px screen it
          ran off the bottom with Vim 模式 past the edge and nothing could reach
-         it: it hangs off the bar, the bar does not scroll here, and while
+         it: the window does not move, and while
          paginating nothing scrolls at all. It needs a ceiling and a scroll of
          its own.
 
@@ -1345,8 +1336,8 @@
       t.check('and its last control can be scrolled to',
               lastCtl.height > 0 && lastCtl.bottom <= SW.innerHeight + 1 && lastCtl.top >= 0,
               'bottom ' + Math.round(lastCtl.bottom) + ' of ' + SW.innerHeight);
-      /* Inside the screen was not enough: the bar at the foot lay over the
-         panel's last row, which is the language. */
+      /* Inside the screen was not enough: the bar that was once at the foot lay
+         over the panel's last row, which is the language. */
       var langAt = px(SD.getElementById('lang'));
       t.eq('nothing lies over the very last',
            (SD.elementFromPoint(langAt.left + langAt.width / 2, langAt.top + langAt.height / 2) || {}).id, 'lang');
@@ -1369,18 +1360,14 @@
       short.remove();
 
       /* ---- bookmarks ----
-         The word 書籤 on the bar cost the title 56px on a phone and all of it
-         at 320px, so below the breakpoint the button wears a glyph instead.
-         The text stays in the element and only its size goes, so what a screen
-         reader announces is unchanged -- asserted here, because a CSS trick
-         that quietly removed the name would be worse than the wasted width. */
+         A ribbon with its word under it, first among the contents' own rows. */
       var bmBar = LD.getElementById('toggleBookmark');
-      t.eq('the bookmark button is on the bar', !!bmBar, true);
+      t.eq('the bookmark button is with the contents',
+           LD.getElementById('contents').contains(bmBar), true);
       t.eq('and starts unpressed', bmBar.getAttribute('aria-pressed'), 'false');
-      /* The desktop half. It was wrong here too -- by less, which is why it
-         went unreported: 4px across and 3.2px down. */
+      LD.getElementById('toggleContents').click();
+      await checkMarkFits(t, LD, 'toggleContents', 'the contents mark', '');
       await checkMarkFits(t, LD, 'toggleBookmark', 'the ribbon', '');
-      await checkMarkFits(t, LD, 'toggleSidebar', 'the contents mark', '');
       await checkMarkFits(t, LD, 'toggleShelf', 'the shelf mark', '');
       await checkMarkFits(t, LD, 'docBtn', 'the document mark', '');
 
@@ -1389,11 +1376,11 @@
          mean towards the odd one, so a mark 6.8% lighter than its heaviest
          neighbour sits only 3.9% off the average and slips under any tolerance
          loose enough to allow the ribbon's own 2.7%. */
-      var weights = ['toggleShelf', 'toggleSidebar', 'toggleBookmark', 'docBtn']
+      var weights = ['toggleShelf', 'toggleContents', 'toggleBookmark', 'docBtn', 'prev', 'next', 'back']
         .map(function (id) { return markWeight(LD, id); });
       var spread = weights.every(function (w) { return w; })
         ? Math.max.apply(null, weights) / Math.min.apply(null, weights) : 0;
-      t.check('the three marks are drawn at one weight',
+      t.check('the marks are drawn at one weight',
               spread && spread < 1.04,
               weights.map(function (w) { return w === null ? '?' : w.toFixed(3); }).join(', ') +
               ' -- stroke times the fraction of the line each is drawn at, ' +
@@ -1414,6 +1401,9 @@
       bmBar.click();
       await wait(120);
       t.eq('pressing it marks the spot', bmBar.getAttribute('aria-pressed'), 'true');
+      t.eq('its word becomes what the next press would do', bmBar.textContent.trim(), '移除書籤');
+      t.check('and the window stays, with the bookmark in it',
+              LD.defaultView.App.ui.contentsOpen() && px(LD.querySelector('.bookmark-row')).height > 0, 'gone');
       /* The press says so on the status line, which used to sit between the
          page buttons and take its width from them: 已加入書籤 moved both 31px,
          and moved them back when it cleared. */
@@ -1422,7 +1412,7 @@
       t.eq('without moving the page buttons', pagerAt(), pagerBefore);
 
       /* The button is a ribbon, and the ribbon is DRAWN. Characters were tried
-         on this bar and reverted: ≡ ▤ ⇩ sit in ranges the CJK fonts also
+         for these marks and reverted: ≡ ▤ ⇩ sit in ranges the CJK fonts also
          cover, so font fallback -- chosen by LANGUAGE -- rendered them
          full-width on a device whose interface font lacked one, and no
          measurement taken here could see it. A mask takes no font, so the
@@ -1563,92 +1553,34 @@
       var keptLang = await mount(DESKTOP, 800);
       await loadBook(keptLang);
       t.eq('a remembered language opens in it',
-           keptLang.contentDocument.getElementById('toggleShelf').getAttribute('aria-label'), 'Shelf');
+           keptLang.contentDocument.getElementById('toggleShelf').textContent.trim(), 'Shelf');
       keptLang.remove();
       window.localStorage.removeItem('epub-tc:lang');
 
       /* English labels run longer than Chinese ones, and the tightest place for
-         that is the pager on a phone: "← Previous chapter" wrapped to two lines
-         and took the strip from 55px to 78px, spending height this layout went
-         to real trouble to win back. Asserted with room in the threshold,
-         because CI renders with a different font set than any desktop -- what
-         must not happen is a SECOND LINE, which costs about 23px, and no
-         plausible font moves a single row that far. */
-      var enPhone = await mount(PHONE, 812);
+         that is the three at the head of the contents, a third of a phone wide
+         each. Marked as well as unmarked, since the word changes. */
+      var enPhone = await mount(320, 700);
       await loadBook(enPhone);
       var ep = enPhone.contentDocument;
+      ep.getElementById('toggleContents').click();
+      var tilesFit = function () {
+        return Array.prototype.filter.call(ep.querySelectorAll('.tools button'), function (b) {
+          var word = px(b.querySelector('span')), box = px(b);
+          return word.width <= 0 || word.left < box.left || word.right > box.right || word.height > 24;
+        }).map(function (b) { return b.textContent.trim(); }).join();
+      };
+      t.eq('three words fit under their marks at 320px', tilesFit(), '');
+      ep.getElementById('toggleBookmark').click();
+      await wait(120);
+      t.eq('and once the spot is marked', tilesFit(), '');
       ep.getElementById('lang').click();
       await wait(400);
-      /* The bar must stay on ONE row with the bookmark button on it, and the
-         title must keep some width. Measured when the button was added: spelled
-         out as 書籤 it took the title from 90px to 34px on this screen, and the
-         glyph gives most of that back. The title is what tells you which book
-         you are in, and this bar was trimmed to the controls that earn their
-         width precisely so it could have some. */
-      var epBar = ep.getElementById('topbar');
-      function barRows() {
-        var tops = {};
-        Array.prototype.forEach.call(epBar.querySelectorAll(':scope > button'),
-          function (b) { tops[Math.round(px(b).top)] = 1; });
-        return Object.keys(tops).length;
-      }
-      /* Words with words, glyphs with glyphs. The bookmark button was gated on
-         its own rather than with the other three, so between 421 and 700px in
-         CHINESE it was the one glyph in a row of word buttons -- a small
-         ribbon in a box two thirds the width of its neighbours, which reads as
-         an empty button. English never showed it, because at those widths its
-         neighbours are glyphs too. Asserted as "no button is much narrower
-         than the widest of them", which is the thing you actually see. */
-      t.eq('the phone bar stays on one row in English', barRows(), 1);
-
-      /* An English label is three or four times the width of the two characters
-         saying the same thing, and this bar has five of them: the title was
-         down to 15px here before there was even a bookmark button, and to
-         nothing after. Contents, Shelf and Export wear glyphs in English for
-         that reason, which is why the title can be asserted in BOTH languages
-         now rather than only in the one the bar was laid out for. */
-      /* No title assertion in English, and that is a known cost rather than an
-         oversight. Five English labels plus 書籤 leave nothing for it on a
-         375px screen -- it was 15px before the bookmark button existed and is
-         0 with it. Glyphs bought it back and were reverted: on a device whose
-         interface font lacks one of the characters, the CJK fallback drew it
-         full-width and the icons sat in visibly empty buttons. Words are wrong
-         about the title; glyphs were wrong about the icons. The bar not
-         WRAPPING is the invariant either way, and that is what is asserted. */
-
-      ep.getElementById('lang').click();
-      await wait(400);
-      t.eq('and on one row in Chinese', barRows(), 1);
-      /* Chinese keeps some, its labels being two characters rather than words.
-         Low threshold on purpose: this records what the layout actually gives
-         a phone, so a future change that takes the rest of it fails here. */
-      t.check('where the title still gets a little room',
-              px(ep.getElementById('bookTitle')).width >= 25,
-              Math.round(px(ep.getElementById('bookTitle')).width) + 'px of title left');
-      /* Chinese wears the glyphs here too. 書架 and 目錄 DO fit at 375px where
-         Shelf and Contents do not -- but fitting left the title 47px, about
-         two characters of the book you are reading, and glyphs take it to 92,
-         more than this bar ever gave it. */
-      ep.getElementById('lang').click();
-      await wait(400);
-
-      t.eq('the phone pager speaks English', ep.getElementById('next').textContent,
-           'Chapter →');
-      /* The readout has to be the widest a real book produces, or this proves
-         nothing: the two-chapter fixture renders "1 / 2 · 0%", some 40px narrower
-         than a long book's, and leaves room the phone does not have. The first
-         version of this test passed with labels that demonstrably wrap, for
-         exactly that reason. */
-      ep.getElementById('position').textContent = '123 / 456 · 100%';
-      void ep.getElementById('prev').offsetHeight;
-      t.check('and still fits on one row',
-              px(ep.querySelector('.pager')).height < 66,
-              Math.round(px(ep.querySelector('.pager')).height) + 'px tall');
-      ['prev', 'next'].forEach(function (id) {
-        t.check('the ' + id + ' button does not wrap',
-                px(ep.getElementById(id)).height < 56,
-                Math.round(px(ep.getElementById(id)).height) + 'px tall');
-      });
+      ep.getElementById('toggleContents').click();
+      t.eq('and in English', tilesFit(), '');
+      ep.getElementById('toggleBookmark').click();
+      await wait(120);
+      t.eq('both ways', tilesFit(), '');
       enPhone.remove();
       window.localStorage.removeItem('epub-tc:lang');
 
@@ -1661,28 +1593,27 @@
       late.width = 1200;
       await wait(200);
       t.check('widening a frame that started narrow leaves the contents closed',
-              !late.contentWindow.App.ui.drawerOpen(), 'open');
-      late.contentDocument.getElementById('toggleSidebar').click();
+              !late.contentWindow.App.ui.contentsOpen(), 'open');
+      late.contentDocument.getElementById('toggleContents').click();
       await wait(60);
       t.check('and one press away',
-              late.contentDocument.getElementById('sidebar').getBoundingClientRect().width > 200,
-              Math.round(late.contentDocument.getElementById('sidebar').getBoundingClientRect().width) + 'px');
+              late.contentDocument.getElementById('contents').getBoundingClientRect().width > 200,
+              Math.round(late.contentDocument.getElementById('contents').getBoundingClientRect().width) + 'px');
       late.remove();
 
       /* ---- what a re-render does to a phone ----
-         The strips tuck on a downward scroll, and putting the reader back
+         The slip tucks on a downward scroll, and putting the reader back
          where they were IS a downward scroll as far as the browser is
          concerned. A frame of its own, since this one reopens books. */
       var re = await mount(PHONE, 812);
       var RW = await loadBook(re);
       var RD = re.contentDocument;
-      var rBar = RD.getElementById('topbar');
+      var rSlip = RD.getElementById('slip');
       var rNote = RD.getElementById('originalBanner');
       var rTop = function () { return RD.scrollingElement.scrollTop; };
-      var tucked = function () { return rBar.classList.contains('tucked'); };
+      var tucked = function () { return rSlip.classList.contains('tucked'); };
       var press = async function (id) { RD.getElementById(id).click(); await wait(200); };
-      /* The words a reader has their eye on: the first block showing below
-         whatever is across the top. */
+      /* The words a reader has their eye on: the first block wholly showing. */
       var rBlocks = function () {
         return Array.prototype.slice.call(RW.App.ui.current.reader.content.children);
       };
@@ -1694,32 +1625,33 @@
 
       RW.scrollTo(0, 700); await wait(120);
       RW.scrollTo(0, 600); await wait(120);
-      t.check('part way through with the bars out', rTop() > 500 && !tucked(),
+      t.check('part way through with the slip out', rTop() > 500 && !tucked(),
               'at ' + rTop() + (tucked() ? ', tucked' : ''));
       await press('toggleMarks');
-      t.check('showing the marks there keeps the bars', !tucked(), 'the bars went');
+      t.check('showing the marks there keeps the slip', !tucked(), 'the slip went');
       t.check('and the place', Math.abs(rTop() - 600) < 4, 'moved to ' + rTop());
       await press('toggleMarks');
 
-      /* The notice over the original text. It lay under the fixed bar at the
+      /* The notice over the original text. It lay under a fixed bar at the
          head of a chapter and had scrolled away everywhere else. */
-      var eye = rBlocks().findIndex(function (b) { return px(b).top >= px(rBar).bottom; });
+      var eye = rBlocks().findIndex(function (b) { return px(b).top >= 0; });
       var eyeAt = px(rBlocks()[eye]).top;
       await press('toggleSource');
       var noteAt = px(rNote);
-      t.check('the original text says so, just under the bar',
-              noteAt.height > 0 && Math.abs(noteAt.top - px(rBar).bottom) < 2,
-              'notice at ' + Math.round(noteAt.top) + ', bar ends at ' + Math.round(px(rBar).bottom));
-      t.check('with the bars still there', !tucked(), 'the bars went');
+      t.check('the original text says so, across the top',
+              noteAt.height > 0 && Math.abs(noteAt.top) < 2, 'notice at ' + Math.round(noteAt.top));
+      t.check('and stops short of the spine', noteAt.right <= px(RD.getElementById('spine')).left,
+              'to ' + noteAt.right);
+      t.check('with the slip still there', !tucked(), 'the slip went');
       t.check('and the line you were on below it',
               px(rBlocks()[eye]).top >= noteAt.bottom - 1,
               'line at ' + Math.round(px(rBlocks()[eye]).top) + ', notice ends at ' + Math.round(noteAt.bottom));
       RW.scrollTo(0, 800); await wait(120);
-      t.check('it leaves with the bar', tucked() && px(rNote).bottom <= 0,
+      t.check('it leaves with the slip', tucked() && px(rNote).bottom <= 0,
               'notice still ends at ' + Math.round(px(rNote).bottom));
       RW.scrollTo(0, 600); await wait(120);
       t.check('and comes back with it',
-              !tucked() && Math.abs(px(rNote).top - px(rBar).bottom) < 2,
+              !tucked() && Math.abs(px(rNote).top) < 2,
               'notice at ' + Math.round(px(rNote).top));
       await press('toggleSource');
       /* Within a line: a position in the gap between two paragraphs is put
@@ -1730,10 +1662,7 @@
 
       RW.scrollTo(0, 0); await wait(120);
       await press('toggleSource');
-      t.check('at the head of a chapter the notice is clear of the bar too',
-              px(rNote).top >= px(rBar).bottom - 1 && !tucked(),
-              'notice at ' + Math.round(px(rNote).top));
-      t.check('and of the text', px(rBlocks()[0]).top >= px(rNote).bottom,
+      t.check('at the head of a chapter it is clear of the text', !tucked() && px(rBlocks()[0]).top >= px(rNote).bottom,
               'text at ' + Math.round(px(rBlocks()[0]).top));
       await press('toggleSource');
 
@@ -1744,7 +1673,7 @@
       RW.scrollTo(0, 600); await wait(600);
       await RW.App.ui.loadBuffer(RW.sameBook, 'm.epub'); await wait(300);
       t.check('a reopened book is where you left it', Math.abs(rTop() - 600) < 4, 'at ' + rTop());
-      t.check('with the bars showing', !tucked(), 'nothing but text on the screen');
+      t.check('with the slip showing', !tucked(), 'nothing but text on the screen');
 
       RW.scrollTo(0, RD.documentElement.scrollHeight); await wait(600);
       var rEnd = rTop();
@@ -1766,45 +1695,47 @@
             'and the target in the language the interface now speaks');
       await press('lang');
 
-      /* ---- the bars on a desktop ----
-         They lie over the page and leave it alone: away while the mouse is on
-         the text, back when it nears an edge. */
+      /* ---- the slip on a desktop ----
+         It lies over the page and leaves it alone: away while the mouse is on
+         the text, back when it nears the bottom. */
       var ba = await mount(DESKTOP, 800);
       var BW = await loadBook(ba), BD = ba.contentDocument;
-      var bBar = BD.getElementById('topbar'), bView = BD.getElementById('viewer');
-      var bGone = function () {
-        var both = [bBar, BD.querySelector('.pager')].map(function (b) { return b.classList.contains('tucked'); });
-        return both[0] === both[1] ? both[0] : 'one of them';
-      };
+      var bSlip = BD.getElementById('slip'), bView = BD.getElementById('viewer');
+      var bGone = function () { return bSlip.classList.contains('tucked'); };
       var bLine = function () {
         var r = px(BD.querySelector('.reader-mount').shadowRoot.querySelector('p'));
         return [r.left, r.top, r.width].join();
       };
-      t.eq('a book opens with the bars out', bGone(), false);
-      t.check('and its first line clear of them',
-              px(BW.App.ui.current.reader.content.children[0]).top >= px(bBar).bottom, 'under the bar');
+      t.eq('a book opens with the slip out', bGone(), false);
       var bWas = bLine();
       pointAt(BW, 400);
-      t.eq('with the mouse on the text they go', bGone(), true);
+      t.eq('with the mouse on the text it goes', bGone(), true);
       t.eq('and no line moves', bLine(), bWas);
+      pointAt(BW, 10);
+      t.eq('the top edge, where nothing lives, does not call it', bGone(), true);
       pointAt(BW, 790);
-      t.eq('near the bottom edge they come back', bGone(), false);
+      t.eq('near the bottom edge it comes back', bGone(), false);
+      /* It stands taller than the strip that calls it. */
+      BD.getElementById('aaBtn').dispatchEvent(new BW.PointerEvent('pointermove', {
+        clientX: 700, clientY: Math.ceil(px(bSlip).top) + 1, pointerType: 'mouse', bubbles: true }));
+      t.check('and stays while the mouse is on any part of it',
+              !bGone() && px(bSlip).top + 1 < BW.innerHeight - 60, bGone() ? 'went' : 'proves nothing');
       t.eq('over the text, not above it', bLine(), bWas);
       t.eq('without fullscreen or pages', BW.App.ui.focusOn() + ' ' + BW.App.ui.current.reader.scrollerKind(),
            'false element');
       BD.getElementById('aaBtn').click();
       pointAt(BW, 400);
-      t.eq('an open panel keeps them', bGone(), false);
+      t.eq('an open window keeps it', bGone(), false);
       BD.getElementById('aaBtn').click();
       bView.scrollTop = 500; await wait(120);
-      t.eq('and scrolling on sends them away', bGone(), true);
+      t.eq('and scrolling on sends it away', bGone(), true);
       /* A tablet is this wide and has no pointer to bring near an edge. */
-      pointAt(BW, 10, 'touch');
+      pointAt(BW, 790, 'touch');
       t.eq('a finger near the edge is not a mouse there', bGone(), true);
       tapOn(BW, bView.querySelector('.reader-mount').shadowRoot.querySelector('p'), 'touch');
-      t.eq('a finger taps for them', bGone(), false);
+      t.eq('a finger taps for it', bGone(), false);
       bView.scrollTop = 900; await wait(120);
-      t.eq('and scrolls them away', bGone(), true);
+      t.eq('and scrolls it away', bGone(), true);
       bView.scrollTop = 700; await wait(600);
       t.eq('or back', bGone(), false);
       var bAt = bView.scrollTop;
@@ -1813,8 +1744,8 @@
               Math.abs(bView.scrollTop - bAt) < 24, bAt + ' then ' + bView.scrollTop);
       var bPlace = BW.App.ui.current.reader.captureAnchor();
       var bBlock = px(BW.App.ui.current.reader.content.children[bPlace.index]);
-      t.check('and the line you were on is below the bar, not behind it',
-              !bGone() && bBlock.top + bPlace.fraction * bBlock.height >= px(bBar).bottom - 1,
+      t.check('and the line you were on has air above it',
+              !bGone() && bBlock.top + bPlace.fraction * bBlock.height >= 11,
               'at ' + Math.round(bBlock.top + bPlace.fraction * bBlock.height));
 
       /* The end of a chapter, where there is no page left to scroll. */
@@ -1870,27 +1801,20 @@
       await inMargin();
       t.check('the next one does', bPage() !== pageWas, 'still on ' + bPage());
       BD.getElementById('togglePaged').click(); await wait(300);
-      [['aaBtn', 'aaPanel'], ['docBtn', 'docPanel'], ['toggleShelf', 'shelfPanel']].forEach(function (p) {
+      WINDOWS.forEach(function (p) {
         BD.getElementById(p[0]).click();
         var opened = bOpen(p[1]);
         BD.dispatchEvent(new BW.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         t.check('Esc closes ' + p[1], opened && !bOpen(p[1]), opened ? 'still open' : 'never opened');
       });
 
-      /* Dragging a selection down to the last line is not asking for the bar. */
+      /* Dragging a selection down to the last line is not asking for the slip. */
       pointAt(BW, 400);
       BD.dispatchEvent(new BW.PointerEvent('pointermove', {
         clientX: 600, clientY: 790, pointerType: 'mouse', buttons: 1, bubbles: true }));
-      t.eq('a selection dragged to the edge does not bring the bars', bGone(), true);
+      t.eq('a selection dragged to the edge does not bring the slip', bGone(), true);
       pointAt(BW, 790); await wait(260);
       t.eq('the same edge without the button down does', bGone(), false);
-
-      BD.getElementById('toggleReport').click();
-      t.check('the report stands clear of the buttons under it',
-              px(BD.getElementById('reportPanel')).bottom <= px(BD.querySelector('.pager')).top,
-              Math.round(px(BD.getElementById('reportPanel')).bottom) + ' over ' +
-              Math.round(px(BD.querySelector('.pager')).top));
-      BD.getElementById('reportClose').click();
 
       /* ---- one place, one row ----
          Several entries may point into the same document. All of them were
@@ -2018,20 +1942,11 @@
         return sides.every(function (s) { return rulesFor(sel).indexOf('safe-area-inset-' + s) >= 0; });
       };
       t.eq('nothing sits under the notch of a phone held sideways',
-           [['.viewer', ['left', 'right']], ['.landing', ['left', 'right']], ['.shelf-panel', ['left']],
-            ['.bar-panel', ['right']], ['.report', ['right']]]
+           [['.viewer', ['left']], ['.landing', ['left', 'right']], [':root', ['right', 'top', 'bottom']]]
              .filter(function (p) { return !clear(p[0], p[1]); }).map(function (p) { return p[0]; }).join(), '');
-      t.has(rulesFor('.sidebar', 'prefers-reduced-motion'), 'none',
-            'the drawer does not slide for someone who asked for less motion');
-
-      /* Closed, the drawer is parked off the left edge with every link in it.
-         Tab went through all of them on the way to the pager. */
-      if (sidebar.classList.contains('open')) backdrop.click();
-      await wait(300);
-      t.eq('the closed drawer cannot be tabbed into', W.getComputedStyle(sidebar).visibility, 'hidden');
-      D.getElementById('toggleSidebar').click(); await wait(300);
-      t.eq('and the open one can', W.getComputedStyle(sidebar).visibility, 'visible');
-      backdrop.click(); await wait(300);
+      t.has(rulesFor(':root', 'max-width'), 'safe-area-inset-right', 'nor the narrower spine of a phone');
+      t.has(rulesFor('.slip', 'prefers-reduced-motion'), 'none',
+            'the slip does not slide for someone who asked for less motion');
 
       /* ---- a finger, not a mouse ----
          This harness has a mouse, so the rules a touch screen gets are lifted

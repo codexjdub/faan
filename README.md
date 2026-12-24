@@ -17,8 +17,9 @@ uploaded, wherever you run it.
   and typefaces chosen for the script the book is written in
 - Reading settings that stay put: size, leading, line width, alignment — the
   width per script, since 38em is 38 Chinese characters but 81 Latin ones
-- Nothing on the page but the book: the bars slide away as you read, and come
-  back when the mouse nears an edge, or on a phone when you scroll up
+- Nothing on the page but the book: a stitched spine down the edge, with a
+  blossom at your place, and one small slip of buttons that slides away as you
+  read. It comes back when the mouse nears the bottom, or when you scroll up
 - Turn pages instead of scrolling, on a phone as much as a desktop; and a focus
   mode that goes fullscreen, which is desktop only
 - Quotes shown and exported as 「 」, with a switch to leave them as they were

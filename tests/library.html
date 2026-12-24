@@ -229,9 +229,6 @@
       var titles = function () { return rows().map(function (r) { return r.querySelector('.t').textContent; }); };
       var panel = function () { return D.getElementById('shelfPanel'); };
 
-      /* The shelf is its own control on the bar, not a tab inside the table of
-         contents: "which book" and "where in this book" are different
-         questions, and nesting one inside the other hid the first. */
       /* Labels come from one table: the markup carries keys and apply() fills
          them, so a second language is a column rather than a hunt. */
       var keyed = D.querySelectorAll('[data-i18n], [data-i18n-title], [data-i18n-label]');
@@ -239,7 +236,7 @@
       t.check('and every one of them was filled in',
               Array.prototype.every.call(keyed, function (node) {
                 /* Three kinds of key, and one node may carry two: a mark on the
-                   bar has a title and a label and no text at all. */
+                   slip has a title and a label and no text at all. */
                 var key = node.getAttribute('data-i18n');
                 if (key) {
                   var shown = node.textContent.trim();
@@ -250,18 +247,25 @@
                 return true;
               }), 'a key was left showing');
 
-      /* The four marks carry no word at all. It moved to aria-label, so a name
-         kept for a screen reader is not also a box in the layout: on iOS a
+      /* The marks on the slip carry no word at all. It is in aria-label, so a
+         name kept for a screen reader is not also a box in the layout: on iOS a
          zeroed font size is not a promise -- text inflates to a minimum, and
          an inflated label sits AFTER the mark, which is a gap on its right and
          nowhere else. Reported twice from a phone, reproducible on no desktop
          engine, because text autosizing is not something a desktop engine
          does. */
-      ['toggleShelf', 'toggleSidebar', 'toggleBookmark', 'docBtn'].forEach(function (id) {
+      ['toggleContents', 'back', 'prev', 'next'].forEach(function (id) {
         var marked = D.getElementById(id);
         t.eq(id + ' carries no text that could inflate', marked.textContent.trim(), '');
         t.check(id + ' is still named for a screen reader',
                 !!marked.getAttribute('aria-label'), 'no accessible name');
+      });
+      /* With the room for a word, the word is there to be seen, and is the
+         name: a second one in aria-label could only come to disagree. */
+      ['toggleShelf', 'toggleBookmark', 'docBtn'].forEach(function (id) {
+        var tile = D.getElementById(id);
+        t.check(id + ' shows its name', tile.textContent.trim() && !tile.hasAttribute('aria-label'),
+                tile.textContent.trim() || 'no word');
       });
 
       /* The number beside "books stored" has to BE the books. It used to come
@@ -283,7 +287,7 @@
               stored.length === 2 && sum > 0 && note.indexOf(expect) >= 0,
               stored.length + ' book(s), expected ' + expect + ', note: ' + note);
 
-      /* The contents list outruns the sidebar on any real book, so it has to
+      /* The contents list outruns its window on any real book, so it has to
          follow the reader -- opening 目錄 at chapter 31 used to show the start
          of the book. `nearest` is what keeps it civil: an entry already on
          screen must not move when the highlight lands on it. */
@@ -296,8 +300,8 @@
         link.textContent = '第' + ti + '章';
         tocEl.appendChild(link);
       }
-      var sideEl = D.getElementById('sidebar');
-      D.getElementById('toggleSidebar').click();
+      var sideEl = D.getElementById('lists');
+      D.getElementById('toggleContents').click();
       t.check('the contents list is long enough to scroll',
               sideEl.scrollHeight > sideEl.clientHeight, 'not scrollable');
 
@@ -309,7 +313,7 @@
          to 目錄 or 書架 and the letter-spacing only pushes two characters
          apart; both headings lost the treatment together, having drifted
          apart once already when only one of them was fixed. */
-      ['#library h2', '.sidebar h2'].forEach(function (sel) {
+      ['#library h2', '.contents h2'].forEach(function (sel) {
         var heading = D.querySelector(sel);
         t.eq(sel + ' is not shouted in an English style',
              heading ? W.getComputedStyle(heading).textTransform : '(missing)', 'none');
@@ -317,7 +321,7 @@
 
       /* A heading starts where the words of its list start, not where the
          rows' highlight does. */
-      var tocHead = D.querySelector('#sidebar > h2');
+      var tocHead = D.querySelector('#lists > h2');
       var tocRow = tocEl.querySelector('a');
       var wordsAt = tocRow.getBoundingClientRect().left +
                     parseFloat(W.getComputedStyle(tocRow).paddingLeft);
@@ -346,33 +350,60 @@
       t.check('which meant scrolling the list', sideEl.scrollTop > 0,
               String(sideEl.scrollTop));
 
+      var tools = D.querySelector('.tools').getBoundingClientRect();
+      var windowBox = D.getElementById('contents').getBoundingClientRect();
+      t.check('and leaves the three buttons above it where they were',
+              tools.top >= windowBox.top && tools.bottom <= sideBox.top + 1 && windowBox.top >= 0,
+              'buttons ' + tools.top + ' to ' + tools.bottom + ', list from ' + sideBox.top);
+
       var restingAt = sideEl.scrollTop;
       W.App.ui.highlightToc('chapter-55');
       await wait(80);
       t.eq('re-marking an entry already on screen moves nothing',
            sideEl.scrollTop, restingAt);
 
-      /* The bar's top border is a second rendering of the figure beside it, so
-         what matters is that they agree -- pinning a width would only measure
-         this machine. Within a point, because the text is rounded to a whole
-         percent and the border is not. */
-      var readVar = D.querySelector('.pager').style.getPropertyValue('--read');
-      var shownPct = /(\d+)%/.exec(D.getElementById('position').textContent);
-      t.check('the pager carries a read fraction', /%$/.test(readVar), readVar || '(unset)');
-      t.check('and it agrees with the percentage printed beside it',
-              !!shownPct && Math.abs(parseFloat(readVar) - Number(shownPct[1])) <= 1,
-              readVar + ' vs ' + (shownPct ? shownPct[1] + '%' : 'no percentage shown'));
+      /* Going back up the list, past bookmarks pinned over the head of it. */
+      var pinned = D.getElementById('bookmarks'), pinnedWas = pinned.className;
+      pinned.classList.remove('hidden');
+      pinned.style.height = '120px';
+      W.App.ui.highlightToc('chapter-20');
+      await wait(80);
+      var backAt = tocEl.querySelector('a.current').getBoundingClientRect();
+      t.check('a chapter further up is brought out from under the bookmarks',
+              backAt.top >= pinned.getBoundingClientRect().bottom - 1 && sideEl.scrollTop < restingAt,
+              'row at ' + backAt.top + ', bookmarks to ' + pinned.getBoundingClientRect().bottom);
+      pinned.style.height = '';
+      pinned.className = pinnedWas;
 
-      t.check('the bar carries a shelf button', !!D.getElementById('toggleShelf'), 'missing');
-      t.eq('it is the first control on the bar',
-           D.querySelector('.topbar button').id, 'toggleShelf');
+      /* The blossom is a picture of a figure, and the label is the figure, so
+         what matters is that they agree. Within a point, because the words are
+         rounded to a whole percent and the place is not. */
+      var spine = D.getElementById('spine');
+      W.App.ui.current.reader.scrollToEnd ? W.App.ui.current.reader.scrollToEnd() : (D.getElementById('viewer').scrollTop = 1e6);
+      await wait(200);
+      var readVar = spine.style.getPropertyValue('--read');
+      var saidPct = /(\d+)%/.exec(spine.getAttribute('aria-label'));
+      t.check('the spine carries how far you have read', /%$/.test(readVar), readVar || '(unset)');
+      t.check('and it agrees with what a screen reader is told',
+              !!saidPct && Math.abs(parseFloat(readVar) - Number(saidPct[1])) <= 1,
+              readVar + ' vs ' + spine.getAttribute('aria-label'));
+      var run = spine.querySelector('.run').getBoundingClientRect();
+      var bloom = spine.querySelector('.blossom').getBoundingClientRect();
+      t.check('with the blossom at that place on the thread',
+              run.height > 0 && Math.abs((bloom.top + bloom.bottom) / 2 - run.top -
+                                         run.height * parseFloat(readVar) / 100) < 1,
+              'at ' + (bloom.top + bloom.bottom) / 2 + ' of ' + run.top + ' to ' + run.bottom);
+      t.eq('and not said a second time on the slip',
+           D.getElementById('slip').textContent.indexOf('%'), -1);
+
+      t.eq('the shelf comes first among the contents',
+           D.querySelector('.contents button').id, 'toggleShelf');
       t.check('the shelf starts closed', panel().classList.contains('hidden'), 'open at load');
 
       D.getElementById('toggleShelf').click();
       await wait(200);
       t.check('the button opens it', !panel().classList.contains('hidden'), 'did not open');
-      t.check('and the table of contents is untouched',
-              !D.getElementById('toc').classList.contains('hidden'), 'toc was hidden');
+      t.check('in place of the contents', !W.App.ui.contentsOpen(), 'both are open');
       t.eq('both books are on the shelf', rows().length, 2);
       t.check('the book being read is marked',
               rows().some(function (r) { return r.classList.contains('current'); }), 'none marked');
@@ -420,7 +451,7 @@
               !!libCovered && !!libBare, libRows.length + ' row(s)');
       if (libCovered && libBare) {
         /* The landing list is a shelf, not rows, so "lines up" means something
-           different here than it does in the drawer above: the two books are
+           different here than it does in the window above: the two books are
            in different grid cells and their titles are SUPPOSED to start at
            different x. What has to hold is the shelf line -- every cover slot,
            art or placeholder, the same height and ending at the same y, which
@@ -523,10 +554,10 @@
         drop.blur();
         libCovered.querySelector('.open').blur();
       }
-      /* The drawer is the other half of renderRows and must NOT have become a
+      /* The shelf opened while reading is the other half of renderRows and must NOT have become a
          shelf: it is a narrow panel for switching books, and a grid in it
          would be a worse list. */
-      t.eq('the drawer keeps its list',
+      t.eq('the one opened while reading keeps its list',
            W.getComputedStyle(D.getElementById('shelfList')).display, 'block');
       if (landingWasHidden) landing.classList.add('hidden');
 
@@ -729,22 +760,36 @@
 
       t.eq('every theme declares a full palette', palettes.length, 8);
 
-      /* The page number, once the bar has filled past it. Which colour it is
-         and how strong the fill is are both read out of the sheet. */
-      var ruleFor = function (sel) {
-        return Array.prototype.filter.call(sheet.cssRules, function (r) { return r.selectorText === sel; })[0];
-      };
-      var numberIn = /var\(--(\w+)\)/.exec(ruleFor('.pager .pos').style.color)[1];
-      var fill = parseFloat(ruleFor('.pager::before').style.opacity);
-      var faint = palettes.map(function (p) {
-        var under = '#' + [1, 3, 5].map(function (i) {
-          var v = parseInt(p.panel.substr(i, 2), 16) * (1 - fill) + parseInt(p.accent.substr(i, 2), 16) * fill;
-          return ('0' + Math.round(v).toString(16)).slice(-2);
+      /* The slip is a colour of its own, and everything on it is one colour
+         more. As drawn, in every theme there is to choose; the dark half of
+         系統 cannot be chosen from here, so that its colours are declared at
+         all is read out of the sheet. */
+      var themeNow = W.App.theme.current(), slipEl = D.getElementById('slip');
+      var asHex = function (rgb) {
+        return '#' + rgb.match(/\d+/g).slice(0, 3).map(function (v) {
+          return ('0' + Number(v).toString(16)).slice(-2);
         }).join('');
-        return { name: p.name, at: contrast(under, p[numberIn]) };
-      }).filter(function (x) { return !(x.at >= 4.5); });
-      t.eq('the page number reads on the filled part of the bar, in every theme',
-           faint.map(function (x) { return x.name + ' ' + x.at.toFixed(2); }).join(', '), '');
+      };
+      var faint = W.App.theme.THEMES.map(function (theme) {
+        W.App.theme.apply(theme.id);
+        var cs = W.getComputedStyle(slipEl), page = W.getComputedStyle(D.documentElement);
+        return { name: theme.id, text: contrast(asHex(cs.backgroundColor), asHex(cs.color)),
+                 page: contrast(asHex(cs.backgroundColor), page.getPropertyValue('--bg').trim()) };
+      });
+      W.App.theme.apply(themeNow);
+      t.eq('what is on the slip reads, in every theme',
+           faint.filter(function (x) { return !(x.text >= 4.5); })
+             .map(function (x) { return x.name + ' ' + x.text.toFixed(2); }).join(', '), '');
+      t.eq('and the slip stands out from the page under it',
+           faint.filter(function (x) { return !(x.page >= 3); })
+             .map(function (x) { return x.name + ' ' + x.page.toFixed(2); }).join(', '), '');
+      var darkSystem = '';
+      Array.prototype.forEach.call(sheet.cssRules, function (r) {
+        if (r.media && /prefers-color-scheme: dark/.test(r.media.mediaText)) {
+          Array.prototype.forEach.call(r.cssRules, function (q) { darkSystem += q.cssText; });
+        }
+      });
+      t.check('系統 has its own at night', /--slip:/.test(darkSystem) && /--slip-fg:/.test(darkSystem), 'none declared');
 
       /* 封面 paints the fine print ON the cover art, so its --muted has to
          survive the worst picture anyone could drop in: a pure white cover,
@@ -927,7 +972,7 @@
         /* The accent is text as well as fill: the current chapter is written
            in it, on --bg, and the button that is on, on --panel. */
         var accentLeast = Math.min(contrast(p.bg, p.accent), contrast(p.panel, p.accent));
-        t.check(p.name + ': the accent reads as text on the page and the bars',
+        t.check(p.name + ': the accent reads as text on the page and the panels',
                 accentLeast >= 4.5, 'accent at worst ' + accentLeast.toFixed(2));
       });
 
@@ -950,7 +995,7 @@
 
       /* The shelf keeps the title the rest of the app shows. It stored the
          original's, so a simplified book sat on the shelf as 头发与发展 while
-         the bar, the tab and the export all said 頭髮與發展. */
+         the tab and the export both said 頭髮與發展. */
       await W.App.ui.loadBuffer(await make('头发与发展', 3, 'urn:uuid:title-case', W.JSZip), 'title.epub');
       var shownTitle = W.App.ui.current.book && W.App.ui.current.book.metadata.title;
       var titleId = W.App.ui.current.book && W.App.library.idFor(W.App.ui.current.book);
@@ -959,7 +1004,7 @@
         await wait(100);
         kept = (await W.App.library.list()).filter(function (b) { return b.id === titleId; })[0];
       }
-      t.check('a simplified title is converted for the bar',
+      t.check('a simplified title is converted for the page',
               !!shownTitle && shownTitle !== '头发与发展', shownTitle || '(no book)');
       t.eq('and the shelf keeps that one', kept ? kept.title : '(not stored)', shownTitle);
 

@@ -794,7 +794,7 @@
 
       /* A caller that resizes the reading column on its way out must be able to
          hand over the position it read BEFORE resizing. Focus mode does exactly
-         that -- it reopens the sidebar and puts two strips back in the flow --
+         that -- it used to put two strips back in the flow --
          and the columns re-break against the new box the instant it happens, so
          an anchor taken afterwards describes pages nobody ever saw. */
       await reader.setPaged(true);

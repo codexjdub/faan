@@ -43,9 +43,7 @@
     /* The same 書架 the bar button names, because it is the same list: the
        landing page and the reader's shelf are one set of books in two sets of
        clothes. 你的書 named it as if it were something else. English says
-       Bookshelf here and Shelf on the bar -- the heading has room for the
-       whole word and the bar does not, where every label competes with the
-       title for width. */
+       Bookshelf here and Shelf on the button, a third of a phone wide. */
     'landing.books': ['書架', 'Bookshelf'],
     'landing.drm': ['有 DRM 保護的檔案無法轉換。圖片裡的文字也不會被轉換，' +
                     '報告會告訴你書中有沒有這樣的圖片。',
@@ -53,7 +51,7 @@
                     'cannot be converted either — the report will tell you if the book ' +
                     'contains any.'],
 
-    /* ---- the bar ---- */
+    /* ---- what the slip and the contents open ---- */
     'bar.shelf': ['書架', 'Shelf'],
     'bar.shelf.title': ['已存的書', 'Books saved on this device'],
     'bar.toc': ['目錄', 'Contents'],
@@ -61,7 +59,7 @@
     /* One name for the conversion and the export together, since they are one
        question: what this book is, and what you can take away. 轉換 named
        only the first half and 匯出 only the second, and neither could hold
-       both. The bar's button opens the panel; the one inside writes the file,
+       both. This button opens the window; the one inside writes the file,
        and names the format, so this label does not. */
     'bar.doc': ['文稿', 'Document'],
     'bar.doc.title': ['轉換與匯出', 'Conversion and export'],
@@ -116,10 +114,12 @@
     'panel.marks.show': ['顯示標記', 'Show marks'],
     'panel.marks.hide': ['隱藏標記', 'Hide marks'],
     'panel.report': ['轉換報告', 'Conversion report'],
-    'bar.bookmark': ['書籤', 'Bookmark'],
+    /* What the press will do, so the word changes once there is one here. */
+    'bar.bookmark': ['加書籤', 'Bookmark'],
+    'bar.bookmark.on': ['移除書籤', 'Remove'],
     'bar.bookmark.title': ['把讀到的地方記下來', 'Keep this spot'],
     'bar.bookmark.remove.title': ['移除這裡的書籤', 'Remove the bookmark here'],
-    'sidebar.bookmarks': ['書籤', 'Bookmarks'],
+    'contents.bookmarks': ['書籤', 'Bookmarks'],
     'bookmark.added': ['已加入書籤', 'Bookmark added'],
     'bookmark.removed': ['已移除書籤', 'Bookmark removed'],
     'bookmark.removeNamed': ['移除書籤：{label}', 'Remove bookmark: {label}'],
@@ -168,7 +168,7 @@
     'reader.source.converted': ['轉換後', 'Converted'],
     'reader.banner': ['正在顯示未轉換的原文，標記與更正暫時隱藏。',
                       'Showing the unconverted original. Marks and corrections are hidden.'],
-    'sidebar.toc': ['目錄', 'Contents'],
+    'contents.toc': ['目錄', 'Contents'],
     'toc.empty': ['這本書沒有目錄。', 'This book has no table of contents.'],
 
     /* ---- the shelf ---- */
@@ -195,24 +195,18 @@
     'library.yesterday': ['昨天', 'yesterday'],
     'library.days': ['{n} 天前', '{n} days ago'],
 
-    /* ---- the pager ---- */
-    'pager.back': ['↩ 返回', '↩ Back'],
-    /* Two parallel pairs, as in the Chinese: 上一章/下一章 against 上一頁/下一頁.
-       The English used to say "Previous" for one and "Page back" for the other,
-       blurring the very distinction the buttons exist to make.
-
-       The direction comes from the arrow and the unit from the word, which is
-       how the Chinese does it too -- 上一章 is three characters, not "previous
-       chapter". The English has to be as terse for the same reason. Measured on
-       a 375px phone against the widest position readout a long book produces,
-       "← Previous chapter" wrapped to two lines and took the pager from 55px to
-       78px; "← Prev chapter" wrapped as well. Only this fits every case. */
-    'pager.prev': ['← 上一章', '← Chapter'],
-    'pager.next': ['下一章 →', 'Chapter →'],
+    /* ---- the slip and the spine ---- */
+    /* Names for drawn marks: read out, and shown to a pointer that rests on
+       one. Nothing here has to fit anywhere. */
+    'pager.back': ['返回', 'Back'],
+    'pager.prev': ['上一章', 'Previous chapter'],
+    'pager.next': ['下一章', 'Next chapter'],
     /* Pages are a setting of their own, so the same two buttons turn pages
        wherever it is on -- in focus mode or out of it. */
-    'pager.prevPage': ['← 上一頁', '← Page'],
-    'pager.nextPage': ['下一頁 →', 'Page →'],
+    'pager.prevPage': ['上一頁', 'Previous page'],
+    'pager.nextPage': ['下一頁', 'Next page'],
+    /* The spine is a picture of this, and a picture needs saying. */
+    'spine.read': ['已讀 {pct}%', '{pct}% read'],
 
     /* ---- what the app is doing ---- */
     /* Delimited in both: 《》 in Chinese, quotes in English. Bare, a long title

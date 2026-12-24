@@ -47,161 +47,142 @@
       <p class="hint" id="drmNote" data-i18n="landing.drm">DRM-protected files cannot be
          converted. Text drawn inside images cannot be converted either — the report
          will tell you if the book contains any.</p>
-      <p class="hint build">v1.36.44</p>
+      <p class="hint build">v1.36.45</p>
     </div>
     <div id="error" class="error hidden"></div>
     <div id="status" class="status"></div>
   </div>
 
   <div id="chrome" class="hidden" style="display:contents">
-    <div class="topbar" id="topbar">
-      <button id="toggleShelf" type="button" aria-expanded="false"
-              aria-controls="shelfPanel" data-i18n-title="bar.shelf.title"
-              data-i18n-label="bar.shelf"></button>
-      <!-- A mark rather than the word, like the bookmark beside it. Its name is
-           the aria-label; the title repeats it for a pointer, from the same key
-           rather than a second phrase to keep in step. -->
-      <button id="toggleSidebar" type="button" aria-expanded="false"
-              aria-controls="sidebar" data-i18n-title="bar.toc"
+    <!-- The page's own ground, laid over the text in two places: under an
+         iPhone's clock, and behind the slip, where the last lines fade out. -->
+    <div class="ground cap" aria-hidden="true"></div>
+
+    <!-- The stitched spine from the icon. The thread is the book, and the
+         blossom is where you are in it. -->
+    <div class="spine" id="spine" role="img"><div class="run"><i class="blossom"></i></div></div>
+
+    <!-- The whole of the reader's chrome, at every width. What is wanted while
+         reading is on it; the rest is one press away, in the contents. -->
+    <div class="slip" id="slip">
+      <button id="toggleContents" class="mark" type="button" aria-expanded="false"
+              aria-controls="contents" data-i18n-title="bar.toc"
               data-i18n-label="bar.toc"></button>
-      <!-- Next to 目錄 because it belongs to the same question -- where am I,
-           and where do I want to get back to -- and because the list it adds
-           to lives in the panel 目錄 opens. On the bar rather than in a panel
-           because this one IS needed on sight: the whole gesture is "mark
-           this, now", and it is worth nothing behind two clicks. -->
-      <button id="toggleBookmark" type="button" aria-pressed="false"
-              data-i18n-title="bar.bookmark.title" data-i18n-label="bar.bookmark"></button>
-      <span class="title" id="bookTitle"></span>
-      <!-- Order follows the surfaces: 書架 and 目錄 open panels anchored to the
-           left edge, so they sit left of the title; Aa and 轉換 open panels
-           anchored right, so they sit right of it. With the title free to take
-           the slack, 目錄 had ended up 734px from the sidebar it opens.
-
-           Two groups rather than fifteen controls in a row: how the page looks,
-           and what the conversion did. At 1280px the flat bar wrapped to two
-           rows and left the title 77px. -->
-      <button id="aaBtn" class="grouped" type="button" aria-expanded="false"
+      <button id="back" class="mark" type="button" hidden
+              data-i18n-title="pager.back" data-i18n-label="pager.back"></button>
+      <button id="prev" class="mark" type="button"
+              data-i18n-title="pager.prev" data-i18n-label="pager.prev"></button>
+      <span class="pos" id="position"></span>
+      <button id="next" class="mark" type="button"
+              data-i18n-title="pager.next" data-i18n-label="pager.next"></button>
+      <button id="aaBtn" type="button" aria-expanded="false"
               aria-controls="aaPanel" data-i18n-title="bar.aa.title">Aa</button>
-      <!-- 文稿: one button where 轉換 and 匯出 were two. They are one question
-           asked twice -- which written form of this book am I reading, and can
-           I have a copy of it -- and splitting them put the answer on both
-           sides of the title while costing the bar a control at every width.
-           Six and a title did not fit 320px, so 匯出 used to leave the bar
-           there and come back as a second way in from the shelf. Five fit.
-
-           Not .primary any more: the emphasis belongs on the button that
-           writes the file, inside the panel, not on the way in. -->
-      <button id="docBtn" class="grouped" type="button" aria-expanded="false"
-              aria-controls="docPanel" data-i18n-title="bar.doc.title"
-              data-i18n-label="bar.doc"></button>
-
-      <div class="bar-panel hidden" id="aaPanel">
-        <h3 data-i18n="panel.sec.text">文字</h3>
-        <label><span data-i18n="panel.typeface.title">字體</span>
-          <select id="fontStyle"></select></label>
-        <div class="line"><span data-i18n="panel.size">字級</span>
-          <span class="steps">
-            <button id="fontSmaller" type="button" data-keep-open>A−</button>
-            <button id="fontBigger" type="button" data-keep-open>A+</button>
-          </span></div>
-        <label class="range"><span data-i18n="panel.leading">行距</span>
-          <input type="range" id="lineHeight" min="1.4" max="2.4" step="0.1"/></label>
-        <button id="toggleQuotes" class="switch" type="button" aria-pressed="true" data-keep-open
-                data-i18n="panel.punct">「」引號</button>
-
-        <h3 data-i18n="panel.sec.page">版面</h3>
-        <button id="togglePaged" class="switch" type="button" aria-pressed="false" data-keep-open
-                data-i18n-title="panel.paged.title" data-i18n="panel.paged">翻頁</button>
-        <label class="range measure"><span data-i18n="panel.measure">行寬</span>
-          <input type="range" id="measure" min="26" max="50" step="2"/></label>
-        <label><span data-i18n="panel.align.title">對齊方式</span>
-          <select id="align"></select></label>
-        <button id="toggleFocus" class="switch" type="button" aria-pressed="false"
-                data-i18n-title="panel.focus.title" data-i18n="panel.focus">專注閱讀</button>
-
-        <h3 data-i18n="landing.theme">主題</h3>
-        <div class="swatches" id="swatches" role="group"></div>
-
-        <div class="split"></div>
-        <button id="toggleVim" class="switch" type="button" aria-pressed="false"
-                data-i18n-title="panel.vim.title" data-i18n="panel.vim">Vim 模式</button>
-        <button id="lang" type="button"
-                data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
-      </div>
-
-      <!-- In reading order. Above the rule, what this book IS -- which form
-           it was converted to, whether you are looking at the original, what
-           was changed, and the report on it -- all of which you reach for
-           while reading. Below it, the file you take away, which you reach for
-           once, at the end. -->
-      <div class="bar-panel hidden" id="docPanel">
-        <label><span data-i18n="landing.convertTo">轉換為</span> <select id="presetTop"></select></label>
-        <button id="toggleSource" type="button" aria-pressed="false" data-i18n="reader.source.original">原文</button>
-        <button id="toggleMarks" type="button" aria-pressed="false" data-i18n="panel.marks.show">顯示標記</button>
-        <button id="toggleReport" type="button" data-i18n="panel.report">轉換報告</button>
-        <div class="split"></div>
-        <label><span data-i18n="panel.format.title">匯出格式</span> <select id="exportFormat"></select></label>
-        <button id="exportRun" class="primary" type="button" data-i18n="panel.export.run">匯出檔案</button>
-      </div>
-
-      <div class="shelf-panel hidden" id="shelfPanel">
-        <div id="shelfList"></div>
-        <p class="hint" id="shelfNote"></p>
-        <!-- The only click or keyboard route to the file picker once a book is
-             open: the landing page holds the dropzone, and it is hidden while
-             reading. Dropping a file on the window has always worked, but
-             nothing said so.
-
-             Anchored to the foot of the panel, which scrolls once there are
-             more than about six books: the list leads, because the shelf sorts
-             most-recent-first and that is usually what you came for, and the
-             action stays put instead of scrolling out of reach. -->
-        <div class="shelf-foot">
-          <button id="openNew" type="button" class="open-new" data-i18n="shelf.open">開啟新書…</button>
-          <p class="hint drag-hint for-mouse" data-i18n="shelf.drag">也可以把 EPUB 拖進視窗</p>
-        </div>
-      </div>
     </div>
+    <div class="ground fade" aria-hidden="true"></div>
 
-    <div id="originalBanner" class="originalBanner hidden" data-i18n="reader.banner">
-      正在顯示未轉換的原文，標記與更正暫時隱藏。
-    </div>
-
-    <div id="drawerBackdrop" class="drawer-backdrop hidden"></div>
-
-    <div class="main">
-      <aside id="sidebar" class="sidebar hidden">
+    <!-- Five windows, and they are the same window: one place, one width, one
+         open at a time. -->
+    <div class="window contents hidden" id="contents">
+      <!-- Outside the part that scrolls. The list follows the chapter you are
+           in, and at chapter 52 of 60 it would have taken these with it. -->
+      <div class="tools">
+        <button id="toggleShelf" class="mark" type="button" aria-expanded="false"
+                aria-controls="shelfPanel" data-i18n-title="bar.shelf.title"><span
+                data-i18n="bar.shelf">書架</span></button>
+        <button id="toggleBookmark" class="mark" type="button" aria-pressed="false"
+                data-i18n-title="bar.bookmark.title"><span id="bookmarkWord"
+                data-i18n="bar.bookmark">加書籤</span></button>
+        <!-- 文稿: one button where 轉換 and 匯出 were two. They are one question
+             asked twice: which written form of this book am I reading, and can
+             I have a copy of it. -->
+        <button id="docBtn" class="mark" type="button" aria-expanded="false"
+                aria-controls="docPanel" data-i18n-title="bar.doc.title"><span
+                data-i18n="bar.doc">文稿</span></button>
+      </div>
+      <div class="lists" id="lists">
         <!-- ABOVE the contents, and hidden until there is one. Underneath, it
-             was unreachable: measured on a 60-chapter book, the table of
-             contents ran 1823px in a 643px panel and put this section 1240px
-             below the fold, so finding a bookmark meant scrolling past every
-             chapter to reach the handful of places you had marked yourself.
-             A short list you made deliberately comes before a long one the
-             publisher made. Hidden while empty, so a reader who never makes
-             one still sees the contents first. -->
+             was unreachable: measured on a 60-chapter book, finding a bookmark
+             meant scrolling past every chapter to reach the handful of places
+             you had marked yourself. A short list you made deliberately comes
+             before a long one the publisher made. -->
         <section id="bookmarks" class="bookmarks hidden">
-          <h2 data-i18n="sidebar.bookmarks">書籤</h2>
+          <h2 data-i18n="contents.bookmarks">書籤</h2>
           <div id="bookmarkList"></div>
         </section>
-        <h2 data-i18n="sidebar.toc">目錄</h2>
+        <h2 data-i18n="contents.toc">目錄</h2>
         <nav id="toc" class="toc"></nav>
-      </aside>
-      <div id="viewer" class="viewer"></div>
+      </div>
     </div>
 
-    <div class="pager">
-      <button id="back" type="button" hidden data-i18n="pager.back">↩ 返回</button>
-      <button id="prev" type="button" data-i18n="pager.prev">← 上一章</button>
-      <span class="pos" id="position"></span>
-      <button id="next" type="button" data-i18n="pager.next">下一章 →</button>
+    <div class="window bar-panel hidden" id="aaPanel">
+      <h3 data-i18n="panel.sec.text">文字</h3>
+      <label><span data-i18n="panel.typeface.title">字體</span>
+        <select id="fontStyle"></select></label>
+      <div class="line"><span data-i18n="panel.size">字級</span>
+        <span class="steps">
+          <button id="fontSmaller" type="button" data-keep-open>A−</button>
+          <button id="fontBigger" type="button" data-keep-open>A+</button>
+        </span></div>
+      <label class="range"><span data-i18n="panel.leading">行距</span>
+        <input type="range" id="lineHeight" min="1.4" max="2.4" step="0.1"/></label>
+      <button id="toggleQuotes" class="switch" type="button" aria-pressed="true" data-keep-open
+              data-i18n="panel.punct">「」引號</button>
+
+      <h3 data-i18n="panel.sec.page">版面</h3>
+      <button id="togglePaged" class="switch" type="button" aria-pressed="false" data-keep-open
+              data-i18n-title="panel.paged.title" data-i18n="panel.paged">翻頁</button>
+      <label class="range measure"><span data-i18n="panel.measure">行寬</span>
+        <input type="range" id="measure" min="26" max="50" step="2"/></label>
+      <label><span data-i18n="panel.align.title">對齊方式</span>
+        <select id="align"></select></label>
+      <button id="toggleFocus" class="switch" type="button" aria-pressed="false"
+              data-i18n-title="panel.focus.title" data-i18n="panel.focus">專注閱讀</button>
+
+      <h3 data-i18n="landing.theme">主題</h3>
+      <div class="swatches" id="swatches" role="group"></div>
+
+      <div class="split"></div>
+      <button id="toggleVim" class="switch" type="button" aria-pressed="false"
+              data-i18n-title="panel.vim.title" data-i18n="panel.vim">Vim 模式</button>
+      <button id="lang" type="button"
+              data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
     </div>
 
-    <!-- #status lives in the landing page, which is hidden while reading, so
-         every reader-mode message went nowhere. Beside the pager and not in
-         it, or it would be hidden along with the bars. -->
-    <span class="status-line" id="readerStatus" role="status"></span>
+    <!-- In reading order. Above the rule, what this book IS -- which form
+         it was converted to, whether you are looking at the original, what
+         was changed, and the report on it -- all of which you reach for
+         while reading. Below it, the file you take away, which you reach for
+         once, at the end. -->
+    <div class="window bar-panel hidden" id="docPanel" tabindex="-1">
+      <label><span data-i18n="landing.convertTo">轉換為</span> <select id="presetTop"></select></label>
+      <button id="toggleSource" type="button" aria-pressed="false" data-i18n="reader.source.original">原文</button>
+      <button id="toggleMarks" type="button" aria-pressed="false" data-i18n="panel.marks.show">顯示標記</button>
+      <button id="toggleReport" type="button" aria-expanded="false"
+              aria-controls="reportPanel" data-i18n="panel.report">轉換報告</button>
+      <div class="split"></div>
+      <label><span data-i18n="panel.format.title">匯出格式</span> <select id="exportFormat"></select></label>
+      <button id="exportRun" class="primary" type="button" data-i18n="panel.export.run">匯出檔案</button>
+    </div>
 
-    <div id="reportPanel" class="report hidden">
+    <div class="window shelf-panel hidden" id="shelfPanel" tabindex="-1">
+      <div id="shelfList"></div>
+      <p class="hint" id="shelfNote"></p>
+      <!-- The only click or keyboard route to the file picker once a book is
+           open: the landing page holds the dropzone, and it is hidden while
+           reading. Dropping a file on the window has always worked, but
+           nothing said so.
+
+           Anchored to the foot of the panel, which scrolls once there are
+           more than about six books: the list leads, because the shelf sorts
+           most-recent-first and that is usually what you came for, and the
+           action stays put instead of scrolling out of reach. -->
+      <div class="shelf-foot">
+        <button id="openNew" type="button" class="open-new" data-i18n="shelf.open">開啟新書…</button>
+        <p class="hint drag-hint for-mouse" data-i18n="shelf.drag">也可以把 EPUB 拖進視窗</p>
+      </div>
+    </div>
+
+    <div id="reportPanel" class="window report hidden" tabindex="-1">
       <div class="report-head">
         <h2 data-i18n="report.title">Conversion report</h2>
         <button type="button" id="reportClose" class="close"
@@ -209,6 +190,19 @@
       </div>
       <div id="reportBody"></div>
     </div>
+
+    <div id="originalBanner" class="originalBanner hidden" data-i18n="reader.banner">
+      正在顯示未轉換的原文，標記與更正暫時隱藏。
+    </div>
+
+    <div class="main">
+      <div id="viewer" class="viewer"></div>
+    </div>
+
+    <!-- #status lives in the landing page, which is hidden while reading, so
+         every reader-mode message went nowhere. Beside the slip and not in it,
+         or it would go when the slip does. -->
+    <span class="status-line" id="readerStatus" role="status"></span>
   </div>
 
 </div>

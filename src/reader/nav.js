@@ -86,8 +86,11 @@
    */
   function pagedCss(mount, scale, measure, flat) {
     var parent = mount.parentNode;
-    var base = parseFloat(window.getComputedStyle(parent).fontSize) || 16;
-    var avail = parent.clientWidth || 600;
+    var around = window.getComputedStyle(parent);
+    var base = parseFloat(around.fontSize) || 16;
+    /* Less the strip the caller keeps beside the page: clientWidth counts it. */
+    var avail = (parent.clientWidth || 600) -
+                (parseFloat(around.paddingLeft) || 0) - (parseFloat(around.paddingRight) || 0);
     var width = Math.max(240, Math.min(measure * base * scale, avail - PAGE_SIDE * 2));
     var col = Math.max(160, width - PAGE_GAP);
     /* The band the page keeps clear of each edge of the screen, less whatever
@@ -184,16 +187,16 @@
 
   /* How far to scroll to put a point of a block at the top of the readable
    * area. In one step: aligning the block to the box and then stepping back by
-   * the bar's height came up short at the end of a chapter, where the first
+   * the inset came up short at the end of a chapter, where the first
    * half had already run out of page. */
   function pastTop(el, fraction, readable) {
     var rect = el.getBoundingClientRect();
     return rect.top + (fraction || 0) * rect.height - readable;
   }
 
-  /* `inset` is the height of a bar lying across the top, as it is for the
-   * document below: a position is read from the line underneath it and put back
-   * there, so a book never reopens with your line behind the bar. */
+  /* `inset` is the room kept clear across the top, as it is for the document
+   * below: a position is read from the line underneath it and put back there, so
+   * a book never reopens with your line hard against the edge. */
   function elementScroller(element, inset) {
     function chrome() { return inset ? inset() : 0; }
     return {
@@ -223,10 +226,10 @@
    * Only this makes a mobile browser collapse its own chrome: browsers watch
    * the root scroller, and an inner overflow container is invisible to them.
    *
-   * `inset` is the height of any fixed chrome across the top. It matters
+   * `inset` is the room kept clear across the top. It matters
    * because the anchor is measured from the top of the READABLE area, not the
    * top of the window -- get it wrong and every restored position sits that
-   * far under the bar. Capture and restore both read it, so they agree.
+   * far under an iPhone's clock. Capture and restore both read it, so they agree.
    */
   function documentScroller(inset) {
     var doc = document.scrollingElement || document.documentElement;
@@ -660,7 +663,7 @@
 
     /* One gesture, both ways: press it where there is no bookmark and one is
        made, press it where there is and it goes. Returns what happened so the
-       caller can say so -- the list lives in the sidebar, which is usually
+       caller can say so -- the list lives in the contents, which are usually
        shut, and a button that appears to do nothing is worse than no button. */
     function toggleBookmark() {
       var existing = bookmarkAt();
@@ -921,7 +924,7 @@
 
       if (fragment) {
         var anchor = content.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(fragment) : fragment));
-        /* A footnote target lands under the bar otherwise, like any anchor. */
+        /* A footnote target lands against the edge otherwise, like any anchor. */
         if (anchor && anchor.scrollIntoView) scroll.alignStart(anchor, 0);
       } else if (restoreScroll) {
         var pending = restoreScroll;
@@ -988,7 +991,7 @@
       return scroll.top() + scroll.extent() >= scroll.contentExtent() - 2;
     }
 
-    /* The two ends of the BOOK -- what the pager buttons can actually run out
+    /* The two ends of the BOOK -- what the slip's buttons can actually run out
      * of. Paginating, a chapter boundary is not the end of anything, since the
      * buttons carry straight across it; the end is the last page of the last
      * chapter. Scrolling, the chapter index is the whole story, because there
@@ -1015,7 +1018,7 @@
 
     /* Paginating, nextPage() already carries the reader across a boundary, so
        what follows is the scrolling reader's version of the same thing -- and
-       the reason the pager's button had to be pressed at all.
+       the reason the slip's button had to be pressed at all.
 
        Backwards lands at the FOOT of the previous chapter, never its head.
        Arriving at the top of a chapter you have just scrolled up into would
@@ -1065,7 +1068,7 @@
          stops the reload but does not hand the gesture back, so going back a
          chapter this way could not be made to work from here. Forward is the
          direction that removes the repeated pressing; 上一章 is still in the
-         pager, a thumb away, for the rarer other one. A wheel keeps both. */
+         slip, a thumb away, for the rarer other one. A wheel keeps both. */
       if (byTouch && !forward) { edgePush = 0; return; }
       if (forward ? !atChapterEnd() : !atChapterStart()) { edgePush = 0; return; }
       if (edgePush !== 0 && (edgePush > 0) !== forward) edgePush = 0;
@@ -1149,8 +1152,8 @@
      * both scrollers speak the same shape. */
     /* `anchor` is for a caller that is about to change the layout around the
      * reader, or has just done so. Capturing here would then measure a page
-     * that was never on screen: focus mode reopens the sidebar and puts its
-     * two strips back in the flow, and the columns re-break against the new
+     * that was never on screen: focus mode used to put two strips back in
+     * the flow on its way out, and the columns re-break against the new
      * width and height before this function is ever reached. Same failure the
      * breakpoint swap already guards against, and the same remedy -- take the
      * reading position while it still means something. */

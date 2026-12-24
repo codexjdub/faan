@@ -130,6 +130,7 @@ check('every label key in the markup exists in the table',
   const css = (html.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '';
   const SIZE = new Set([0, 12, 14, 18, 26]);
   const SPACE = new Set([0, 4, 8, 12, 16, 24, 32, 48]);
+  const RADIUS = new Set([...SPACE, 20]);          // 20: the windows, and nothing else
   const ALLOWED = new Set([1, 2, 3, 44]);
   const off = [];
   const scan = (prop, allowed) => {
@@ -148,7 +149,8 @@ check('every label key in the markup exists in the table',
   scan('font-size', SIZE);
   ['padding', 'padding-top', 'padding-bottom', 'padding-left', 'padding-right',
    'margin', 'margin-top', 'margin-bottom', 'margin-left', 'margin-right',
-   'gap', 'border-radius'].forEach(p => scan(p, SPACE));
+   'gap'].forEach(p => scan(p, SPACE));
+  scan('border-radius', RADIUS);
   check('every hand-written length is on the declared scale',
         off.length === 0, off.slice(0, 6).join('   |   ') +
         (off.length > 6 ? '   (+' + (off.length - 6) + ' more)' : ''));
@@ -165,8 +167,8 @@ check('every label key in the markup exists in the table',
     [...css.matchAll(/@media\s*\(max-width:\s*(\d+)px\)/g)].map(m => +m[1]));
   const mins = [...css.matchAll(/@media\s*\(min-width:\s*(\d+)px\)/g)].map(m => +m[1]);
   /* Only the script's own copies. The stylesheet is allowed other breakpoints
-     -- 420px trims the title on a small phone and has nothing to do with the
-     layout split -- but the script must know exactly one. */
+     that have nothing to do with the layout split, but the script must know
+     exactly one. */
   const js = new Set(
     [...html.matchAll(/matchMedia\(\s*['"]\(max-width:\s*(\d+)px\)['"]\s*\)/g)]
       .concat([...html.matchAll(/NARROW\s*=\s*['"]\(max-width:\s*(\d+)px\)['"]/g)])
