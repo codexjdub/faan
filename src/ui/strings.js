@@ -177,6 +177,8 @@
     'shelf.askNamed': ['確定移除《{title}》？', 'Really remove {title}?'],
     'shelf.reading': ['閱讀中', 'reading now'],
     'shelf.finished': ['已讀畢', 'Finished'],
+    'shelf.finishedOn': ['{when}讀畢', 'finished {when}'],
+    'shelf.here': ['放在這裡', 'Drop it here'],
     'shelf.untitled': ['（未命名）', '(untitled)'],
     'library.count': ['這部裝置存了 {n} 本書{size}。書不會離開這部裝置。',
                       '{n} books stored in this browser{size}. They never leave this device.'],
@@ -388,7 +390,28 @@
     }
   }
 
-  App.strings = { get: get, apply: apply, TEXT: TEXT,
+  /* A day, written out as at the end of a book: 二〇二六年十二月二十四日. */
+  function numeral(n) {
+    var D = '〇一二三四五六七八九', tens = Math.floor(n / 10);
+    return (tens > 1 ? D[tens] : '') + (tens ? '十' : '') + (n % 10 ? D[n % 10] : '');
+  }
+  function day(ts) {
+    var d = new Date(ts);
+    if (locale === 'en') {
+      return d.toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' });
+    }
+    return String(d.getFullYear()).replace(/\d/g, function (c) { return '〇一二三四五六七八九'[c]; }) +
+           '年' + numeral(d.getMonth() + 1) + '月' + numeral(d.getDate()) + '日';
+  }
+  /* And short, for the line under a cover: the year alone once that is past. */
+  function dayShort(ts) {
+    var d = new Date(ts), en = locale === 'en';
+    if (d.getFullYear() !== new Date().getFullYear()) return d.getFullYear() + (en ? '' : '年');
+    return en ? d.toLocaleDateString('en', { month: 'short', day: 'numeric' })
+              : (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+
+  App.strings = { get: get, apply: apply, TEXT: TEXT, day: day, dayShort: dayShort,
                   setLocale: setLocale, locale: current,
                   markDocument: markDocument };
 })(window.App = window.App || {});

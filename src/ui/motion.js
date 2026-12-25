@@ -147,6 +147,20 @@
     });
   }
 
+  /* Things that make way for another: each from where it was to where it is. */
+  function shift(things, change) {
+    var was = still() || !root.animate ? [] : things.map(function (t) { return t.getBoundingClientRect(); });
+    change();
+    was.forEach(function (from, i) {
+      things[i].getAnimations().forEach(function (a) { a.cancel(); });
+      var to = things[i].getBoundingClientRect();
+      var x = from.left - to.left, y = from.top - to.top;
+      if (!x && !y) return;
+      things[i].animate([{ transform: 'translate(' + x + 'px, ' + y + 'px)' }, { transform: 'none' }],
+                        { duration: 250, easing: 'cubic-bezier(.3, 0, .2, 1)' });
+    });
+  }
+
   /* The end of a book. Seven petals off the flower, up and away to the left:
      how far, how high, and how long after the first. */
   var PETALS = [[-300, -170, 0], [-215, -250, 140], [-330, -330, 260], [-120, -200, 380],
@@ -178,5 +192,5 @@
   }
 
   App.motion = { able: able, turn: turn, open: open, close: close, remove: remove, petals: petals,
-                 once: once };
+                 once: once, shift: shift, onScreen: onScreen };
 })(window.App = window.App || {});

@@ -52,6 +52,26 @@
            ':host { margin-left: auto !important; margin-right: auto !important; }\n';
   }
 
+  /* The foot of the book, after the last of its text: room for a seal and the
+   * day under it. The room is there from the start, or stamping the page would
+   * move it. An id, and `all`, because the book's own styles reach in here; the
+   * three that are !important answer the reader's own rules, at the top. */
+  var END_CSS =
+    '#tc-end { all: initial; display: flex; flex-direction: column; align-items: center; ' +
+    'box-sizing: border-box; height: 132px; padding-top: 44px; clear: both; ' +
+    'break-inside: avoid; -webkit-user-select: none; user-select: none; }\n' +
+    '#tc-end.apart { justify-content: center; padding: 0; }\n' +
+    '#tc-end b { all: initial; flex: none; display: flex; align-items: center; ' +
+    'justify-content: center; width: 30px; height: 54px; writing-mode: vertical-rl; ' +
+    'border-radius: 4px; background-color: #b23a2c !important; color: #fbeee4 !important; ' +
+    'box-shadow: inset 0 0 0 1px rgba(251, 238, 228, .35); font-size: 19px; font-weight: 600; ' +
+    'line-height: 1; font-family: "Songti TC", "Noto Serif CJK TC", "PMingLiU", serif !important; ' +
+    'letter-spacing: 1px; transform: rotate(-3deg); }\n' +
+    '#tc-end span { all: initial; margin-top: 14px; font-size: 13px; line-height: 20px; ' +
+    'letter-spacing: .08em; opacity: .65; }\n' +
+    '#tc-end b.stamped { animation: stamped .28s cubic-bezier(.3, 0, .2, 1); }\n' +
+    '@keyframes stamped { from { opacity: 0; transform: rotate(-9deg) scale(1.9); } }\n';
+
   var PAGE_GAP = 48;          // gutter between one page and the next, in px
   /* The clear space either side of the page, and the same 16px the scrolling
      mode keeps. It has to come from the page being NARROWER than the box it
@@ -85,6 +105,10 @@
    * window the text ran to 48px off the bottom edge with 336px of empty space
    * either side of it. The bars lie over the page now and take nothing from
    * it, so the page keeps its own margin whether they are out or not.
+   *
+   * `isolation` is for Safari, which otherwise leaves out of every page but the
+   * first whatever has a layer of its own: anything see-through, tilted or
+   * positioned. That was the seal, and every character marked for checking.
    */
   function pagedCss(mount, scale, measure, flat) {
     var parent = mount.parentNode;
@@ -116,7 +140,8 @@
            'height: 100% !important; overflow: hidden !important; ' +
            'padding: ' + padTop + 'px 0 ' + padBottom + 'px !important; ' +
            'column-width: ' + Math.round(col) + 'px !important; column-count: auto !important; ' +
-           'column-gap: ' + PAGE_GAP + 'px !important; column-fill: auto !important; }\n' +
+           'column-gap: ' + PAGE_GAP + 'px !important; column-fill: auto !important; ' +
+           'isolation: isolate !important; }\n' +
            /* A figure taller than the page would otherwise open a column
               nothing can scroll to the bottom of. */
            ':host img, :host svg { max-height: 88%; }\n';
@@ -210,7 +235,10 @@
       setTop: function (value) { element.scrollTop = value; },
       extent: function () { return element.clientHeight; },
       contentExtent: function () { return element.scrollHeight; },
-      atEnd: function () { return element.scrollTop + element.clientHeight >= element.scrollHeight - 2; },
+      /* Or within `short` of it. */
+      atEnd: function (short) {
+        return element.scrollTop + element.clientHeight >= element.scrollHeight - 2 - (short || 0);
+      },
       stretched: function () { return element.scrollTop + element.clientHeight > element.scrollHeight + 1; },
       freeze: function (on) { element.style.overflow = on ? 'hidden' : ''; },
       viewportRect: function () {
@@ -248,7 +276,9 @@
       setTop: function (value) { doc.scrollTop = value; },
       extent: function () { return window.innerHeight - top(); },
       contentExtent: function () { return doc.scrollHeight; },
-      atEnd: function () { return doc.scrollTop + window.innerHeight >= doc.scrollHeight - 2; },
+      atEnd: function (short) {
+        return doc.scrollTop + window.innerHeight >= doc.scrollHeight - 2 - (short || 0);
+      },
       /* An iPhone pulls the page past its end and lets it spring back, and says
          so: the position is further on than there is page for. */
       stretched: function () { return doc.scrollTop + window.innerHeight > doc.scrollHeight + 1; },
@@ -372,6 +402,10 @@
     return api;
   }
 
+  function finishedIn(saved) {
+    return saved.finished === true || saved.finished > 0 ? saved.finished : false;
+  }
+
   function create(host, book, opts) {
     opts = opts || {};
     var resources = App.reader.createResourceMap(book);
@@ -458,7 +492,9 @@
          原文 toggle, an override, a change of preset. Conversion rewrites
          characters, never the block structure the anchor names. */
       bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : [],
-      finished: saved.finished === true,
+      /* When it was read to the end. Just `true` for a book finished before the
+         day was kept. */
+      finished: finishedIn(saved),
       listeners: {}
     };
 
@@ -481,6 +517,10 @@
     var content = document.createElement('div');
     shadow.appendChild(styleEl);
     shadow.appendChild(content);
+    /* Beside the text and not in it, so it is no part of what a place in the
+     * chapter is counted in. */
+    var foot = document.createElement('div');
+    foot.id = 'tc-end';
 
     /* The content expands the shadow host and the surrounding container
      * scrolls it. Reading the wrong element silently does nothing -- it is why
@@ -959,7 +999,51 @@
                      : modeCss(state.measure)) +
         alignCss(state.align) +
         (state.showMarks ? '' : '.amb-mark { border-bottom: none; }\n') +
-        chapterCss;
+        END_CSS + chapterCss;
+    }
+
+    /* Room at the foot of the last chapter. In pages it may not fit under the
+     * text, and then it has a page of its own, with the seal in the middle. */
+    function layFoot() {
+      foot.remove();
+      foot.className = foot.style.height = '';
+      if (state.index !== spineItems().length - 1) return;
+      var wide = mount.scrollWidth;
+      drawSeal();
+      shadow.appendChild(foot);
+      if (!state.paged || mount.scrollWidth <= wide) return;
+      foot.className = 'apart';
+      foot.style.height = Math.floor(mount.clientHeight * .6) + 'px';
+    }
+
+    /* `owed` from when the text runs out to when the seal's place is on screen,
+     * which when scrolling is a little later. */
+    var owed = false;
+    function drawSeal() {
+      foot.textContent = '';
+      if (!state.finished || owed) return null;
+      var seal = document.createElement('b');
+      seal.textContent = '讀畢';
+      seal.setAttribute('role', 'img');
+      seal.setAttribute('aria-label', App.strings.get('shelf.finished'));
+      foot.appendChild(seal);
+      if (state.finished !== true) {
+        var day = document.createElement('span');
+        day.textContent = App.strings.day(state.finished);
+        foot.appendChild(day);
+      }
+      return seal;
+    }
+    function stamp() {
+      if (!owed) return null;
+      owed = false;
+      return drawSeal();
+    }
+    function setFinished(yes) {
+      state.finished = yes ? Date.now() : false;
+      owed = !!yes;
+      drawSeal();
+      persist();
     }
 
     /* The sizes of its pictures, before a chapter goes on the page: one that
@@ -1023,6 +1107,7 @@
       countBlocks();
 
       if (state.source === 'converted') applyOverrides(content);
+      layFoot();
 
       if (fragment) {
         var anchor = content.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(fragment) : fragment));
@@ -1427,13 +1512,22 @@
       });
     }
 
-    /* The foot of the last chapter, however the book is being read. */
-    function finished() { return atBookEnd() && atChapterEnd(); }
+    /* The end of the book, however it is being read: 1 where the text runs out
+     * and it has been read, 2 where the seal's place is on screen as well. */
+    var CLEAR = 24;           // px of page still to go that hide none of it
+    function ending() {
+      if (state.index !== spineItems().length - 1) return 0;
+      if (scroll.kind !== 'paged') {
+        return scroll.atEnd(CLEAR) ? 2 : scroll.atEnd(foot.offsetHeight) ? 1 : 0;
+      }
+      if (atLastPage()) return 2;
+      return foot.className && scroll.top() + 2 * scroll.extent() >= scroll.contentExtent() - 2 ? 1 : 0;
+    }
     /* And the beginning: the first page, or anywhere in the first twentieth,
      * since the contents list leads straight past the cover to chapter one. Not
      * while the page is being laid out again, when everything is at the top. */
     function atBeginning() {
-      if (away || finished() || geometry() !== lastGeom) return false;
+      if (away || ending() || geometry() !== lastGeom) return false;
       var p = progress();
       return (state.index === 0 && scroll.top() <= 2) || (p !== null && p < 0.05);
     }
@@ -1479,9 +1573,11 @@
       scrollerKind: function () { return scroll.kind; },
       atBookStart: atBookStart,
       atBookEnd: atBookEnd,
-      finished: finished,
+      ending: ending,
       atBeginning: atBeginning,
-      setFinished: function (yes) { state.finished = yes; persist(); },
+      setFinished: setFinished,
+      stamp: stamp,
+      drawSeal: drawSeal,
       atChapterEnd: atChapterEnd,
       atChapterStart: atChapterStart,
       bookmarks: function () { return state.bookmarks.slice(); },
@@ -1528,8 +1624,9 @@
   App.reader = App.reader || {};
   App.reader.create = create;
   App.reader.hashKey = hashKey;
-  /* Read to the end, by the id the shelf knows a book by. */
-  App.reader.isFinished = function (id) { return createStore(id).read().finished === true; };
+  /* Read to the end, by the id the shelf knows a book by: when, or `true` if
+   * that was not kept. */
+  App.reader.finishedAt = function (id) { return finishedIn(createStore(id).read()); };
   /* For one taken off the shelf: added again it is a book to read, from its
    * beginning. Its bookmarks and corrections are kept. */
   App.reader.unfinish = function (id) {

@@ -425,8 +425,8 @@
       t.check('its button goes to the front page', onFront(), 'still in the book');
       t.check('and puts the contents away', !W.App.ui.contentsOpen(), 'still open');
       t.eq('both books are there, the one you came from first', titles().join(), '第二本書,第一本書');
-      t.eq('and only that one is marked',
-           rows().map(function (r) { return /閱讀中/.test(r.textContent); }).join(), 'true,false');
+      t.eq('and only that one, read to its end, says so',
+           rows().map(function (r) { return /讀畢/.test(r.querySelector('.meta').textContent); }).join(), 'true,false');
       t.check('the tab is named for the app again', /^繁花似錦 — /.test(D.title), D.title);
       t.eq('and the keyboard has come along', D.activeElement.id, 'landing');
 
@@ -680,6 +680,8 @@
       await wait(300);
       await W.App.ui.showLanding(); await moved(); did();
       t.check('a book not read to the end has no seal', !sealOn(), 'it has');
+      var under = function () { return rows()[0].querySelector('.meta').textContent.split(' · ')[1]; };
+      t.eq('and is being read', under(), '閱讀中');
       rows()[0].querySelector('.open').click();
       await moved();
       t.eq('on the way in, the blossom goes to your place', did(), can ? 'finding' : '');
@@ -692,8 +694,16 @@
       D.getElementById('toggleBookmark').click(); await wait(60);
       t.eq('and taken away without', did(), '');
 
+      /* The page itself is stamped, in room it had from the start. */
+      var stage = D.getElementById('viewer'), tall = stage.scrollHeight;
+      var inBook = function () { return W.App.ui.current.reader.shadow.querySelector('#tc-end b'); };
+      stage.scrollTop = tall - stage.clientHeight - 100; await wait(200);
+      t.check('the last of the text on screen, the book is read', reading.state.finished, 'not taken for the end');
+      t.check('and stamped only where that can be seen', !inBook(), 'stamped out of sight');
       reading.scrollToEnd(); await wait(500);
-      t.check('read to the end', reading.state.finished, 'not taken for the end');
+      t.check('at the foot of the page', !!inBook(), 'no seal');
+      t.eq('with the day under it', inBook() && inBook().nextSibling.textContent, W.App.strings.day(Date.now()));
+      t.eq('and nothing has moved', stage.scrollHeight, tall);
       did();
       D.getElementById('toShelf').click(); await moved(); await wait(200);
       t.eq('its seal is stamped once the book is back', did(), can ? 'stamped' : '');
@@ -705,12 +715,21 @@
       }).map(function (r) { return r.querySelector('.name').textContent; }).join(), '讀完的書,第二本書');
       t.eq('and says so to a screen reader', sealOn().getAttribute('aria-label'),
            W.App.strings.get('shelf.finished'));
+      t.eq('with the day, not that it is being read', under(), W.App.strings.dayShort(Date.now()) + '讀畢');
+      var kept = W.localStorage.getItem(rows()[0].dataset.id), old = JSON.parse(kept);
+      old.finished = true;
+      W.localStorage.setItem(rows()[0].dataset.id, JSON.stringify(old));
+      await W.App.ui.renderLibrary();
+      t.check('one finished before days were kept says it without', !!sealOn() && under() === '已讀畢', under());
+      W.localStorage.setItem(rows()[0].dataset.id, kept);
+      await W.App.ui.renderLibrary();
       var sealAt = sealOn(), onCover = rows()[0].querySelector('.cover').getBoundingClientRect();
       sealAt.style.transform = 'none'; sealAt.style.animation = 'none';
       var sealBox = sealAt.getBoundingClientRect();
       t.eq('in the corner of the cover, not of the space it stands in',
            [onCover.right - sealBox.right, onCover.bottom - sealBox.bottom].map(Math.round).join(), '8,8');
-      rows()[0].querySelector('.open').click(); await moved(); did();
+      rows()[0].querySelector('.open').click(); await moved(); await wait(200); did();
+      t.check('opened again, the page still has its seal', !!inBook(), 'gone');
       D.getElementById('toShelf').click(); await moved(); await wait(200);
       t.eq('it is stamped only the once', did(), can ? 'back' : '');
       onIt.disconnect();
@@ -1204,6 +1223,37 @@
       t.check('nor open itself over the shelf', onFront(), 'the book is back');
       t.eq('and nothing is left saying it is on its way', D.getElementById('status').textContent, '');
 
+      // ---- a book held over the shelf ----
+      await W.App.ui.showLanding(); await wait(200);
+      W.scrollTo(0, 0); D.getElementById('landing').scrollTop = 0;
+      var hold = function (name) {
+        var data = new W.DataTransfer();
+        data.items.add(new W.File(['x'], 'x.epub'));
+        D.body.dispatchEvent(new W.DragEvent(name, { bubbles: true, cancelable: true,
+                                                     dataTransfer: data, clientX: 50, clientY: 50 }));
+        return D.querySelectorAll('.library-row.gap').length;
+      };
+      var standing = rows().length;
+      t.eq('a place is made for it, once', [hold('dragenter'), hold('dragover'), hold('dragover')].join(), '1,1,1');
+      t.check('at the head of the shelf', rows()[0].classList.contains('gap') && rows().length === standing + 1,
+              rows().length + ' of ' + standing);
+      t.eq('and kept while it moves about', hold('dragleave'), 1);
+      await wait(900);
+      t.eq('but not once it has gone', rows().length, standing);
+      hold('dragenter');
+      t.eq('nor once it is let go', hold('drop'), 0);
+      await wait(300);
+      await W.App.ui.loadBuffer(small, 'small.epub');
+      t.eq('and none is made behind an open book', hold('dragenter'), 0);
+      await wait(700);
+
+      // ---- a day, written out ----
+      var dated = function (y, m, d) { return W.App.strings.day(new Date(y, m - 1, d).getTime()); };
+      t.eq('days are written as a book writes them',
+           [dated(2026, 12, 24), dated(2030, 10, 10), dated(2027, 1, 31), dated(2028, 11, 20)].join(),
+           '二〇二六年十二月二十四日,二〇三〇年十月十日,二〇二七年一月三十一日,二〇二八年十一月二十日');
+      t.eq('and a year gone by, by its number', W.App.strings.dayShort(new Date(2020, 4, 1).getTime()), '2020年');
+
       // ---- a finished book, read again ----
       var again = [{ path: 'cover.xhtml', data: F.page('<p>封面</p>') }];
       for (var ag = 1; ag <= 12; ag++) again.push({ path: 'c' + ag + '.xhtml', data: F.page(F.paras(40)) });
@@ -1211,7 +1261,7 @@
       await W.App.ui.loadBuffer(againBytes, 'again.epub', { added: true });
       var reads = function () { return W.App.ui.current.reader; };
       var againId = W.App.library.idFor(W.App.ui.current.book);
-      var sealed = function () { return W.App.reader.isFinished(againId); };
+      var sealed = function () { return !!W.App.reader.finishedAt(againId); };
       var readOut = async function () {
         await reads().show(11); await wait(100);
         await reads().next(); await wait(100);

@@ -529,22 +529,26 @@
     /* Read to the end, once for each book. Reaching it is what counts: a book
        opened there, or a jump there from the contents, is not finishing it.
        Back at the beginning it is a book being read again, and not finished. */
-    var wasEnd = true;
+    var wasEnd = 2;
     function noticeEnd() {
-      var end = reader.finished();
+      var end = reader.ending();
       if (end && !wasEnd && !reader.state.finished) {
         reader.setFinished(true);
         justFinished = true;
-        App.motion.petals(el.spine.querySelector('.blossom'));
       } else if (reader.state.finished && reader.atBeginning()) {
         reader.setFinished(false);
         justFinished = false;
+      }
+      var seal = end === 2 && reader.stamp();
+      if (seal) {
+        App.motion.once(seal, 'stamped');
+        App.motion.petals(el.spine.querySelector('.blossom'));
       }
       wasEnd = end;
     }
 
     reader.on('chapter', function (e) {
-      if (Math.abs(e.index - pos.index) > 1) wasEnd = true;
+      if (Math.abs(e.index - pos.index) > 1) wasEnd = 2;
       reader.state.path = e.path;
       pos.index = e.index;
       pos.total = e.total;
@@ -789,7 +793,10 @@
       name.textContent = shown;
       var meta = document.createElement('span');
       meta.className = 'meta';
-      var when = isCurrent(entry.id) ? S('shelf.reading') : formatWhen(entry.lastOpenedAt);
+      var finished = App.reader.finishedAt(entry.id);
+      var when = finished === true ? S('shelf.finished')
+        : finished ? S('shelf.finishedOn', { when: App.strings.dayShort(finished) })
+        : isCurrent(entry.id) ? S('shelf.reading') : formatWhen(entry.lastOpenedAt);
       meta.textContent = formatSize(entry.size) + (when ? ' · ' + when : '');
       text.appendChild(name);
       text.appendChild(meta);
@@ -797,7 +804,7 @@
       /* A seal, as readers used to put in a book they had got to the end of.
          It is a drawing that happens to be of two characters, so it is the same
          in either language and a screen reader is told what it means. */
-      if (App.reader.isFinished(entry.id)) {
+      if (finished) {
         var seal = document.createElement('span');
         seal.className = 'seal';
         seal.setAttribute('role', 'img');
@@ -838,6 +845,27 @@
       row.appendChild(drop);
       el.libraryList.appendChild(row);
     });
+  }
+
+  /* A book held over the page has a place made for it at the head of the shelf,
+     which is where it will stand. Not when that is scrolled out of sight. */
+  var gap = null;
+  function makeRoom(on) {
+    if (on === !!(gap && gap.isConnected)) return;
+    var rows = shelfRows();
+    if (!on) {
+      App.motion.shift(rows.filter(function (r) { return r !== gap; }), function () { gap.remove(); });
+      gap = null;
+      return;
+    }
+    if (!rows.length || !App.motion.onScreen(rows[0])) return;
+    gap = document.createElement('div');
+    gap.className = 'library-row gap';
+    gap.setAttribute('aria-hidden', 'true');
+    gap.innerHTML = '<span class="open"><span class="face bound"><i class="cover"></i></span>' +
+                    '<span class="text"><span class="name"></span></span></span>';
+    gap.querySelector('.name').textContent = S('shelf.here');
+    App.motion.shift(rows, function () { el.libraryList.prepend(gap); });
   }
 
   /* ---- 封面: the picture that comes out of a book -------------------------
@@ -1165,24 +1193,36 @@
       el.fileInput.value = '';
     });
 
+    /* Out by an edge of the window it is gone at once. Otherwise by the silence,
+       `dragover` coming for as long as something is held here: Safari says
+       `dragleave` at every element passed on the way, and never where to. */
+    var HELD_MS = 600, dragging = 0;
+    function held(on) {
+      clearTimeout(dragging);
+      if (on) dragging = setTimeout(held, HELD_MS);
+      el.dropzone.classList.toggle('over', !!on);
+      makeRoom(!!on && !current.reader);
+    }
     ['dragenter', 'dragover'].forEach(function (name) {
       document.addEventListener(name, function (ev) {
         ev.preventDefault();
-        el.dropzone.classList.add('over');
+        var types = ev.dataTransfer && ev.dataTransfer.types;
+        if (types && Array.prototype.indexOf.call(types, 'Files') >= 0) held(true);
       });
     });
-    ['dragleave', 'drop'].forEach(function (name) {
-      document.addEventListener(name, function (ev) {
-        ev.preventDefault();
-        if (name === 'dragleave' && ev.relatedTarget) return;
-        el.dropzone.classList.remove('over');
-      });
+    document.addEventListener('dragleave', function (ev) {
+      if (!ev.relatedTarget && (ev.clientX <= 0 || ev.clientY <= 0 ||
+          ev.clientX >= window.innerWidth - 1 || ev.clientY >= window.innerHeight - 1)) held(false);
     });
     document.addEventListener('drop', function (ev) {
       ev.preventDefault();
+      held(false);
       var file = ev.dataTransfer && ev.dataTransfer.files[0];
       if (file) readFile(file);
     });
+
+    /* An iPhone shows nothing as pressed until something listens for a touch. */
+    el.libraryList.addEventListener('touchstart', function () {}, { passive: true });
 
     renderLibrary();
     /* Should the browser never answer about the shelf, the page still opens. */
@@ -1753,6 +1793,7 @@
       renderBookmarks();
       syncBookmark();
       if (api.renderPosition) api.renderPosition();
+      if (current.reader) current.reader.drawSeal();
       renderLibrary();
       if (!current.reader) nameLanding();
     }

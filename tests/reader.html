@@ -712,6 +712,9 @@
               host.scrollWidth > host.clientWidth,
               host.scrollWidth + ' vs ' + host.clientWidth);
       t.eq('a chapter opens on its first page', reader.scrollPosition(), 0);
+      /* Or Safari leaves out of the pages after it all that has a layer of its
+         own, the characters marked for checking among them. */
+      t.eq('and has a layer to itself', getComputedStyle(host).isolation, 'isolate');
 
       /* Multi-column stretches its columns to fill the box, so a page is the
          VIEW plus the gutter -- not the column width the stylesheet asked for.
@@ -1425,11 +1428,36 @@
       t.eq('a chapter inside one <div> takes more than one bookmark', bm.length, 2);
       t.check('each named for its own place', bm.length === 2 && bm[0].label !== bm[1].label,
               JSON.stringify(bm.map(function (b) { return b.label; })));
-      var wanted = boxed.host.scrollHeight * 0.6;
+      var wanted = boxed.r.content.offsetHeight * 0.6;
       boxed.host.scrollTop = 0;
       await boxed.r.goToBookmark({ chapter: 0, path: '', anchor: { index: 0, id: '', fraction: 0.6 } });
       t.check('and a place saved before that was so is still found',
               Math.abs(boxed.host.scrollTop - wanted) < 120, boxed.host.scrollTop + ' for ' + wanted);
+
+      /* The seal's room at the end of a book in pages: under the text, or on a
+         page of its own where that is full. Which depends on the fonts here, so
+         one more paragraph at a time until both have been seen. */
+      var under = 0, apart = 0, misplaced = [];
+      for (var extra = 1; extra < 40 && !(under && apart); extra++) {
+        var ends = await openBook([{ path: 'a.xhtml', data: F.page(F.paras(extra)) }]);
+        await ends.r.setPaged(true);
+        while (!ends.r.atBookEnd()) {
+          var before = ends.r.ending();
+          ends.r.nextPage(); await wait(20);
+        }
+        var room = ends.r.shadow.getElementById('tc-end'), box = ends.r.mount.getBoundingClientRect();
+        var at = room.getBoundingClientRect(), own = room.className === 'apart';
+        var lastText = ends.r.content.lastElementChild.getClientRects();
+        lastText = lastText[lastText.length - 1];
+        if (own) apart++; else under++;
+        if (ends.r.ending() !== 2 || at.left < box.left - 1 || at.right > box.right + 1 ||
+            at.bottom > box.bottom || (own ? before !== 1 || lastText.left >= box.left
+                                           : lastText.left < box.left - 1)) misplaced.push(extra);
+        ends.r.destroy(); ends.host.remove();
+      }
+      t.check('the seal has room under the text, and a page of its own when that is full',
+              under > 0 && apart > 0, under + ' and ' + apart);
+      t.eq('whole, on the last page, and only one page past the text', misplaced.join(), '');
 
       /* Corrections are the text, marks or no marks. */
       var fixed = await openBook([{ path: 'a.xhtml', data: F.page('<p>他三岁，头发很长</p>') }]);

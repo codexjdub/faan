@@ -487,7 +487,10 @@ button:disabled { opacity: .5; cursor: default; }
 }
 .blossom {
   position: absolute; left: 1px; top: var(--read, 0%); width: 26px; height: 26px;
-  transform: translate(-50%, -50%); background: var(--accent);
+  transform: translate(-50%, -50%);
+}
+.blossom, .library-row.gap .cover::after {
+  background: var(--accent);
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-18 -18 36 36'%3E%3Cg fill='none' stroke='%23000' stroke-width='2.8'%3E%3Cpath d='M-7.06 -9.72A7.1 7.1 0 0 1 7.06 -9.72A7.1 7.1 0 0 1 11.43 3.71A7.1 7.1 0 0 1 0.00 12.02A7.1 7.1 0 0 1 -11.43 3.71A7.1 7.1 0 0 1 -7.06 -9.72Z'/%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3C/svg%3E");
   -webkit-mask: var(--mark) center / 100% no-repeat;
   mask: var(--mark) center / 100% no-repeat;
@@ -969,7 +972,14 @@ button.active { color: var(--accent); }
 }
 /* As big as the cover on it, whatever shape that is, so a corner of one is a
    corner of the other. */
-.library-row .face { position: relative; display: flex; max-width: 100%; }
+.library-row .face {
+  position: relative; display: flex; max-width: 100%;
+  transition: transform .15s, filter .15s;
+}
+/* A book gives under the finger. In place of the browser's grey box, which is
+   the size of the button and not of the book. */
+.library-row .open { -webkit-tap-highlight-color: transparent; }
+.library-row .open:active .face { transform: scale(.955); filter: brightness(.82); }
 /* One fixed height and a width that follows the artwork, rather than a full
    cell width with object-fit inside it. Both put the covers on a common line,
    but only this one makes the element's box the same shape as the picture: with
@@ -1003,6 +1013,16 @@ button.active { color: var(--accent); }
   width: 100%;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 180' preserveAspectRatio='xMaxYMid slice' fill='none'%3E%3Cpath d='M97 0V180M97 47H120M97 90H120M97 133H120' stroke='%23fff' stroke-opacity='.85' stroke-width='2.4'/%3E%3Cg transform='translate(30 150) scale(1.05)' stroke='%23e6ab8c' stroke-width='3'%3E%3Cpath d='M-7.06 -9.72A7.1 7.1 0 0 1 7.06 -9.72A7.1 7.1 0 0 1 11.43 3.71A7.1 7.1 0 0 1 0.00 12.02A7.1 7.1 0 0 1 -11.43 3.71A7.1 7.1 0 0 1 -7.06 -9.72Z'/%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3C/svg%3E")
               center / 100% 100% no-repeat var(--cloth);
+}
+/* A place kept for one being dragged in: the same book, not bound yet. */
+.library-row.gap { pointer-events: none; animation: arrive .25s ease; }
+.library-row.gap .name { color: var(--accent); }
+.library-row.gap .cover {
+  box-sizing: border-box; width: 120px; max-width: 100%; filter: none;
+  border: 2px dashed var(--accent);
+}
+.library-row.gap .cover::after {
+  content: ''; position: absolute; left: 12px; bottom: 12px; width: 28px; height: 28px;
 }
 .cloth-0 { --cloth: #1c4373; }
 .cloth-1 { --cloth: #6a2f42; }
@@ -1135,7 +1155,9 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
    rules come later in the file and won it that way. !important so the next
    rule that animates a strip cannot quietly take this back either. */
 @media (prefers-reduced-motion: reduce) {
-  .slip, .fade, .originalBanner, .reader-mount { transition: none !important; }
+  .slip, .fade, .originalBanner, .reader-mount, .library-row .face { transition: none !important; }
+  .library-row .open:active .face { transform: none; }
+  .library-row.gap { animation: none; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -1392,7 +1414,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <!-- The same switch as the one in Aa, which cannot be reached before there
            is a book open. -->
       <div class="ends">
-        <p class="hint build">v1.36.65</p>
+        <p class="hint build">v1.36.66</p>
         <button id="langLanding" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
       </div>
@@ -3427,6 +3449,26 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
            ':host { margin-left: auto !important; margin-right: auto !important; }\n';
   }
 
+  /* The foot of the book, after the last of its text: room for a seal and the
+   * day under it. The room is there from the start, or stamping the page would
+   * move it. An id, and `all`, because the book's own styles reach in here; the
+   * three that are !important answer the reader's own rules, at the top. */
+  var END_CSS =
+    '#tc-end { all: initial; display: flex; flex-direction: column; align-items: center; ' +
+    'box-sizing: border-box; height: 132px; padding-top: 44px; clear: both; ' +
+    'break-inside: avoid; -webkit-user-select: none; user-select: none; }\n' +
+    '#tc-end.apart { justify-content: center; padding: 0; }\n' +
+    '#tc-end b { all: initial; flex: none; display: flex; align-items: center; ' +
+    'justify-content: center; width: 30px; height: 54px; writing-mode: vertical-rl; ' +
+    'border-radius: 4px; background-color: #b23a2c !important; color: #fbeee4 !important; ' +
+    'box-shadow: inset 0 0 0 1px rgba(251, 238, 228, .35); font-size: 19px; font-weight: 600; ' +
+    'line-height: 1; font-family: "Songti TC", "Noto Serif CJK TC", "PMingLiU", serif !important; ' +
+    'letter-spacing: 1px; transform: rotate(-3deg); }\n' +
+    '#tc-end span { all: initial; margin-top: 14px; font-size: 13px; line-height: 20px; ' +
+    'letter-spacing: .08em; opacity: .65; }\n' +
+    '#tc-end b.stamped { animation: stamped .28s cubic-bezier(.3, 0, .2, 1); }\n' +
+    '@keyframes stamped { from { opacity: 0; transform: rotate(-9deg) scale(1.9); } }\n';
+
   var PAGE_GAP = 48;          // gutter between one page and the next, in px
   /* The clear space either side of the page, and the same 16px the scrolling
      mode keeps. It has to come from the page being NARROWER than the box it
@@ -3460,6 +3502,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
    * window the text ran to 48px off the bottom edge with 336px of empty space
    * either side of it. The bars lie over the page now and take nothing from
    * it, so the page keeps its own margin whether they are out or not.
+   *
+   * `isolation` is for Safari, which otherwise leaves out of every page but the
+   * first whatever has a layer of its own: anything see-through, tilted or
+   * positioned. That was the seal, and every character marked for checking.
    */
   function pagedCss(mount, scale, measure, flat) {
     var parent = mount.parentNode;
@@ -3491,7 +3537,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
            'height: 100% !important; overflow: hidden !important; ' +
            'padding: ' + padTop + 'px 0 ' + padBottom + 'px !important; ' +
            'column-width: ' + Math.round(col) + 'px !important; column-count: auto !important; ' +
-           'column-gap: ' + PAGE_GAP + 'px !important; column-fill: auto !important; }\n' +
+           'column-gap: ' + PAGE_GAP + 'px !important; column-fill: auto !important; ' +
+           'isolation: isolate !important; }\n' +
            /* A figure taller than the page would otherwise open a column
               nothing can scroll to the bottom of. */
            ':host img, :host svg { max-height: 88%; }\n';
@@ -3585,7 +3632,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       setTop: function (value) { element.scrollTop = value; },
       extent: function () { return element.clientHeight; },
       contentExtent: function () { return element.scrollHeight; },
-      atEnd: function () { return element.scrollTop + element.clientHeight >= element.scrollHeight - 2; },
+      /* Or within `short` of it. */
+      atEnd: function (short) {
+        return element.scrollTop + element.clientHeight >= element.scrollHeight - 2 - (short || 0);
+      },
       stretched: function () { return element.scrollTop + element.clientHeight > element.scrollHeight + 1; },
       freeze: function (on) { element.style.overflow = on ? 'hidden' : ''; },
       viewportRect: function () {
@@ -3623,7 +3673,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       setTop: function (value) { doc.scrollTop = value; },
       extent: function () { return window.innerHeight - top(); },
       contentExtent: function () { return doc.scrollHeight; },
-      atEnd: function () { return doc.scrollTop + window.innerHeight >= doc.scrollHeight - 2; },
+      atEnd: function (short) {
+        return doc.scrollTop + window.innerHeight >= doc.scrollHeight - 2 - (short || 0);
+      },
       /* An iPhone pulls the page past its end and lets it spring back, and says
          so: the position is further on than there is page for. */
       stretched: function () { return doc.scrollTop + window.innerHeight > doc.scrollHeight + 1; },
@@ -3747,6 +3799,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return api;
   }
 
+  function finishedIn(saved) {
+    return saved.finished === true || saved.finished > 0 ? saved.finished : false;
+  }
+
   function create(host, book, opts) {
     opts = opts || {};
     var resources = App.reader.createResourceMap(book);
@@ -3833,7 +3889,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          原文 toggle, an override, a change of preset. Conversion rewrites
          characters, never the block structure the anchor names. */
       bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : [],
-      finished: saved.finished === true,
+      /* When it was read to the end. Just `true` for a book finished before the
+         day was kept. */
+      finished: finishedIn(saved),
       listeners: {}
     };
 
@@ -3856,6 +3914,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     var content = document.createElement('div');
     shadow.appendChild(styleEl);
     shadow.appendChild(content);
+    /* Beside the text and not in it, so it is no part of what a place in the
+     * chapter is counted in. */
+    var foot = document.createElement('div');
+    foot.id = 'tc-end';
 
     /* The content expands the shadow host and the surrounding container
      * scrolls it. Reading the wrong element silently does nothing -- it is why
@@ -4334,7 +4396,51 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
                      : modeCss(state.measure)) +
         alignCss(state.align) +
         (state.showMarks ? '' : '.amb-mark { border-bottom: none; }\n') +
-        chapterCss;
+        END_CSS + chapterCss;
+    }
+
+    /* Room at the foot of the last chapter. In pages it may not fit under the
+     * text, and then it has a page of its own, with the seal in the middle. */
+    function layFoot() {
+      foot.remove();
+      foot.className = foot.style.height = '';
+      if (state.index !== spineItems().length - 1) return;
+      var wide = mount.scrollWidth;
+      drawSeal();
+      shadow.appendChild(foot);
+      if (!state.paged || mount.scrollWidth <= wide) return;
+      foot.className = 'apart';
+      foot.style.height = Math.floor(mount.clientHeight * .6) + 'px';
+    }
+
+    /* `owed` from when the text runs out to when the seal's place is on screen,
+     * which when scrolling is a little later. */
+    var owed = false;
+    function drawSeal() {
+      foot.textContent = '';
+      if (!state.finished || owed) return null;
+      var seal = document.createElement('b');
+      seal.textContent = '讀畢';
+      seal.setAttribute('role', 'img');
+      seal.setAttribute('aria-label', App.strings.get('shelf.finished'));
+      foot.appendChild(seal);
+      if (state.finished !== true) {
+        var day = document.createElement('span');
+        day.textContent = App.strings.day(state.finished);
+        foot.appendChild(day);
+      }
+      return seal;
+    }
+    function stamp() {
+      if (!owed) return null;
+      owed = false;
+      return drawSeal();
+    }
+    function setFinished(yes) {
+      state.finished = yes ? Date.now() : false;
+      owed = !!yes;
+      drawSeal();
+      persist();
     }
 
     /* The sizes of its pictures, before a chapter goes on the page: one that
@@ -4398,6 +4504,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       countBlocks();
 
       if (state.source === 'converted') applyOverrides(content);
+      layFoot();
 
       if (fragment) {
         var anchor = content.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(fragment) : fragment));
@@ -4802,13 +4909,22 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       });
     }
 
-    /* The foot of the last chapter, however the book is being read. */
-    function finished() { return atBookEnd() && atChapterEnd(); }
+    /* The end of the book, however it is being read: 1 where the text runs out
+     * and it has been read, 2 where the seal's place is on screen as well. */
+    var CLEAR = 24;           // px of page still to go that hide none of it
+    function ending() {
+      if (state.index !== spineItems().length - 1) return 0;
+      if (scroll.kind !== 'paged') {
+        return scroll.atEnd(CLEAR) ? 2 : scroll.atEnd(foot.offsetHeight) ? 1 : 0;
+      }
+      if (atLastPage()) return 2;
+      return foot.className && scroll.top() + 2 * scroll.extent() >= scroll.contentExtent() - 2 ? 1 : 0;
+    }
     /* And the beginning: the first page, or anywhere in the first twentieth,
      * since the contents list leads straight past the cover to chapter one. Not
      * while the page is being laid out again, when everything is at the top. */
     function atBeginning() {
-      if (away || finished() || geometry() !== lastGeom) return false;
+      if (away || ending() || geometry() !== lastGeom) return false;
       var p = progress();
       return (state.index === 0 && scroll.top() <= 2) || (p !== null && p < 0.05);
     }
@@ -4854,9 +4970,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       scrollerKind: function () { return scroll.kind; },
       atBookStart: atBookStart,
       atBookEnd: atBookEnd,
-      finished: finished,
+      ending: ending,
       atBeginning: atBeginning,
-      setFinished: function (yes) { state.finished = yes; persist(); },
+      setFinished: setFinished,
+      stamp: stamp,
+      drawSeal: drawSeal,
       atChapterEnd: atChapterEnd,
       atChapterStart: atChapterStart,
       bookmarks: function () { return state.bookmarks.slice(); },
@@ -4903,8 +5021,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   App.reader = App.reader || {};
   App.reader.create = create;
   App.reader.hashKey = hashKey;
-  /* Read to the end, by the id the shelf knows a book by. */
-  App.reader.isFinished = function (id) { return createStore(id).read().finished === true; };
+  /* Read to the end, by the id the shelf knows a book by: when, or `true` if
+   * that was not kept. */
+  App.reader.finishedAt = function (id) { return finishedIn(createStore(id).read()); };
   /* For one taken off the shelf: added again it is a book to read, from its
    * beginning. Its bookmarks and corrections are kept. */
   App.reader.unfinish = function (id) {
@@ -5921,6 +6040,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     'shelf.askNamed': ['確定移除《{title}》？', 'Really remove {title}?'],
     'shelf.reading': ['閱讀中', 'reading now'],
     'shelf.finished': ['已讀畢', 'Finished'],
+    'shelf.finishedOn': ['{when}讀畢', 'finished {when}'],
+    'shelf.here': ['放在這裡', 'Drop it here'],
     'shelf.untitled': ['（未命名）', '(untitled)'],
     'library.count': ['這部裝置存了 {n} 本書{size}。書不會離開這部裝置。',
                       '{n} books stored in this browser{size}. They never leave this device.'],
@@ -6132,7 +6253,28 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     }
   }
 
-  App.strings = { get: get, apply: apply, TEXT: TEXT,
+  /* A day, written out as at the end of a book: 二〇二六年十二月二十四日. */
+  function numeral(n) {
+    var D = '〇一二三四五六七八九', tens = Math.floor(n / 10);
+    return (tens > 1 ? D[tens] : '') + (tens ? '十' : '') + (n % 10 ? D[n % 10] : '');
+  }
+  function day(ts) {
+    var d = new Date(ts);
+    if (locale === 'en') {
+      return d.toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' });
+    }
+    return String(d.getFullYear()).replace(/\d/g, function (c) { return '〇一二三四五六七八九'[c]; }) +
+           '年' + numeral(d.getMonth() + 1) + '月' + numeral(d.getDate()) + '日';
+  }
+  /* And short, for the line under a cover: the year alone once that is past. */
+  function dayShort(ts) {
+    var d = new Date(ts), en = locale === 'en';
+    if (d.getFullYear() !== new Date().getFullYear()) return d.getFullYear() + (en ? '' : '年');
+    return en ? d.toLocaleDateString('en', { month: 'short', day: 'numeric' })
+              : (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  }
+
+  App.strings = { get: get, apply: apply, TEXT: TEXT, day: day, dayShort: dayShort,
                   setLocale: setLocale, locale: current,
                   markDocument: markDocument };
 })(window.App = window.App || {});
@@ -6534,6 +6676,20 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     });
   }
 
+  /* Things that make way for another: each from where it was to where it is. */
+  function shift(things, change) {
+    var was = still() || !root.animate ? [] : things.map(function (t) { return t.getBoundingClientRect(); });
+    change();
+    was.forEach(function (from, i) {
+      things[i].getAnimations().forEach(function (a) { a.cancel(); });
+      var to = things[i].getBoundingClientRect();
+      var x = from.left - to.left, y = from.top - to.top;
+      if (!x && !y) return;
+      things[i].animate([{ transform: 'translate(' + x + 'px, ' + y + 'px)' }, { transform: 'none' }],
+                        { duration: 250, easing: 'cubic-bezier(.3, 0, .2, 1)' });
+    });
+  }
+
   /* The end of a book. Seven petals off the flower, up and away to the left:
      how far, how high, and how long after the first. */
   var PETALS = [[-300, -170, 0], [-215, -250, 140], [-330, -330, 260], [-120, -200, 380],
@@ -6565,7 +6721,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   }
 
   App.motion = { able: able, turn: turn, open: open, close: close, remove: remove, petals: petals,
-                 once: once };
+                 once: once, shift: shift, onScreen: onScreen };
 })(window.App = window.App || {});
 
 </script>
@@ -7101,22 +7257,26 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* Read to the end, once for each book. Reaching it is what counts: a book
        opened there, or a jump there from the contents, is not finishing it.
        Back at the beginning it is a book being read again, and not finished. */
-    var wasEnd = true;
+    var wasEnd = 2;
     function noticeEnd() {
-      var end = reader.finished();
+      var end = reader.ending();
       if (end && !wasEnd && !reader.state.finished) {
         reader.setFinished(true);
         justFinished = true;
-        App.motion.petals(el.spine.querySelector('.blossom'));
       } else if (reader.state.finished && reader.atBeginning()) {
         reader.setFinished(false);
         justFinished = false;
+      }
+      var seal = end === 2 && reader.stamp();
+      if (seal) {
+        App.motion.once(seal, 'stamped');
+        App.motion.petals(el.spine.querySelector('.blossom'));
       }
       wasEnd = end;
     }
 
     reader.on('chapter', function (e) {
-      if (Math.abs(e.index - pos.index) > 1) wasEnd = true;
+      if (Math.abs(e.index - pos.index) > 1) wasEnd = 2;
       reader.state.path = e.path;
       pos.index = e.index;
       pos.total = e.total;
@@ -7361,7 +7521,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       name.textContent = shown;
       var meta = document.createElement('span');
       meta.className = 'meta';
-      var when = isCurrent(entry.id) ? S('shelf.reading') : formatWhen(entry.lastOpenedAt);
+      var finished = App.reader.finishedAt(entry.id);
+      var when = finished === true ? S('shelf.finished')
+        : finished ? S('shelf.finishedOn', { when: App.strings.dayShort(finished) })
+        : isCurrent(entry.id) ? S('shelf.reading') : formatWhen(entry.lastOpenedAt);
       meta.textContent = formatSize(entry.size) + (when ? ' · ' + when : '');
       text.appendChild(name);
       text.appendChild(meta);
@@ -7369,7 +7532,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       /* A seal, as readers used to put in a book they had got to the end of.
          It is a drawing that happens to be of two characters, so it is the same
          in either language and a screen reader is told what it means. */
-      if (App.reader.isFinished(entry.id)) {
+      if (finished) {
         var seal = document.createElement('span');
         seal.className = 'seal';
         seal.setAttribute('role', 'img');
@@ -7410,6 +7573,27 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       row.appendChild(drop);
       el.libraryList.appendChild(row);
     });
+  }
+
+  /* A book held over the page has a place made for it at the head of the shelf,
+     which is where it will stand. Not when that is scrolled out of sight. */
+  var gap = null;
+  function makeRoom(on) {
+    if (on === !!(gap && gap.isConnected)) return;
+    var rows = shelfRows();
+    if (!on) {
+      App.motion.shift(rows.filter(function (r) { return r !== gap; }), function () { gap.remove(); });
+      gap = null;
+      return;
+    }
+    if (!rows.length || !App.motion.onScreen(rows[0])) return;
+    gap = document.createElement('div');
+    gap.className = 'library-row gap';
+    gap.setAttribute('aria-hidden', 'true');
+    gap.innerHTML = '<span class="open"><span class="face bound"><i class="cover"></i></span>' +
+                    '<span class="text"><span class="name"></span></span></span>';
+    gap.querySelector('.name').textContent = S('shelf.here');
+    App.motion.shift(rows, function () { el.libraryList.prepend(gap); });
   }
 
   /* ---- 封面: the picture that comes out of a book -------------------------
@@ -7737,24 +7921,36 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       el.fileInput.value = '';
     });
 
+    /* Out by an edge of the window it is gone at once. Otherwise by the silence,
+       `dragover` coming for as long as something is held here: Safari says
+       `dragleave` at every element passed on the way, and never where to. */
+    var HELD_MS = 600, dragging = 0;
+    function held(on) {
+      clearTimeout(dragging);
+      if (on) dragging = setTimeout(held, HELD_MS);
+      el.dropzone.classList.toggle('over', !!on);
+      makeRoom(!!on && !current.reader);
+    }
     ['dragenter', 'dragover'].forEach(function (name) {
       document.addEventListener(name, function (ev) {
         ev.preventDefault();
-        el.dropzone.classList.add('over');
+        var types = ev.dataTransfer && ev.dataTransfer.types;
+        if (types && Array.prototype.indexOf.call(types, 'Files') >= 0) held(true);
       });
     });
-    ['dragleave', 'drop'].forEach(function (name) {
-      document.addEventListener(name, function (ev) {
-        ev.preventDefault();
-        if (name === 'dragleave' && ev.relatedTarget) return;
-        el.dropzone.classList.remove('over');
-      });
+    document.addEventListener('dragleave', function (ev) {
+      if (!ev.relatedTarget && (ev.clientX <= 0 || ev.clientY <= 0 ||
+          ev.clientX >= window.innerWidth - 1 || ev.clientY >= window.innerHeight - 1)) held(false);
     });
     document.addEventListener('drop', function (ev) {
       ev.preventDefault();
+      held(false);
       var file = ev.dataTransfer && ev.dataTransfer.files[0];
       if (file) readFile(file);
     });
+
+    /* An iPhone shows nothing as pressed until something listens for a touch. */
+    el.libraryList.addEventListener('touchstart', function () {}, { passive: true });
 
     renderLibrary();
     /* Should the browser never answer about the shelf, the page still opens. */
@@ -8325,6 +8521,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       renderBookmarks();
       syncBookmark();
       if (api.renderPosition) api.renderPosition();
+      if (current.reader) current.reader.drawSeal();
       renderLibrary();
       if (!current.reader) nameLanding();
     }

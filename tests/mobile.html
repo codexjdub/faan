@@ -2003,7 +2003,7 @@
       }
       rr().state.finished = false;
       await foot();
-      t.check('the foot of the last chapter is the end of the book', rr().finished(),
+      t.check('the foot of the last chapter is the end of the book', rr().ending() === 2,
               'at ' + rTop() + ' of ' + RD.scrollingElement.scrollHeight);
       t.eq('which lets seven petals go', petals(), 7);
       await wait(3500);
@@ -2309,10 +2309,14 @@
       shelfList.style.minHeight = '';
 
       /* A file dragged over the page and away again. */
-      var dragged = function (name, to) {
-        op.dispatchEvent(new BW.DragEvent(name, { bubbles: true, cancelable: true, relatedTarget: to || null }));
+      var dragged = function (name, to, words) {
+        var data = new BW.DataTransfer();
+        if (words) data.setData('text/plain', words); else data.items.add(new BW.File(['x'], 'x.epub'));
+        op.dispatchEvent(new BW.DragEvent(name, { bubbles: true, cancelable: true, relatedTarget: to || null,
+                                                  dataTransfer: data }));
         return BD.getElementById('dropzone').classList.contains('over');
       };
+      t.eq('words dragged over the page are not a book', dragged('dragenter', null, '字'), false);
       t.eq('the drop box lights for a file, holds while it moves about, and goes out when it leaves',
            [dragged('dragenter'), dragged('dragleave', BD.getElementById('dropzone')), dragged('dragleave')].join(),
            'true,true,false');

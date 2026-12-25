@@ -473,7 +473,10 @@ button:disabled { opacity: .5; cursor: default; }
 }
 .blossom {
   position: absolute; left: 1px; top: var(--read, 0%); width: 26px; height: 26px;
-  transform: translate(-50%, -50%); background: var(--accent);
+  transform: translate(-50%, -50%);
+}
+.blossom, .library-row.gap .cover::after {
+  background: var(--accent);
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-18 -18 36 36'%3E%3Cg fill='none' stroke='%23000' stroke-width='2.8'%3E%3Cpath d='M-7.06 -9.72A7.1 7.1 0 0 1 7.06 -9.72A7.1 7.1 0 0 1 11.43 3.71A7.1 7.1 0 0 1 0.00 12.02A7.1 7.1 0 0 1 -11.43 3.71A7.1 7.1 0 0 1 -7.06 -9.72Z'/%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3C/svg%3E");
   -webkit-mask: var(--mark) center / 100% no-repeat;
   mask: var(--mark) center / 100% no-repeat;
@@ -955,7 +958,14 @@ button.active { color: var(--accent); }
 }
 /* As big as the cover on it, whatever shape that is, so a corner of one is a
    corner of the other. */
-.library-row .face { position: relative; display: flex; max-width: 100%; }
+.library-row .face {
+  position: relative; display: flex; max-width: 100%;
+  transition: transform .15s, filter .15s;
+}
+/* A book gives under the finger. In place of the browser's grey box, which is
+   the size of the button and not of the book. */
+.library-row .open { -webkit-tap-highlight-color: transparent; }
+.library-row .open:active .face { transform: scale(.955); filter: brightness(.82); }
 /* One fixed height and a width that follows the artwork, rather than a full
    cell width with object-fit inside it. Both put the covers on a common line,
    but only this one makes the element's box the same shape as the picture: with
@@ -989,6 +999,16 @@ button.active { color: var(--accent); }
   width: 100%;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 180' preserveAspectRatio='xMaxYMid slice' fill='none'%3E%3Cpath d='M97 0V180M97 47H120M97 90H120M97 133H120' stroke='%23fff' stroke-opacity='.85' stroke-width='2.4'/%3E%3Cg transform='translate(30 150) scale(1.05)' stroke='%23e6ab8c' stroke-width='3'%3E%3Cpath d='M-7.06 -9.72A7.1 7.1 0 0 1 7.06 -9.72A7.1 7.1 0 0 1 11.43 3.71A7.1 7.1 0 0 1 0.00 12.02A7.1 7.1 0 0 1 -11.43 3.71A7.1 7.1 0 0 1 -7.06 -9.72Z'/%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3C/svg%3E")
               center / 100% 100% no-repeat var(--cloth);
+}
+/* A place kept for one being dragged in: the same book, not bound yet. */
+.library-row.gap { pointer-events: none; animation: arrive .25s ease; }
+.library-row.gap .name { color: var(--accent); }
+.library-row.gap .cover {
+  box-sizing: border-box; width: 120px; max-width: 100%; filter: none;
+  border: 2px dashed var(--accent);
+}
+.library-row.gap .cover::after {
+  content: ''; position: absolute; left: 12px; bottom: 12px; width: 28px; height: 28px;
 }
 .cloth-0 { --cloth: #1c4373; }
 .cloth-1 { --cloth: #6a2f42; }
@@ -1121,7 +1141,9 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
    rules come later in the file and won it that way. !important so the next
    rule that animates a strip cannot quietly take this back either. */
 @media (prefers-reduced-motion: reduce) {
-  .slip, .fade, .originalBanner, .reader-mount { transition: none !important; }
+  .slip, .fade, .originalBanner, .reader-mount, .library-row .face { transition: none !important; }
+  .library-row .open:active .face { transform: none; }
+  .library-row.gap { animation: none; }
 }
 
 /* ---------------------------------------------------------------------------
