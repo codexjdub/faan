@@ -140,6 +140,22 @@
     return chars;
   }
 
+  /* Did this face ever set Chinese? One for the English in a book did not, and
+   * nothing that was converted concerns it. */
+  function heldHan(font, book) {
+    var seen = {}, held = false;
+    book.entries.forEach(function (entry) {
+      if (held || typeof entry.original !== 'string') return;
+      var m = entry.original.match(/[\u3400-\u9fff]/g) || [];
+      for (var i = 0; i < m.length && !held; i++) {
+        if (seen[m[i]]) continue;
+        seen[m[i]] = true;
+        held = font.charToGlyphIndex(m[i]) > 0;
+      }
+    });
+    return held;
+  }
+
   async function analyze(book, opts) {
     opts = opts || {};
     var threshold = opts.threshold === undefined ? 0.98 : opts.threshold;
@@ -194,6 +210,7 @@
             record.covered = covered;
             record.coverage = needed.size ? covered / needed.size : 1;
             record.ok = record.coverage >= threshold;
+            if (!record.ok && !heldHan(font, book)) record.ok = record.latin = true;
           } catch (e) {
             /* An unparseable face is reported as such rather than as a
              * coverage failure -- the two have different causes. */
@@ -205,6 +222,20 @@
       }
     }
     return results;
+  }
+
+  /* Whole names only: Song is not the start of SongTi. A family that still has
+   * a face of its own, a bold that covers the text, is left where it is. */
+  function dropFamily(css, family) {
+    function bare(name) { return name.trim().replace(/^['"]|['"]$/g, '').toLowerCase(); }
+    var gone = bare(family);
+    if (collectFontFaces(css).some(function (f) { return bare(f.family) === gone; })) return css;
+    return css.replace(/font-family\s*:\s*([^;}]+);?/gi, function (whole, list) {
+      var names = list.match(/(?:"[^"]*"|'[^']*'|[^,"'])+/g) || [];
+      var kept = names.filter(function (n) { return bare(n.replace(/!important/i, '')) !== gone; });
+      if (kept.length === names.length) return whole;
+      return kept.length ? 'font-family:' + kept.join(',').trim() + (/;$/.test(whole) ? ';' : '') : '';
+    });
   }
 
   /* Remove the @font-face blocks whose fonts cannot carry the converted text,
@@ -228,10 +259,7 @@
         if (r.family) {
           /* Drop the family from any font stack that names it, leaving the
            * remaining fallbacks intact. */
-          var famRe = new RegExp('(font-family\\s*:[^;}]*)' +
-            r.family.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*,?\\s*', 'gi');
-          css = css.replace(famRe, '$1');
-          css = css.replace(/font-family\s*:\s*(['"]?)\1\s*;/gi, '');
+          css = dropFamily(css, r.family);
         }
         stripped.push(r.path);
       });

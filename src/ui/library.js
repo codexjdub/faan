@@ -103,7 +103,22 @@
     catch (e) { /* ignore */ }
   }
 
+  /* The title as it was last converted, beside the timestamp and for the same
+     reason: it follows the target, and the book need not be written again. */
+  var TITLES_KEY = 'epub-tc:titles';
+  function titles() {
+    try { return JSON.parse(window.localStorage.getItem(TITLES_KEY)) || {}; }
+    catch (e) { return {}; }
+  }
+  function keepTitle(id, title) {
+    var map = titles();
+    if (title) map[id] = title; else delete map[id];
+    try { window.localStorage.setItem(TITLES_KEY, JSON.stringify(map)); }
+    catch (e) { /* ignore */ }
+  }
+
   function forgetOpened(id) {
+    keepTitle(id, '');
     var map = openedMap();
     if (!(id in map)) return;
     delete map[id];
@@ -119,9 +134,9 @@
     /* lastOpenedAt is overlaid from the map rather than read off the record,
        so the shelf subtitle and this sort go on working unchanged. Rows saved
        before the map existed still carry their own, which is the fallback. */
-    var opened = openedMap();
+    var opened = openedMap(), named = titles();
     return (rows || []).map(function (r) {
-      return { id: r.id, title: r.title, creator: r.creator, language: r.language,
+      return { id: r.id, title: named[r.id] || r.title, creator: r.creator, language: r.language,
                size: r.size, addedAt: r.addedAt,
                lastOpenedAt: opened[r.id] || r.lastOpenedAt,
                cover: r.cover || null, coverType: r.coverType || '' };
@@ -151,9 +166,8 @@
       coverType: coverType,
       /* The converted title, as the bar, the tab and the export all have it.
          The original's put 东京贫困女子 on the shelf of an app whose whole job is
-         to make it 東京貧困女子. Every open re-saves this record, so an entry
-         stored before takes the new title the next time it is opened, and
-         follows the preset if that changes. */
+         to make it 東京貧困女子. Kept again in keepTitle() on every open, so it
+         follows the target if that changes. */
       title: book.metadata.title,
       creator: book.metadata.creator || '',
       language: book.metadata.language || '',
@@ -176,6 +190,7 @@
          so the shelf would state, in a frame of its own, that a book with
          artwork has none. Worth one rewrite to correct. */
       var missingCover = existing && !existing.cover && cover;
+      keepTitle(record.id, record.title);
       if (existing && existing.bytes && !missingCover) {
         db.close();
         markOpened(record.id);

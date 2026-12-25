@@ -164,6 +164,7 @@
     'reader.source.original': ['顯示原文', 'Show original'],
     'reader.banner': ['正在顯示未轉換的原文，標記與更正暫時隱藏。',
                       'Showing the unconverted original. Marks and corrections are hidden.'],
+    'reader.lost': ['書中沒有這一頁的檔案。', 'The file for this page is missing from the book.'],
     'contents.toc': ['目錄', 'Contents'],
     'toc.empty': ['這本書沒有目錄。', 'This book has no table of contents.'],
 

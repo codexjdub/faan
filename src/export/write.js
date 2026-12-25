@@ -7,8 +7,7 @@
 
   /* Reader choices are stored against a context key, so they are re-resolved
    * here against the same (node index, offset) addresses the converter
-   * recorded. Every replacement is one character for one character, so
-   * offsets within a node stay valid as we go. */
+   * recorded. */
   async function applyOverrides(book, overrides) {
     if (!overrides || !Object.keys(overrides).length) return 0;
     if (!book.report || !book.report.marks) return 0;
@@ -26,7 +25,7 @@
       var entry = book.entries.get(path);
       if (!entry) continue;
       var text = await Z.loadText(entry);
-      var doc = P.parseXml(text, path);
+      var parsed = P.parseContentDocument(text, path), doc = parsed.doc;
 
       var walker = doc.createTreeWalker(doc.documentElement, NodeFilter.SHOW_TEXT, null, false);
       var nodes = [];
@@ -35,16 +34,21 @@
 
       relevant.forEach(function (m) {
         var target = nodes[m.nodeIndex];
-        if (!target || m.offset >= target.nodeValue.length) return;
-        if (target.nodeValue.charAt(m.offset) !== m.chosen) return;  // drifted
+        var end = m.offset + m.chosen.length;
+        if (!target || target.nodeValue.slice(m.offset, end) !== m.chosen) return;  // drifted
         var choice = overrides[App.convert.contextKey(m)];
         target.nodeValue = target.nodeValue.slice(0, m.offset) + choice +
-                           target.nodeValue.slice(m.offset + 1);
+                           target.nodeValue.slice(end);
+        /* 𡻕 is two units long: whatever follows it has moved along. */
+        var by = choice.length - m.chosen.length;
+        if (by) marks.forEach(function (o) {
+          if (o.nodeIndex === m.nodeIndex && o.offset > m.offset) o.offset += by;
+        });
         m.chosen = choice;
         applied++;
       });
 
-      entry.text = App.convert.serialize(doc, text);
+      entry.text = App.convert.serialize(doc, text, parsed.recovered);
     }
     return applied;
   }
@@ -65,11 +69,11 @@
       var text = await Z.loadText(entry);
       /* Same repair as everywhere else: a chapter the converter could not
        * parse must not take the export down with it. */
-      var doc = P.parseContentDocument(text, paths[i]).doc;
+      var parsed = P.parseContentDocument(text, paths[i]), doc = parsed.doc;
       var n = App.punct.convertDocument(doc, App.punct.createState());
       if (!n) continue;
       if (undo) undo.set(entry, text);
-      entry.text = App.convert.serialize(doc, text);
+      entry.text = App.convert.serialize(doc, text, parsed.recovered);
       changed += n;
     }
     return changed;

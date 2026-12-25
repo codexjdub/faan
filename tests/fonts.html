@@ -311,6 +311,119 @@
       var filename = App.export.filenameFor(book3);
       t.check('filename derives from converted title', filename.indexOf('頭髮') >= 0, filename);
 
+      // ---- what the exports say, against what is in the book ----
+      var F = App.fixtures;
+      var textOf = function (x) { return x.replace(/<head[\s\S]*?<\/head>|<[^>]*>/g, '').trim(); };
+      var fileIn = async function (summary, path) {
+        return (await JSZip.loadAsync(summary.blob)).file('OEBPS/' + path).async('string');
+      };
+      var wellFormed = function (x) {
+        return !new DOMParser().parseFromString(x, 'application/xml').querySelector('parsererror');
+      };
+      var bookOf = async function (files, opts) {
+        var b = await App.parse.load(await F.pages(files, opts));
+        await App.convert.book(b, 'hk');
+        return b;
+      };
+      var pick = function (b, path, source, choice) {
+        var o = {};
+        b.report.marks.get(path).forEach(function (m) {
+          if (m.source === source) o[App.convert.contextKey(m)] = choice;
+        });
+        return o;
+      };
+
+      var lead = await bookOf([{ path: 'a.xhtml', data: '\n' + F.page('<p>他的头发很长</p>') }]);
+      var leadOut = await App.export.buildFile(lead, { overrides: pick(lead, 'OEBPS/a.xhtml', '发', '發') })
+        .then(function (s) { return fileIn(s, 'a.xhtml'); }, String);
+      t.check('a page with a blank line before its header is exported whole',
+              wellFormed(leadOut), leadOut.slice(0, 60));
+      t.eq('with the correction made in it', textOf(leadOut), '他的頭發很長');
+
+      var entry = '干扰 与 头发';
+      var navBook = await bookOf([
+        { path: 'a.xhtml', data: F.page('<p>' + entry + '</p>') },
+        { path: 'nav.xhtml', props: 'nav', data: F.page('<nav epub:type="toc"><ol><li><a href="a.xhtml">' +
+          entry + '</a></li></ol></nav>') }]);
+      t.eq('an EPUB 3 contents page is converted once',
+           textOf(navBook.entries.get('OEBPS/nav.xhtml').text),
+           textOf(navBook.entries.get('OEBPS/a.xhtml').text));
+      t.eq('and its original is the original',
+           textOf(navBook.entries.get('OEBPS/nav.xhtml').original), entry);
+
+      var words = await bookOf([
+        { path: 'a.xhtml', data: F.page(
+          '<p>前</p><pre>床前明月光\n疑是地上霜</pre><p>信<samp>甲</samp><code>乙</code></p>' +
+          '<div>他道<em>好</em>吧，<span>走</span>了</div>' +
+          '<div>引言<p>第一段</p></div><dl><dt>詞</dt><dd>義</dd></dl>' +
+          '<table><tr><td>子</td><td>午</td></tr></table>' +
+          '<div>寅\u3000卯<br/><br/>辰</div>') },
+        { path: 'n.xhtml', linear: false, data: F.page('<p>註文在此</p>') },
+        { path: 'c.xhtml', linear: false, data: F.page('<img src="c.png"/>') }]);
+      var asText = await App.formats.toText(words), asMd = await App.formats.toMarkdown(words);
+      t.has(asText, '床前明月光\n疑是地上霜', 'verse in a <pre> is in the text, line by line');
+      t.has(asMd, '床前明月光  \n疑是地上霜', 'and in the Markdown');
+      t.has(asText, '信甲乙', 'and so is what is in <samp> and <code>');
+      t.has(asMd, '他道*好*吧，走了', 'a sentence in a <div> stays one sentence in Markdown');
+      t.has(asMd, '寅\u3000卯\n\n辰', 'and <br> ends a paragraph where there is no <p>');
+      t.has(asText, '引言\n\n第一段', 'words before a paragraph do not run into it');
+      t.has(asText, '詞\n\n義', 'nor a term into its meaning');
+      t.has(asText, '子\t午', 'nor one cell into the next');
+      t.has(asText, '註文在此', 'notes out of the reading order are in the text');
+      t.check('and a cover out of it leaves no trace', asMd.indexOf('c.png') < 0, asMd);
+
+      /* 𡻕 is two units long: what follows it moves. */
+      var longer = await bookOf([{ path: 'a.xhtml', data: F.page('<p>他三岁，头发很长</p>') }]);
+      var both = Object.assign(pick(longer, 'OEBPS/a.xhtml', '岁', '\ud847\uded5'),
+                               pick(longer, 'OEBPS/a.xhtml', '发', '發'));
+      var first = textOf(await fileIn(await App.export.buildFile(longer, { overrides: both }), 'a.xhtml'));
+      t.eq('a correction after a longer one is made too', first, '他三\ud847\uded5，頭發很長');
+      var back = pick(longer, 'OEBPS/a.xhtml', '发', '髮');
+      t.eq('and can still be changed after an export',
+           textOf(await fileIn(await App.export.buildFile(longer, { overrides: back }), 'a.xhtml')),
+           '他三\ud847\uded5，頭髮很長');
+
+      /* A face for the English in a book, and one for its Chinese. */
+      var latin = '';
+      for (var code = 33; code < 127; code++) latin += String.fromCharCode(code);
+      var faces = await bookOf([
+        { path: 'a.xhtml', data: F.page('<p>头发 <span class="en">Chapter One</span></p>') },
+        { path: 's.css', type: 'text/css', data:
+          '@font-face{font-family:Fancy;src:url(x.ttf)}@font-face{font-family:"Song";src:url(y.ttf)}' +
+          '.en{font-family:Fancy}.a{font-family:"Song","SongTi TC",serif}' },
+        { path: 'x.ttf', type: 'font/ttf', data: F.subsetFont(latin) },
+        { path: 'y.ttf', type: 'font/ttf', data: F.subsetFont('头发') }]);
+      var facesCss = await fileIn(await App.export.buildFile(faces, {}), 's.css');
+      t.check('a font for the Latin letters is kept', facesCss.indexOf('url(x.ttf)') >= 0 &&
+              facesCss.indexOf('.en{font-family:Fancy}') >= 0, facesCss);
+      t.check('one that lost its Chinese is not', facesCss.indexOf('url(y.ttf)') < 0, facesCss);
+      t.has(facesCss, '.a{font-family:"SongTi TC",serif}', 'and a longer name than its own is left whole');
+
+      var langOf = async function (lang) {
+        var b = await bookOf([{ path: 'a.xhtml', data: F.page('<p>Plain.</p>') }], { lang: lang });
+        return new DOMParser().parseFromString(b.entries.get('OEBPS/a.xhtml').text, 'application/xml')
+          .documentElement.getAttribute('lang');
+      };
+      t.eq('a page of an English book is labelled English', await langOf('en'), 'en');
+      t.eq('and one of a Chinese book as before', await langOf('zh-CN'), 'zh-HK');
+
+      var armed = await bookOf([{ path: 'a.xhtml', data: F.page(
+        '<p onclick="x()">发</p><script>x()</' + 'script><a href=" java&#10;script:x()">里</a>') }]);
+      var asHtml = await (await App.export.buildFile(armed, { format: 'html' })).blob.text();
+      t.check('nothing in a book can run from its HTML export',
+              asHtml.indexOf('x()') < 0 && asHtml.indexOf('發') + asHtml.indexOf('髮') > 0, asHtml.slice(-300));
+
+      // ---- names in the package that are percent-encoded ----
+      var enc = await bookOf([
+        { path: '第 1章.xhtml', href: '%E7%AC%AC%201%E7%AB%A0.xhtml', data: F.page('<p>头</p>') },
+        { path: '100%.xhtml', href: '100%25.xhtml', data: F.page('<p>里</p>') },
+        { path: '%E4%BA%8C.xhtml', href: '%E4%BA%8C.xhtml', data: F.page('<p>面</p>') }]);
+      t.eq('pages whose names are encoded are all found', enc.report.documents, 3);
+      var encAgain = await App.parse.load(await (await App.export.buildFile(enc, {})).blob.arrayBuffer());
+      t.check('and again in the exported book', encAgain.spine.items.every(function (s) {
+        return encAgain.entries.has(s.item.path);
+      }), Array.from(encAgain.entries.keys()).join(' '));
+
     } catch (e) {
       t.check('unexpected exception', false, e && (e.stack || e.message));
     }

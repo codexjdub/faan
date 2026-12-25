@@ -82,6 +82,18 @@
     return text && quotesOn() ? App.punct.convertText(text, App.punct.createState()) : text;
   }
 
+  /* Which traditional, kept like every other choice. */
+  var TARGET_KEY = 'epub-tc:target';
+  function storedTarget() {
+    var id = null;
+    try { id = window.localStorage.getItem(TARGET_KEY); } catch (e) { /* the default, then */ }
+    return id ? App.convert.presetById(id).id : 'hk';
+  }
+  function setTarget(id) {
+    current.presetId = el.preset.value = el.presetTop.value = id;
+    try { window.localStorage.setItem(TARGET_KEY, id); } catch (e) { /* ignore */ }
+  }
+
   function show(node, visible) { node.classList.toggle('hidden', !visible); }
 
   /* Written to both lines: the landing page's own, and the reader's, since the
@@ -367,6 +379,7 @@
     if (r.markCount) notice(S('report.marks.note'), true);
 
     (fontReport || []).forEach(function (f) {
+      if (f.latin) return;
       if (f.error) {
         notice(S('report.font.unreadable', { path: f.path, error: f.error }));
       } else if (!f.ok) {
@@ -396,7 +409,9 @@
 
   /* `how` says where the book came from, for what is seen on the way in: a row
      of the shelf, or a file just added. */
+  var loads = 0;      // the latest is the one that counts
   async function loadBuffer(buffer, filename, how) {
+    var mine = ++loads;
     clearError();
     setStatus(S('status.reading', { name: filename }));
 
@@ -404,6 +419,7 @@
     try {
       book = await App.parse.load(buffer);
     } catch (e) {
+      if (mine !== loads) return;
       /* The parser's and the zip library's words are English and meant for
          whoever is debugging -- "Can't find end of central directory : is this
          a zip file ?" and a URL -- in an interface that is otherwise Chinese.
@@ -414,14 +430,16 @@
       return;
     }
 
+    if (mine !== loads) return;
     setStatus(S('status.converting'));
     await new Promise(function (r) { setTimeout(r, 0); });   // let the status paint
 
     try {
       await App.convert.book(book, current.presetId, function (fraction, path) {
-        setStatus(S('status.converting.pct', { pct: Math.round(fraction * 100) }));
+        if (mine === loads) setStatus(S('status.converting.pct', { pct: Math.round(fraction * 100) }));
       });
     } catch (e) {
+      if (mine !== loads) return;
       setStatus('');
       showError(S('error.convert', { message: e.message }));
       return;
@@ -437,7 +455,9 @@
     /* A file added again is not a new book. */
     var fresh = !!(how && how.added) &&
       !(await allBooks()).some(function (b) { return b.id === App.library.idFor(book); });
+    if (mine !== loads) return;
     var enter = async function () {
+      if (mine !== loads) return;
       await openBook(book, buffer, filename, fontReport, fresh);
       if (how) App.motion.once(el.spine, 'finding');
     };
@@ -948,6 +968,7 @@
    */
   var justFinished = false;      // since the shelf was last seen
   async function showLanding() {
+    loads++;                     // a book still on its way in is not wanted now
     var stamp = justFinished;
     justFinished = false;
     /* Drawn first, so the covers do not blink; but not waited for long, since
@@ -981,21 +1002,23 @@
   /* ---- export ---- */
 
   async function doExport() {
-    if (!current.book) return;
+    var book = current.book, format = current.format;
+    if (!book) return;
+    var name = App.export.filenameFor(book, format);
     el.exportRun.disabled = true;
     setStatus(S('status.exporting'));
     try {
       /* Covers the archive write, which is the slow part on a large book.
          The passes before it are fast enough not to need their own reporting. */
-      var summary = await App.export.buildFile(current.book, {
+      var summary = await App.export.buildFile(book, {
         overrides: current.reader ? current.reader.overrides() : {},
         punctuation: quotesOn(),
-        format: current.format
+        format: format
       }, function (fraction) {
         setStatus(S('status.exporting.pct', { pct: Math.round(fraction * 100) }));
       });
-      App.export.download(summary.blob, App.export.filenameFor(current.book, current.format));
-      setStatus(S('status.exported', { name: App.export.filenameFor(current.book, current.format) }) +
+      App.export.download(summary.blob, name);
+      setStatus(S('status.exported', { name: name }) +
                 (summary.overrides ? S('status.exported.corrections', { n: summary.overrides }) : '') +
                 (summary.fontsStripped.length
                   ? S('status.exported.fonts', { n: summary.fontsStripped.length }) : ''),
@@ -1113,6 +1136,7 @@
     }
     el.themeLanding.addEventListener('change', function () { onThemeChange(this.value); });
 
+    current.presetId = storedTarget();
     function populatePresets() {
       [el.preset, el.presetTop].forEach(function (select) { select.textContent = ''; });
       App.convert.presets().forEach(function (p) {
@@ -1220,7 +1244,7 @@
     });
 
     el.preset.addEventListener('change', function () {
-      current.presetId = el.presetTop.value = el.preset.value;
+      setTarget(el.preset.value);
     });
     /* For the page and for the file: what is exported is what was read. */
     el.toggleQuotes.addEventListener('click', function () {
@@ -1235,8 +1259,7 @@
      * rewrites entries in place, so re-running it on an already-converted
      * book would compound the changes. */
     el.presetTop.addEventListener('change', function () {
-      current.presetId = el.presetTop.value;
-      el.preset.value = current.presetId;
+      setTarget(el.presetTop.value);
       if (current.buffer) loadBuffer(current.buffer, current.filename);
     });
 

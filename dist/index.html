@@ -2,6 +2,8 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8"/>
+<!-- The page, and the book inside it, may load nothing from anywhere else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: 'unsafe-inline'; form-action 'none'; base-uri 'none'"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="mobile-web-app-capable" content="yes"/>
@@ -1390,7 +1392,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <!-- The same switch as the one in Aa, which cannot be reached before there
            is a book open. -->
       <div class="ends">
-        <p class="hint build">v1.36.63</p>
+        <p class="hint build">v1.36.64</p>
         <button id="langLanding" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
       </div>
@@ -1577,10 +1579,17 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return i < 0 ? '' : path.slice(0, i + 1);
   }
 
+  /* An href may be percent-encoded and a zip entry's name is not, or now and
+   * then is: 第一章.xhtml is %E7%AC%AC... in the manifest. Both are compared
+   * plain. */
+  function plain(name) {
+    try { return decodeURIComponent(name); } catch (e) { return name; }
+  }
+
   /* Resolve an OPF-relative href against a base directory, normalising `..`
    * and `.` segments. Returns a zip-style path with no leading slash. */
   function resolve(baseDir, href) {
-    var clean = String(href).split('#')[0].split('?')[0];
+    var clean = plain(String(href).split('#')[0].split('?')[0]);
     if (!clean) return '';
     if (clean.charAt(0) === '/') clean = clean.slice(1);
     var parts = (baseDir + clean).split('/');
@@ -1596,7 +1605,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
   function fragmentOf(href) {
     var i = String(href).indexOf('#');
-    return i < 0 ? '' : href.slice(i + 1);
+    return i < 0 ? '' : plain(href.slice(i + 1));
   }
 
   /* Manifest hrefs may be percent-encoded while zip entry names are literal
@@ -1699,8 +1708,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var name = names[i];
       var zf = zip.files[name];
       if (zf.dir) continue;
-      var entry = { path: name, zipObj: zf, text: null, mediaType: null, isText: false };
-      entries.set(name, entry);
+      var path = plain(name);
+      if (path !== name && zip.files[path]) path = name;      // both are in there
+      entries.set(path, { path: path, zipObj: zf, text: null, mediaType: null, isText: false });
     }
     return entries;
   }
@@ -1807,7 +1817,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     for (var i = 0; i < roots.length; i++) {
       var mt = roots[i].getAttribute('media-type');
       var fp = roots[i].getAttribute('full-path');
-      if (fp && (!mt || mt === 'application/oebps-package+xml')) return fp;
+      if (fp && (!mt || mt === 'application/oebps-package+xml')) return Z.resolve('', fp);
     }
     throw new Error('container.xml declares no OPF rootfile.');
   }
@@ -2053,8 +2063,27 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return book;
   }
 
+  /* A book is something to read and never something to run: its scripts, and
+   * whatever else would act or fetch by itself, come out before it is shown. */
+  var ACTIVE = { script: 1, iframe: 1, frame: 1, object: 1, embed: 1, base: 1, link: 1, meta: 1 };
+  function disarm(root) {
+    var all = Array.prototype.slice.call(root.getElementsByTagName('*')).concat(root);
+    all.forEach(function (el) {
+      if (ACTIVE[String(el.localName).toLowerCase()]) {
+        if (el.parentNode) el.parentNode.removeChild(el);
+        return;
+      }
+      Array.prototype.slice.call(el.attributes || []).forEach(function (a) {
+        /* A browser reads past spaces and control characters in an address. */
+        var value = a.value.replace(/[\u0000-\u0020]/g, '');
+        if (/^on/i.test(a.localName) || /(^|;)javascript:/i.test(value)) el.removeAttributeNode(a);
+      });
+    });
+    return root;
+  }
+
   App.parse = { load: load, parseXml: parseXml, parseContentDocument: parseContentDocument,
-                tags: tags, findOpfPath: findOpfPath, findCoverPath: findCoverPath };
+                tags: tags, disarm: disarm, findOpfPath: findOpfPath, findCoverPath: findCoverPath };
 })(window.App = window.App || {});
 
 </script>
@@ -2261,9 +2290,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return text.slice(0, i);
   }
 
-  function serialize(doc, originalText) {
+  /* A document that had to be repaired may have been broken in its prolog, so
+   * that is not put back. */
+  function serialize(doc, originalText, recovered) {
     var body = new XMLSerializer().serializeToString(doc);
-    var prolog = prologOf(originalText);
+    var prolog = recovered ? '<?xml version="1.0" encoding="utf-8"?>\n' : prologOf(originalText);
     if (!prolog) return body;
     var j = body.search(/<html[\s>]/i);
     return j < 0 ? body : prolog + body.slice(j);
@@ -2283,13 +2314,16 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     if (!book.tocPath) return 0;
     var entry = book.entries.get(book.tocPath);
     if (!entry) return 0;
+    /* An EPUB 3 contents page is one of the pages, and done already. */
+    if (typeof entry.original === 'string') return 0;
 
     var text = await Z.loadText(entry);
     /* The nav document is XHTML and may be as malformed as any chapter, so it
      * gets the same repair. The NCX is real XML and stays strict. */
-    var doc = book.tocSource === 'ncx'
-      ? P.parseXml(text, book.tocPath)
-      : P.parseContentDocument(text, book.tocPath).doc;
+    var parsed = book.tocSource === 'ncx'
+      ? { doc: P.parseXml(text, book.tocPath) }
+      : P.parseContentDocument(text, book.tocPath);
+    var doc = parsed.doc;
     var count = 0;
 
     var labelTags = book.tocSource === 'ncx' ? ['text'] : ['a', 'span'];
@@ -2305,7 +2339,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     });
 
     entry.original = text;
-    entry.text = serialize(doc, text);
+    entry.text = serialize(doc, text, parsed.recovered);
     return count;
   }
 
@@ -2361,6 +2395,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       warnings: []
     };
 
+    /* What a page that names no language is in: a book that is not Chinese says. */
+    var own = /^(zh|cmn|yue|$)/i.test(book.metadata.language) ? '' : book.metadata.language;
+
     for (var i = 0; i < docs.length; i++) {
       var item = docs[i];
       var entry = book.entries.get(item.path);
@@ -2389,12 +2426,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
            * and may fall back to simplified fonts. */
           html.setAttribute(attr, html.hasAttribute(attr)
             ? App.convert.retagLanguage(html.getAttribute(attr), converter.preset)
-            : converter.preset.lang);
+            : own || converter.preset.lang);
         });
       }
 
       entry.original = text;
-      entry.text = serialize(doc, text);
+      entry.text = serialize(doc, text, parsed.recovered);
       report.documents++;
       report.changedNodes += result.changedNodes;
       report.unalignedNodes += result.unalignedNodes;
@@ -2572,6 +2609,22 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return chars;
   }
 
+  /* Did this face ever set Chinese? One for the English in a book did not, and
+   * nothing that was converted concerns it. */
+  function heldHan(font, book) {
+    var seen = {}, held = false;
+    book.entries.forEach(function (entry) {
+      if (held || typeof entry.original !== 'string') return;
+      var m = entry.original.match(/[\u3400-\u9fff]/g) || [];
+      for (var i = 0; i < m.length && !held; i++) {
+        if (seen[m[i]]) continue;
+        seen[m[i]] = true;
+        held = font.charToGlyphIndex(m[i]) > 0;
+      }
+    });
+    return held;
+  }
+
   async function analyze(book, opts) {
     opts = opts || {};
     var threshold = opts.threshold === undefined ? 0.98 : opts.threshold;
@@ -2626,6 +2679,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
             record.covered = covered;
             record.coverage = needed.size ? covered / needed.size : 1;
             record.ok = record.coverage >= threshold;
+            if (!record.ok && !heldHan(font, book)) record.ok = record.latin = true;
           } catch (e) {
             /* An unparseable face is reported as such rather than as a
              * coverage failure -- the two have different causes. */
@@ -2637,6 +2691,20 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       }
     }
     return results;
+  }
+
+  /* Whole names only: Song is not the start of SongTi. A family that still has
+   * a face of its own, a bold that covers the text, is left where it is. */
+  function dropFamily(css, family) {
+    function bare(name) { return name.trim().replace(/^['"]|['"]$/g, '').toLowerCase(); }
+    var gone = bare(family);
+    if (collectFontFaces(css).some(function (f) { return bare(f.family) === gone; })) return css;
+    return css.replace(/font-family\s*:\s*([^;}]+);?/gi, function (whole, list) {
+      var names = list.match(/(?:"[^"]*"|'[^']*'|[^,"'])+/g) || [];
+      var kept = names.filter(function (n) { return bare(n.replace(/!important/i, '')) !== gone; });
+      if (kept.length === names.length) return whole;
+      return kept.length ? 'font-family:' + kept.join(',').trim() + (/;$/.test(whole) ? ';' : '') : '';
+    });
   }
 
   /* Remove the @font-face blocks whose fonts cannot carry the converted text,
@@ -2660,10 +2728,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         if (r.family) {
           /* Drop the family from any font stack that names it, leaving the
            * remaining fallbacks intact. */
-          var famRe = new RegExp('(font-family\\s*:[^;}]*)' +
-            r.family.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*,?\\s*', 'gi');
-          css = css.replace(famRe, '$1');
-          css = css.replace(/font-family\s*:\s*(['"]?)\1\s*;/gi, '');
+          css = dropFamily(css, r.family);
         }
         stripped.push(r.path);
       });
@@ -2813,11 +2878,16 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
   function scopeCss(css, opts) {
     opts = opts || {};
+    css = css.replace(/\/\*[\s\S]*?\*\//g, '');
     var out = '';
     var i = 0;
 
     while (i < css.length) {
       var braceAt = css.indexOf('{', i);
+      /* @charset, @import and the like end at a semicolon, and mean nothing
+         here. Taken as part of the next rule's selector, they lost that rule. */
+      var statement = /^\s*@[\w-]+[^;{]*;/.exec(css.slice(i, braceAt < 0 ? css.length : braceAt));
+      if (statement) { i += statement[0].length; continue; }
       if (braceAt < 0) { out += css.slice(i); break; }
 
       var prelude = css.slice(i, braceAt).trim();
@@ -2852,13 +2922,35 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   /* Marks are addressed by (text-node index, offset) against the same walk
    * order the converter used, so the exported markup never carries marker
    * elements -- they exist only in the rendered copy. */
-  function applyMarks(doc, marks) {
-    if (!marks || !marks.length) return 0;
-
+  function textNodes(doc) {
     var walker = doc.createTreeWalker(doc.documentElement, NodeFilter.SHOW_TEXT, null, false);
     var nodes = [];
     var node;
     while ((node = walker.nextNode())) nodes.push(node);
+    return nodes;
+  }
+
+  /* The reader's corrections, with no marks to carry them. From the end
+   * backwards, since not every character is one unit long. */
+  function correct(doc, marks, overrides) {
+    var due = (marks || []).filter(function (m) {
+      var choice = overrides[App.convert.contextKey(m)];
+      return choice && choice !== m.chosen;
+    });
+    if (!due.length) return;
+    var nodes = textNodes(doc);
+    due.reverse().forEach(function (m) {
+      var node = nodes[m.nodeIndex], end = m.offset + m.chosen.length;
+      if (!node || node.nodeValue.slice(m.offset, end) !== m.chosen) return;
+      node.nodeValue = node.nodeValue.slice(0, m.offset) +
+        overrides[App.convert.contextKey(m)] + node.nodeValue.slice(end);
+    });
+  }
+
+  function applyMarks(doc, marks) {
+    if (!marks || !marks.length) return 0;
+
+    var nodes = textNodes(doc);
 
     var byNode = new Map();
     marks.forEach(function (m) {
@@ -2875,7 +2967,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       list.slice().sort(function (a, b) { return b.offset - a.offset; }).forEach(function (m) {
         if (m.offset >= target.nodeValue.length) return;
         var tail = target.splitText(m.offset);
-        if (tail.nodeValue.length > 1) tail.splitText(1);
+        if (tail.nodeValue.length > m.chosen.length) tail.splitText(m.chosen.length);
         if (tail.nodeValue !== m.chosen) return;   // drifted; leave it alone
         var span = doc.createElementNS(XHTML_NS, 'span');
         span.setAttribute('class', 'amb-mark');
@@ -2904,13 +2996,14 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var href = links[i].getAttribute('href');
       if (!href) continue;
       var entry = book.entries.get(Z.resolve(dir, href));
-      if (entry) css += await Z.loadText(entry) + '\n';
+      if (entry) css += await rewriteCssUrls(await Z.loadText(entry),
+                                             Z.dirname(Z.resolve(dir, href)), book, resources) + '\n';
     }
 
     var styles = P.tags(doc, 'style');
-    for (var s = 0; s < styles.length; s++) css += styles[s].textContent + '\n';
-
-    css = await rewriteCssUrls(css, dir, book, resources);
+    for (var s = 0; s < styles.length; s++) {
+      css += await rewriteCssUrls(styles[s].textContent, dir, book, resources) + '\n';
+    }
     return scopeCss(css, opts);
   }
 
@@ -2918,17 +3011,17 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
    * fetch; each has to become a blob URL. */
   async function rewriteCssUrls(css, dir, book, resources) {
     var pattern = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g;
-    var found = [];
+    var found = {};
     var m;
-    while ((m = pattern.exec(css))) found.push(m[2]);
+    while ((m = pattern.exec(css))) found[m[2]] = '';
 
-    for (var i = 0; i < found.length; i++) {
-      var raw = found[i];
+    for (var raw in found) {
       if (/^(data:|https?:|blob:)/i.test(raw)) continue;
-      var url = await resources.urlFor(Z.resolve(dir, raw));
-      if (url) css = css.split(raw).join(url);
+      found[raw] = await resources.urlFor(Z.resolve(dir, raw));
     }
-    return css;
+    return css.replace(pattern, function (whole, quote, ref) {
+      return found[ref] ? 'url("' + found[ref] + '")' : whole;
+    });
   }
 
   async function rewriteResourceRefs(doc, basePath, book, resources) {
@@ -2955,12 +3048,28 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     }
   }
 
+  /* A page that is a picture, or that is not there. */
+  async function plainPage(item, entry, resources) {
+    var body = document.createElement('div');
+    if (entry) {
+      var img = document.createElement('img');
+      img.src = await resources.urlFor(item.path);
+      img.alt = '';
+      body.appendChild(img);
+    } else {
+      var p = document.createElement('p');
+      p.textContent = App.strings ? App.strings.get('reader.lost') : '';
+      body.appendChild(p);
+    }
+    return { body: body, css: '', markCount: 0, path: item.path };
+  }
+
   /* Build a detached DOM for one spine item, ready to drop into a shadow
    * root. Returns the body element plus the scoped stylesheet text. */
   async function renderChapter(book, item, resources, opts) {
     opts = opts || {};
     var entry = book.entries.get(item.path);
-    if (!entry) throw new Error('Missing spine document: ' + item.path);
+    if (!entry || /^image\/(?!svg)/i.test(item.mediaType)) return plainPage(item, entry, resources);
 
     var original = opts.source === 'original' && typeof entry.original === 'string';
     var text = original ? entry.original : await Z.loadText(entry);
@@ -2971,6 +3080,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     var marks = (!original && book.report && book.report.marks)
       ? book.report.marks.get(item.path) : null;
     var markCount = opts.showMarks === false ? 0 : applyMarks(doc, marks);
+    if (!markCount && opts.overrides) correct(doc, marks, opts.overrides);
 
     /* After the marks, which are found by position: one character for one, so
      * it would do no harm before them either. */
@@ -2980,6 +3090,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     var css = await collectCss(book, doc, item.path, resources, opts);
 
     var body = P.tags(doc, 'body')[0];
+    if (!body) {                             // an SVG is a page by itself
+      body = doc.createElementNS(XHTML_NS, 'div');
+      body.appendChild(doc.documentElement);
+    }
+    P.disarm(body);
     return { body: body, css: css, markCount: markCount, path: item.path };
   }
 
@@ -3281,7 +3396,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
    * and simply do not use them; the export path strips them instead. */
   function fontCss(family, scale, lineHeight) {
     return ':host, :host * { font-family: ' + family + ' !important; }\n' +
-           ':host { font-size: ' + scale + 'em; line-height: ' + lineHeight + '; }\n';
+           ':host { font-size: ' + scale + 'em !important; line-height: ' + lineHeight + ' !important; }\n';
   }
 
   /* Overriding the publisher, which is what an alignment control is for --
@@ -3305,8 +3420,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
    * book cannot bleed to the edges either way and nothing it might legitimately
    * want is taken from it. */
   function modeCss(measure) {
-    return ':host { writing-mode: horizontal-tb; max-width: ' + measure +
-           'em; margin: 0 auto; padding: 1em; }\n' +
+    return ':host { writing-mode: horizontal-tb !important; height: auto !important; ' +
+           'width: auto !important; position: static !important; float: none !important; ' +
+           'overflow: visible !important; ' +
+           'max-width: ' + measure + 'em; margin: 0 auto; padding: 1em; }\n' +
            ':host { margin-left: auto !important; margin-right: auto !important; }\n';
   }
 
@@ -3368,12 +3485,13 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       padTop = Math.max(PAGE_GAP, Math.round(band - above));
       padBottom = Math.max(PAGE_GAP, Math.round(band - below));
     }
-    return ':host { box-sizing: border-box !important; writing-mode: horizontal-tb; ' +
+    return ':host { box-sizing: border-box !important; writing-mode: horizontal-tb !important; ' +
+           'position: static !important; float: none !important; ' +
            'width: ' + Math.round(width) + 'px !important; margin: 0 auto !important; ' +
            'height: 100% !important; overflow: hidden !important; ' +
            'padding: ' + padTop + 'px 0 ' + padBottom + 'px !important; ' +
-           'column-width: ' + Math.round(col) + 'px; column-gap: ' + PAGE_GAP + 'px; ' +
-           'column-fill: auto; }\n' +
+           'column-width: ' + Math.round(col) + 'px !important; column-count: auto !important; ' +
+           'column-gap: ' + PAGE_GAP + 'px !important; column-fill: auto !important; }\n' +
            /* A figure taller than the page would otherwise open a column
               nothing can scroll to the bottom of. */
            ':host img, :host svg { max-height: 88%; }\n';
@@ -3799,27 +3917,27 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
        * scroll container is gone (parentNode is null) and the anchor it would
        * produce gets written over the book's real saved position. */
       if (!mount.isConnected) return null;
-      var blocks = content.children;
+      var blocks = blockList;
       if (!blocks.length) return null;
       var containerRect = scroll.viewportRect();
       /* A scroller may know a steadier way to name this position than "how far
          into the block at the leading edge" -- see the paged one. */
       if (scroll.anchorFor) {
         var preferred = scroll.anchorFor(blocks, containerRect);
-        if (preferred) return preferred;
+        if (preferred) return named(preferred);
       }
       for (var i = 0; i < blocks.length; i++) {
         var m = scroll.measure(blocks[i], containerRect);
         if (!m || m.size <= 0) continue;
         if (m.past < m.size) {
-          return {
+          return named({
             index: i,
             id: blocks[i].id || '',
             fraction: Math.max(0, Math.min(1, m.past / m.size))
-          };
+          });
         }
       }
-      return { index: blocks.length - 1, id: '', fraction: 1 };
+      return named({ index: blocks.length - 1, id: '', fraction: 1 });
     }
 
     function restoreAnchor(anchor) {
@@ -3836,12 +3954,41 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
             ? CSS.escape(anchor.id) : anchor.id));
         } catch (e) { el = null; }
       }
-      if (!el) el = content.children[anchor.index] || null;
+      if (!el) el = blockAt(anchor);
       if (!el) return false;
 
       scroll.alignStart(el, anchor.fraction || 0);
       return true;
     }
+
+    /* What a place in the chapter is counted in: the blocks of the text, from
+     * inside the <div>s that some books put round all of it. Where that is not
+     * simply what is on the page, an anchor says so (`in`), because places kept
+     * before this are counted the other way. */
+    var LAYERS = /^(div|section|article|main)$/;
+    var SOLID = /^(p|div|section|article|main|h[1-6]|ul|ol|dl|blockquote|table|figure|hr|pre)$/;
+    var blockList = [], layered = false;
+    function layer(el) {
+      if (!LAYERS.test(el.localName)) return false;
+      for (var n = el.firstChild, solid = false; n; n = n.nextSibling) {
+        if (n.nodeType === 3 && n.nodeValue.trim()) return false;
+        if (n.nodeType === 1 && SOLID.test(n.localName)) solid = true;
+      }
+      return solid;
+    }
+    function countBlocks() {
+      blockList = [];
+      (function walk(root) {
+        for (var i = 0; i < root.children.length; i++) {
+          if (layer(root.children[i])) walk(root.children[i]); else blockList.push(root.children[i]);
+        }
+      })(content);
+      layered = blockList.length !== content.children.length;
+    }
+    function blockAt(anchor) {
+      return (anchor['in'] || !layered ? blockList : content.children)[anchor.index] || null;
+    }
+    function named(anchor) { if (layered) anchor['in'] = 1; return anchor; }
 
     /* The box the columns last broke into. Two numbers and the scroller name
      * are enough to tell "the text has not moved" from "the layout went out
@@ -3891,7 +4038,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     var LABEL_CHARS = 20;
 
     function sameSpot(a, b) {
-      return a && b && a.chapter === b.chapter && a.anchor.index === b.anchor.index;
+      return a && b && a.chapter === b.chapter && a.anchor.index === b.anchor.index &&
+             !a.anchor['in'] === !b.anchor['in'];
     }
 
     /* The opening words of the block, so the list can be read. Unlabelled
@@ -3899,7 +4047,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
      * what is ON SCREEN, so it is in the script the reader is reading -- a
      * bookmark made in the converted text is labelled in traditional. */
     function labelFor(anchor) {
-      var block = anchor && content.children[anchor.index];
+      var block = anchor && blockAt(anchor);
       var text = block ? (block.textContent || '').replace(/\s+/g, ' ').trim() : '';
       if (!text) return '';
       var chars = Array.from(text);
@@ -3915,7 +4063,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         /* A spine entry is {idref, item, linear}; the path is the manifest
            item's, which is also what goToPath matches and what the table of
            contents carries, so the list can name the chapter. */
-        path: ((spineItems()[state.index] || {}).item || {}).path || '',
+        path: ((allItems()[state.index] || {}).item || {}).path || '',
         anchor: anchor,
         label: labelFor(anchor),
         at: Date.now()
@@ -4016,10 +4164,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var here = geometry() === lastGeom ? captureAnchor() : null;
       if (here) lastAnchor = here;
       store.write({
-        index: state.index,
+        index: away ? away.index : state.index,
         showMarks: state.showMarks,
         source: glancing ? 'converted' : state.source,
-        anchor: lastAnchor,
+        anchor: away ? away.anchor : lastAnchor,
         overrides: state.overrides,
         bookmarks: state.bookmarks,
         finished: state.finished
@@ -4053,6 +4201,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* null when the weights are unusable -- an unconverted book has no text in
      * memory to count, and a fabricated percentage would be worse than none. */
     function progress() {
+      if (away) return away.progress;
       var w = chapterWeights();
       if (!totalChars) return null;
       var cur = w[state.index] || { start: 0, size: 0 };
@@ -4076,6 +4225,18 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
     function spineItems() {
       return book.spine.items.filter(function (s) { return s.linear !== false; });
+    }
+    /* And after them what the book keeps out of the reading order, its notes
+     * say: a link opens those, and next and previous both lead back. */
+    function allItems() {
+      return spineItems().concat(book.spine.items.filter(function (s) { return s.linear === false; }));
+    }
+    var away = null;          // the place left for one of them
+    function aside() { return state.index >= spineItems().length; }
+    function comeBack() {
+      if (trail.length) return back();
+      restoreScroll = away && away.anchor;
+      return show(away ? away.index : 0);
     }
 
     /* Overrides recorded in an earlier session (or an earlier chapter) are
@@ -4155,10 +4316,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
           if (/^(https?:|mailto:)/i.test(href)) {
             emit('external', { href: href });
           } else {
-            var current = spineItems()[state.index];
-            var target = Z.resolve(Z.dirname(current.item.path), href);
-            pushTrail();
-            goToPath(target, Z.fragmentOf(href));
+            var current = allItems()[state.index];
+            var target = href.charAt(0) === '#' ? current.item.path
+              : Z.resolve(Z.dirname(current.item.path), href);
+            goToPath(target, Z.fragmentOf(href), true);
           }
           return;
         }
@@ -4176,14 +4337,42 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         chapterCss;
     }
 
+    /* The sizes of its pictures, before a chapter goes on the page: one that
+     * arrives afterwards pushes the text along from under the reader. Kept until
+     * the text is laid out, and not waited for long. */
+    function pictures(body) {
+      var all = Array.prototype.slice.call(body.getElementsByTagName('img'))
+        .filter(function (i) { return /^blob:/.test(i.getAttribute('src')); });
+      if (!all.length) return null;
+      return Promise.race([
+        Promise.all(all.map(function (i) {
+          return new Promise(function (done) {
+            var img = new Image();
+            img.onload = img.onerror = function () { done(img); };
+            img.src = i.getAttribute('src');
+          });
+        })),
+        new Promise(function (r) { setTimeout(r, PICTURE_MS); })
+      ]);
+    }
+
+    var PICTURE_MS = 400;
+    var shown = 0;            // the latest call is the one that is drawn
     async function show(index, fragment) {
-      var items = spineItems();
-      if (!items.length) throw new Error('This book has no readable spine items.');
-      state.index = Math.max(0, Math.min(index, items.length - 1));
+      var items = allItems();
+      if (!spineItems().length) throw new Error('This book has no readable spine items.');
+      var mine = ++shown;
+      index = Math.max(0, Math.min(index, items.length - 1));
+      if (index >= spineItems().length && !aside()) {
+        away = { index: state.index, anchor: captureAnchor() || lastAnchor, progress: progress() };
+      }
+      state.index = index;
+      if (!aside()) away = null;
 
       var rendered = await App.reader.renderChapter(
         book, items[state.index].item, resources,
-        { showMarks: state.showMarks, stripFontFace: true, source: state.source,
+        { showMarks: state.showMarks, overrides: state.overrides,
+          stripFontFace: true, source: state.source,
           quotes: hanBook && state.quotes }
       );
 
@@ -4193,7 +4382,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
        * readily. Everything below writes into a detached mount, and pagedCss
        * measures its parent, which by then is null: getComputedStyle(null)
        * throws. Same test captureAnchor already uses for the same reason. */
-      if (!mount.isConnected) return null;
+      if (!mount.isConnected || mine !== shown) return null;
+      var loading = pictures(rendered.body);
+      var loaded = loading && await loading;
+      if (!mount.isConnected || mine !== shown) return null;
 
       var lang = renderedLanguage();
       if (lang) mount.setAttribute('lang', lang);
@@ -4203,13 +4395,16 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       content.textContent = '';
       var imported = document.importNode(rendered.body, true);
       while (imported.firstChild) content.appendChild(imported.firstChild);
+      countBlocks();
 
       if (state.source === 'converted') applyOverrides(content);
 
       if (fragment) {
         var anchor = content.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(fragment) : fragment));
-        /* A footnote target lands against the edge otherwise, like any anchor. */
-        if (anchor && anchor.scrollIntoView) scroll.alignStart(anchor, 0);
+        /* A footnote target lands against the edge otherwise, like any anchor.
+           One that is not here is the page itself: <body> often has the id. */
+        restoreScroll = null;
+        if (anchor) scroll.alignStart(anchor, 0); else scrollToStart();
       } else if (restoreScroll) {
         var pending = restoreScroll;
         restoreScroll = null;
@@ -4224,9 +4419,10 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          is the layout the reader is looking at. */
       lastGeom = geometry();
       persist();
+      loaded = null;
       emit('chapter', {
-        index: state.index,
-        total: items.length,
+        index: away ? away.index : state.index,
+        total: spineItems().length,
         path: rendered.path,
         markCount: rendered.markCount,
         progress: progress()
@@ -4254,11 +4450,13 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       return show(previous.index);
     }
 
-    function goToPath(path, fragment) {
+    function goToPath(path, fragment, link) {
       navigated();
-      var items = spineItems();
+      var items = allItems();
       for (var i = 0; i < items.length; i++) {
-        if (items[i].item.path === path) return show(i, fragment);
+        if (items[i].item.path !== path) continue;
+        if (link) pushTrail();
+        return show(i, fragment);
       }
       /* A TOC entry may point into a document that is not itself a spine
        * item; fall back to staying put rather than throwing. */
@@ -4266,8 +4464,17 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       return Promise.resolve(null);
     }
 
-    function next() { navigated(); return show(state.index + 1); }
-    function prev() { navigated(); return show(state.index - 1); }
+    function next() {
+      navigated();
+      return aside() ? comeBack() : show(Math.min(state.index + 1, spineItems().length - 1));
+    }
+    function prev() { navigated(); return aside() ? comeBack() : show(state.index - 1); }
+    /* Into the chapter before by its foot, unless something else has been asked
+       for since, or this was only the way back from a note. */
+    function prevFoot() {
+      var from = aside();
+      return prev().then(function (r) { if (r && !from) scrollToEnd(); return r; });
+    }
 
     /* Page turns run off the end of a chapter into the next one, so the book
      * reads as one sequence of pages rather than as a stack of chapters. In
@@ -4335,7 +4542,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       } else {
         if (atBookStart()) return;
         lastCross = now;
-        prev().then(scrollToEnd);
+        prevFoot();
       }
     }
 
@@ -4459,7 +4666,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       /* Clamped rather than wrapped: show() clamps the index, so without this
          the last page of the book would re-render the chapter and jump back to
          its first page. */
-      if (state.index >= spineItems().length - 1) return Promise.resolve(null);
+      if (state.index === spineItems().length - 1) return Promise.resolve(null);
       return next();
     }
 
@@ -4472,7 +4679,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         return Promise.resolve(null);
       }
       if (state.index === 0) return Promise.resolve(null);
-      return prev().then(function (r) { scrollToEnd(); persist(); return r; });
+      return prevFoot().then(function (r) { if (r) persist(); return r; });
     }
 
     function baseScroller() {
@@ -4749,6 +4956,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
            target.isContentEditable;
   }
 
+  function inWindow(target) { return !!(target && target.closest && target.closest('.window')); }
+
   function buildHelp() {
     var overlay = document.createElement('div');
     overlay.className = 'keyhelp hidden';
@@ -4897,7 +5106,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var r = reader();
       if (!r) return;
 
-      if (handleReadingKey(ev, k, r)) return;
+      /* In a window, a long report say, they are that window's to scroll by. */
+      if (!inWindow(ev.target) && handleReadingKey(ev, k, r)) return;
       if (!enabled) return;
 
       // Digits accumulate a count, except a leading 0.
@@ -4967,8 +5177,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
   /* Reader choices are stored against a context key, so they are re-resolved
    * here against the same (node index, offset) addresses the converter
-   * recorded. Every replacement is one character for one character, so
-   * offsets within a node stay valid as we go. */
+   * recorded. */
   async function applyOverrides(book, overrides) {
     if (!overrides || !Object.keys(overrides).length) return 0;
     if (!book.report || !book.report.marks) return 0;
@@ -4986,7 +5195,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var entry = book.entries.get(path);
       if (!entry) continue;
       var text = await Z.loadText(entry);
-      var doc = P.parseXml(text, path);
+      var parsed = P.parseContentDocument(text, path), doc = parsed.doc;
 
       var walker = doc.createTreeWalker(doc.documentElement, NodeFilter.SHOW_TEXT, null, false);
       var nodes = [];
@@ -4995,16 +5204,21 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
       relevant.forEach(function (m) {
         var target = nodes[m.nodeIndex];
-        if (!target || m.offset >= target.nodeValue.length) return;
-        if (target.nodeValue.charAt(m.offset) !== m.chosen) return;  // drifted
+        var end = m.offset + m.chosen.length;
+        if (!target || target.nodeValue.slice(m.offset, end) !== m.chosen) return;  // drifted
         var choice = overrides[App.convert.contextKey(m)];
         target.nodeValue = target.nodeValue.slice(0, m.offset) + choice +
-                           target.nodeValue.slice(m.offset + 1);
+                           target.nodeValue.slice(end);
+        /* 𡻕 is two units long: whatever follows it has moved along. */
+        var by = choice.length - m.chosen.length;
+        if (by) marks.forEach(function (o) {
+          if (o.nodeIndex === m.nodeIndex && o.offset > m.offset) o.offset += by;
+        });
         m.chosen = choice;
         applied++;
       });
 
-      entry.text = App.convert.serialize(doc, text);
+      entry.text = App.convert.serialize(doc, text, parsed.recovered);
     }
     return applied;
   }
@@ -5025,11 +5239,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var text = await Z.loadText(entry);
       /* Same repair as everywhere else: a chapter the converter could not
        * parse must not take the export down with it. */
-      var doc = P.parseContentDocument(text, paths[i]).doc;
+      var parsed = P.parseContentDocument(text, paths[i]), doc = parsed.doc;
       var n = App.punct.convertDocument(doc, App.punct.createState());
       if (!n) continue;
       if (undo) undo.set(entry, text);
-      entry.text = App.convert.serialize(doc, text);
+      entry.text = App.convert.serialize(doc, text, parsed.recovered);
       changed += n;
     }
     return changed;
@@ -5134,13 +5348,28 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       seen[s.item.path] = true;
       out.push(s.item.path);
     });
+    /* Then what is out of the reading order but has something to say: notes,
+     * and not a cover. */
+    book.spine.items.forEach(function (s) {
+      var entry = book.entries.get(s.item.path);
+      if (s.linear !== false || seen[s.item.path] || !entry || !entry.text) return;
+      if (!entry.text.replace(/<head[\s\S]*?<\/head>|<[^>]*>/gi, '').trim()) return;
+      seen[s.item.path] = true;
+      out.push(s.item.path);
+    });
     return out;
   }
+
+  /* Not App.convert.SKIP_TAGS, which is what is left as it stands and not what
+   * is left out. */
+  var NOT_TEXT = { script: 1, style: 1 };
 
   async function documentFor(book, path) {
     var entry = book.entries.get(path);
     var text = await Z.loadText(entry);
-    return P.parseContentDocument(text, path).doc;
+    var doc = P.parseContentDocument(text, path).doc;
+    P.disarm(bodyOf(doc));
+    return doc;
   }
 
   function bodyOf(doc) {
@@ -5150,16 +5379,25 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   /* ---- plain text --------------------------------------------------------- */
 
   var BLOCK = { p: 1, div: 1, h1: 1, h2: 1, h3: 1, h4: 1, h5: 1, h6: 1,
-                li: 1, blockquote: 1, tr: 1, br: 1, section: 1, article: 1 };
+                li: 1, blockquote: 1, tr: 1, br: 1, section: 1, article: 1, main: 1,
+                ul: 1, ol: 1, dl: 1, dt: 1, dd: 1, table: 1, caption: 1, figure: 1,
+                figcaption: 1, pre: 1, hr: 1, header: 1, footer: 1, aside: 1, nav: 1,
+                center: 1, address: 1 };
+  var CELL = { td: 1, th: 1 };
 
-  function textFrom(node, out) {
+  /* A line that ends inside a <pre>, which is no paragraph's end. */
+  var LINE = '\u2028';
+
+  function textFrom(node, out, pre) {
     for (var child = node.firstChild; child; child = child.nextSibling) {
       if (child.nodeType === 3) {
-        out.push(child.nodeValue.replace(/\s+/g, ' '));
+        out.push(pre ? child.nodeValue.replace(/\n/g, LINE) : child.nodeValue.replace(/\s+/g, ' '));
       } else if (child.nodeType === 1) {
-        if (App.convert.SKIP_TAGS[child.localName]) continue;
-        textFrom(child, out);
-        if (BLOCK[child.localName]) out.push('\n');
+        var name = child.localName;
+        if (NOT_TEXT[name]) continue;
+        if (BLOCK[name]) out.push('\n');
+        textFrom(child, out, pre || name === 'pre');
+        if (BLOCK[name]) out.push('\n'); else if (CELL[name]) out.push('\t');
       }
     }
     return out;
@@ -5171,8 +5409,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     for (var i = 0; i < paths.length; i++) {
       var doc = await documentFor(book, paths[i]);
       var raw = textFrom(bodyOf(doc), []).join('');
-      var tidy = raw.split('\n').map(function (l) { return l.trim(); })
-        .filter(Boolean).join('\n\n');
+      var tidy = raw.split('\n').map(function (l) { return l.replace(/^[\s\u2028]+|[\s\u2028]+$/g, ''); })
+        .filter(Boolean).join('\n\n').replace(/\u2028/g, '\n');
       if (tidy) parts.push(tidy);
     }
     var head = [book.metadata.title, book.metadata.creator].filter(Boolean).join('\n');
@@ -5191,47 +5429,55 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
   function mdInline(node) {
     var out = '';
-    for (var child = node.firstChild; child; child = child.nextSibling) {
-      if (child.nodeType === 3) {
-        out += mdEscape(child.nodeValue.replace(/\s+/g, ' '));
-        continue;
-      }
-      if (child.nodeType !== 1) continue;
-      var name = child.localName;
-      if (App.convert.SKIP_TAGS[name] && name !== 'code') continue;
-      if (name === 'br') { out += '  \n'; continue; }
-      if (name === 'img') {
-        out += '![' + (child.getAttribute('alt') || '') + '](' +
-               (child.getAttribute('src') || '') + ')';
-        continue;
-      }
-      if (name === 'a') {
-        var href = child.getAttribute('href');
-        /* Only links that still lead somewhere. A chapter-relative href is
-         * meaningless in a single markdown file, so the text stays and the
-         * link goes rather than shipping one that cannot be followed. */
-        out += /^(https?:|mailto:)/i.test(href || '')
-          ? '[' + mdInline(child) + '](' + href + ')'
-          : mdInline(child);
-        continue;
-      }
-      var mark = EMPHASIS[name];
-      var inner = mdInline(child);
-      out += mark && inner.trim() ? mark + inner + mark : inner;
-    }
+    for (var child = node.firstChild; child; child = child.nextSibling) out += mdOne(child);
     return out;
   }
 
+  function mdOne(child) {
+    if (child.nodeType === 3) return mdEscape(child.nodeValue.replace(/[ \t\r\n]+/g, ' '));
+    if (child.nodeType !== 1) return '';
+    var name = child.localName;
+    if (NOT_TEXT[name]) return '';
+    if (name === 'br') return '  \n';
+    if (name === 'img') {
+      return '![' + (child.getAttribute('alt') || '') + '](' +
+             (child.getAttribute('src') || '') + ')';
+    }
+    if (name === 'a') {
+      var href = child.getAttribute('href');
+      /* Only links that still lead somewhere. A chapter-relative href is
+       * meaningless in a single markdown file, so the text stays and the
+       * link goes rather than shipping one that cannot be followed. */
+      return /^(https?:|mailto:)/i.test(href || '')
+        ? '[' + mdInline(child) + '](' + href + ')'
+        : mdInline(child);
+    }
+    var mark = EMPHASIS[name];
+    var inner = mdInline(child);
+    return mark && inner.trim() ? mark + inner + mark : inner;
+  }
+
+  /* Whether an element starts a paragraph of its own, or is part of one. */
+  function isBlock(el) {
+    if (el.localName !== 'br' && (BLOCK[el.localName] || CELL[el.localName])) return true;
+    var all = el.getElementsByTagName('*');
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].localName !== 'br' && BLOCK[all[i].localName]) return true;
+    }
+    return false;
+  }
+
   function mdBlocks(node, out, depth) {
+    /* Words and the inline elements among them are one paragraph, until a block
+       comes along. */
+    var run = '';
+    function flush() { if (run.trim()) out.push(run.trim()); run = ''; }
     for (var child = node.firstChild; child; child = child.nextSibling) {
-      if (child.nodeType === 3) {
-        var loose = child.nodeValue.trim();
-        if (loose) out.push(mdEscape(loose));
-        continue;
-      }
-      if (child.nodeType !== 1) continue;
+      /* Many books have no <p> at all and end a paragraph with this. */
+      if (child.localName === 'br') { flush(); continue; }
+      if (child.nodeType !== 1 || !isBlock(child)) { run += mdOne(child); continue; }
+      flush();
       var name = child.localName;
-      if (App.convert.SKIP_TAGS[name]) continue;
 
       if (/^h[1-6]$/.test(name)) {
         var text = mdInline(child).trim();
@@ -5256,13 +5502,15 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         if (items.length) out.push(items.join('\n'));
       } else if (name === 'hr') {
         out.push('---');
-      } else if (name === 'img') {
-        out.push('![' + (child.getAttribute('alt') || '') + '](' +
-                 (child.getAttribute('src') || '') + ')');
+      } else if (name === 'pre') {
+        /* Verse and letters far more often than code: its lines, kept. */
+        var lines = child.textContent.replace(/^\n|\s+$/g, '').split('\n').map(mdEscape);
+        if (lines.join('').trim()) out.push(lines.join('  \n'));
       } else {
         mdBlocks(child, out, depth + 1);
       }
     }
+    flush();
     return out;
   }
 
@@ -5641,6 +5889,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     'reader.source.original': ['顯示原文', 'Show original'],
     'reader.banner': ['正在顯示未轉換的原文，標記與更正暫時隱藏。',
                       'Showing the unconverted original. Marks and corrections are hidden.'],
+    'reader.lost': ['書中沒有這一頁的檔案。', 'The file for this page is missing from the book.'],
     'contents.toc': ['目錄', 'Contents'],
     'toc.empty': ['這本書沒有目錄。', 'This book has no table of contents.'],
 
@@ -5976,7 +6225,22 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     catch (e) { /* ignore */ }
   }
 
+  /* The title as it was last converted, beside the timestamp and for the same
+     reason: it follows the target, and the book need not be written again. */
+  var TITLES_KEY = 'epub-tc:titles';
+  function titles() {
+    try { return JSON.parse(window.localStorage.getItem(TITLES_KEY)) || {}; }
+    catch (e) { return {}; }
+  }
+  function keepTitle(id, title) {
+    var map = titles();
+    if (title) map[id] = title; else delete map[id];
+    try { window.localStorage.setItem(TITLES_KEY, JSON.stringify(map)); }
+    catch (e) { /* ignore */ }
+  }
+
   function forgetOpened(id) {
+    keepTitle(id, '');
     var map = openedMap();
     if (!(id in map)) return;
     delete map[id];
@@ -5992,9 +6256,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* lastOpenedAt is overlaid from the map rather than read off the record,
        so the shelf subtitle and this sort go on working unchanged. Rows saved
        before the map existed still carry their own, which is the fallback. */
-    var opened = openedMap();
+    var opened = openedMap(), named = titles();
     return (rows || []).map(function (r) {
-      return { id: r.id, title: r.title, creator: r.creator, language: r.language,
+      return { id: r.id, title: named[r.id] || r.title, creator: r.creator, language: r.language,
                size: r.size, addedAt: r.addedAt,
                lastOpenedAt: opened[r.id] || r.lastOpenedAt,
                cover: r.cover || null, coverType: r.coverType || '' };
@@ -6024,9 +6288,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       coverType: coverType,
       /* The converted title, as the bar, the tab and the export all have it.
          The original's put 东京贫困女子 on the shelf of an app whose whole job is
-         to make it 東京貧困女子. Every open re-saves this record, so an entry
-         stored before takes the new title the next time it is opened, and
-         follows the preset if that changes. */
+         to make it 東京貧困女子. Kept again in keepTitle() on every open, so it
+         follows the target if that changes. */
       title: book.metadata.title,
       creator: book.metadata.creator || '',
       language: book.metadata.language || '',
@@ -6049,6 +6312,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          so the shelf would state, in a frame of its own, that a book with
          artwork has none. Worth one rewrite to correct. */
       var missingCover = existing && !existing.cover && cover;
+      keepTitle(record.id, record.title);
       if (existing && existing.bytes && !missingCover) {
         db.close();
         markOpened(record.id);
@@ -6371,6 +6635,18 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return text && quotesOn() ? App.punct.convertText(text, App.punct.createState()) : text;
   }
 
+  /* Which traditional, kept like every other choice. */
+  var TARGET_KEY = 'epub-tc:target';
+  function storedTarget() {
+    var id = null;
+    try { id = window.localStorage.getItem(TARGET_KEY); } catch (e) { /* the default, then */ }
+    return id ? App.convert.presetById(id).id : 'hk';
+  }
+  function setTarget(id) {
+    current.presetId = el.preset.value = el.presetTop.value = id;
+    try { window.localStorage.setItem(TARGET_KEY, id); } catch (e) { /* ignore */ }
+  }
+
   function show(node, visible) { node.classList.toggle('hidden', !visible); }
 
   /* Written to both lines: the landing page's own, and the reader's, since the
@@ -6656,6 +6932,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     if (r.markCount) notice(S('report.marks.note'), true);
 
     (fontReport || []).forEach(function (f) {
+      if (f.latin) return;
       if (f.error) {
         notice(S('report.font.unreadable', { path: f.path, error: f.error }));
       } else if (!f.ok) {
@@ -6685,7 +6962,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
   /* `how` says where the book came from, for what is seen on the way in: a row
      of the shelf, or a file just added. */
+  var loads = 0;      // the latest is the one that counts
   async function loadBuffer(buffer, filename, how) {
+    var mine = ++loads;
     clearError();
     setStatus(S('status.reading', { name: filename }));
 
@@ -6693,6 +6972,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     try {
       book = await App.parse.load(buffer);
     } catch (e) {
+      if (mine !== loads) return;
       /* The parser's and the zip library's words are English and meant for
          whoever is debugging -- "Can't find end of central directory : is this
          a zip file ?" and a URL -- in an interface that is otherwise Chinese.
@@ -6703,14 +6983,16 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       return;
     }
 
+    if (mine !== loads) return;
     setStatus(S('status.converting'));
     await new Promise(function (r) { setTimeout(r, 0); });   // let the status paint
 
     try {
       await App.convert.book(book, current.presetId, function (fraction, path) {
-        setStatus(S('status.converting.pct', { pct: Math.round(fraction * 100) }));
+        if (mine === loads) setStatus(S('status.converting.pct', { pct: Math.round(fraction * 100) }));
       });
     } catch (e) {
+      if (mine !== loads) return;
       setStatus('');
       showError(S('error.convert', { message: e.message }));
       return;
@@ -6726,7 +7008,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* A file added again is not a new book. */
     var fresh = !!(how && how.added) &&
       !(await allBooks()).some(function (b) { return b.id === App.library.idFor(book); });
+    if (mine !== loads) return;
     var enter = async function () {
+      if (mine !== loads) return;
       await openBook(book, buffer, filename, fontReport, fresh);
       if (how) App.motion.once(el.spine, 'finding');
     };
@@ -7237,6 +7521,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
    */
   var justFinished = false;      // since the shelf was last seen
   async function showLanding() {
+    loads++;                     // a book still on its way in is not wanted now
     var stamp = justFinished;
     justFinished = false;
     /* Drawn first, so the covers do not blink; but not waited for long, since
@@ -7270,21 +7555,23 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   /* ---- export ---- */
 
   async function doExport() {
-    if (!current.book) return;
+    var book = current.book, format = current.format;
+    if (!book) return;
+    var name = App.export.filenameFor(book, format);
     el.exportRun.disabled = true;
     setStatus(S('status.exporting'));
     try {
       /* Covers the archive write, which is the slow part on a large book.
          The passes before it are fast enough not to need their own reporting. */
-      var summary = await App.export.buildFile(current.book, {
+      var summary = await App.export.buildFile(book, {
         overrides: current.reader ? current.reader.overrides() : {},
         punctuation: quotesOn(),
-        format: current.format
+        format: format
       }, function (fraction) {
         setStatus(S('status.exporting.pct', { pct: Math.round(fraction * 100) }));
       });
-      App.export.download(summary.blob, App.export.filenameFor(current.book, current.format));
-      setStatus(S('status.exported', { name: App.export.filenameFor(current.book, current.format) }) +
+      App.export.download(summary.blob, name);
+      setStatus(S('status.exported', { name: name }) +
                 (summary.overrides ? S('status.exported.corrections', { n: summary.overrides }) : '') +
                 (summary.fontsStripped.length
                   ? S('status.exported.fonts', { n: summary.fontsStripped.length }) : ''),
@@ -7402,6 +7689,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     }
     el.themeLanding.addEventListener('change', function () { onThemeChange(this.value); });
 
+    current.presetId = storedTarget();
     function populatePresets() {
       [el.preset, el.presetTop].forEach(function (select) { select.textContent = ''; });
       App.convert.presets().forEach(function (p) {
@@ -7509,7 +7797,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     });
 
     el.preset.addEventListener('change', function () {
-      current.presetId = el.presetTop.value = el.preset.value;
+      setTarget(el.preset.value);
     });
     /* For the page and for the file: what is exported is what was read. */
     el.toggleQuotes.addEventListener('click', function () {
@@ -7524,8 +7812,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
      * rewrites entries in place, so re-running it on an already-converted
      * book would compound the changes. */
     el.presetTop.addEventListener('change', function () {
-      current.presetId = el.presetTop.value;
-      el.preset.value = current.presetId;
+      setTarget(el.presetTop.value);
       if (current.buffer) loadBuffer(current.buffer, current.filename);
     });
 

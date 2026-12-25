@@ -1180,6 +1180,94 @@
            said.textContent, W.App.strings.get('error.notEpub'));
       t.check('as a warning', said.classList.contains('warn'), 'a plain status');
 
+      // ---- the latest request is the one that counts ----
+      var F = App.fixtures;
+      var bigPages = [];
+      for (var bp = 0; bp < 10; bp++) bigPages.push({ path: 'p' + bp + '.xhtml', data: F.page(F.paras(700)) });
+      var slow = await F.pages(bigPages, { title: '慢書' }, W.JSZip);
+      var small = await F.pages([{ path: 'a.xhtml', data: F.page('<p>发</p>') }], { title: '这里面' }, W.JSZip);
+      var onScreen = function () { return W.App.ui.current.book.metadata.title; };
+      var slowLoad = W.App.ui.loadBuffer(slow, 'slow.epub', { added: true });
+      await wait(20);
+      await W.App.ui.loadBuffer(small, 'small.epub', { added: true });
+      await slowLoad;
+      await wait(100);
+      t.eq('a slow book does not replace the one chosen after it', onScreen(), '這裏面');
+
+      /* Converting again takes as long, and leaving meanwhile is leaving. */
+      await W.App.ui.loadBuffer(slow, 'slow.epub');
+      var converting = W.App.ui.loadBuffer(slow, 'slow.epub');
+      await wait(20);
+      await W.App.ui.showLanding();
+      await converting;
+      await wait(100);
+      t.check('nor open itself over the shelf', onFront(), 'the book is back');
+      t.eq('and nothing is left saying it is on its way', D.getElementById('status').textContent, '');
+
+      // ---- which traditional ----
+      var target = D.getElementById('presetTop');
+      var choose = async function (id) {
+        target.value = id;
+        target.dispatchEvent(new W.Event('change'));
+        await wait(400);
+      };
+      await W.App.ui.loadBuffer(small, 'small.epub');
+      var smallId = W.App.library.idFor(W.App.ui.current.book);
+      for (var st = 0; st < 20; st++) {
+        if ((await W.App.library.list()).some(function (b) { return b.id === smallId; })) break;
+        await wait(100);
+      }
+      await choose('tw');
+      t.eq('a new target converts the title', onScreen(), '這裡面');
+      t.eq('and the shelf says the same', (await W.App.library.list()).filter(function (b) {
+        return b.id === smallId;
+      })[0].title, '這裡面');
+      var second = await new Promise(function (resolve) {
+        var f = document.createElement('iframe');
+        f.width = 1000; f.height = 700; f.src = '/index.html';
+        f.onload = function () { resolve(f); };
+        document.body.appendChild(f);
+      });
+      t.eq('the target is remembered', [second.contentWindow.App.ui.current.presetId,
+        second.contentDocument.getElementById('preset').value,
+        second.contentDocument.getElementById('presetTop').value].join(), 'tw,tw,tw');
+      second.remove();
+      await choose('hk');
+
+      // ---- an export is the book it was asked of ----
+      var named = [], reallyClick = W.HTMLAnchorElement.prototype.click;
+      W.HTMLAnchorElement.prototype.click = function () {
+        if (this.download) named.push(this.download); else reallyClick.call(this);
+      };
+      await W.App.ui.loadBuffer(slow, 'slow.epub');
+      D.getElementById('exportRun').click();
+      await W.App.ui.loadBuffer(small, 'small.epub');
+      for (var ex = 0; ex < 50 && !named.length; ex++) await wait(100);
+      W.HTMLAnchorElement.prototype.click = reallyClick;
+      t.eq('an export keeps its own name when another book is opened', named[0], '慢書.epub');
+
+      // ---- page keys belong to the report while it has the focus ----
+      await W.App.ui.loadBuffer(slow, 'slow.epub');
+      var keyDown = function (at, key) {
+        var ev = new W.KeyboardEvent('keydown', { key: key, bubbles: true, cancelable: true });
+        at.dispatchEvent(ev);
+        return ev.defaultPrevented;
+      };
+      D.getElementById('toggleReport').click();
+      await wait(100);
+      t.check('Page Down in the report is the report\'s',
+              !keyDown(D.getElementById('reportPanel'), 'PageDown'), 'the book took it');
+      t.check('and anywhere else the book\'s', keyDown(D.body, 'PageDown'), 'nobody took it');
+
+      // ---- nothing from anywhere else ----
+      var refused = new Promise(function (resolve) {
+        D.addEventListener('securitypolicyviolation', function (e) { resolve(e.effectiveDirective); });
+        setTimeout(function () { resolve('nothing refused'); }, 1000);
+      });
+      new W.Image().src = 'http://127.0.0.1:1/x.png';
+      t.eq('a picture on another server is not fetched', await refused, 'img-src');
+
+
       frame.remove();
       await wipe();
     } catch (e) {

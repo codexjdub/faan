@@ -61,11 +61,16 @@
 
   function scopeCss(css, opts) {
     opts = opts || {};
+    css = css.replace(/\/\*[\s\S]*?\*\//g, '');
     var out = '';
     var i = 0;
 
     while (i < css.length) {
       var braceAt = css.indexOf('{', i);
+      /* @charset, @import and the like end at a semicolon, and mean nothing
+         here. Taken as part of the next rule's selector, they lost that rule. */
+      var statement = /^\s*@[\w-]+[^;{]*;/.exec(css.slice(i, braceAt < 0 ? css.length : braceAt));
+      if (statement) { i += statement[0].length; continue; }
       if (braceAt < 0) { out += css.slice(i); break; }
 
       var prelude = css.slice(i, braceAt).trim();
@@ -100,13 +105,35 @@
   /* Marks are addressed by (text-node index, offset) against the same walk
    * order the converter used, so the exported markup never carries marker
    * elements -- they exist only in the rendered copy. */
-  function applyMarks(doc, marks) {
-    if (!marks || !marks.length) return 0;
-
+  function textNodes(doc) {
     var walker = doc.createTreeWalker(doc.documentElement, NodeFilter.SHOW_TEXT, null, false);
     var nodes = [];
     var node;
     while ((node = walker.nextNode())) nodes.push(node);
+    return nodes;
+  }
+
+  /* The reader's corrections, with no marks to carry them. From the end
+   * backwards, since not every character is one unit long. */
+  function correct(doc, marks, overrides) {
+    var due = (marks || []).filter(function (m) {
+      var choice = overrides[App.convert.contextKey(m)];
+      return choice && choice !== m.chosen;
+    });
+    if (!due.length) return;
+    var nodes = textNodes(doc);
+    due.reverse().forEach(function (m) {
+      var node = nodes[m.nodeIndex], end = m.offset + m.chosen.length;
+      if (!node || node.nodeValue.slice(m.offset, end) !== m.chosen) return;
+      node.nodeValue = node.nodeValue.slice(0, m.offset) +
+        overrides[App.convert.contextKey(m)] + node.nodeValue.slice(end);
+    });
+  }
+
+  function applyMarks(doc, marks) {
+    if (!marks || !marks.length) return 0;
+
+    var nodes = textNodes(doc);
 
     var byNode = new Map();
     marks.forEach(function (m) {
@@ -123,7 +150,7 @@
       list.slice().sort(function (a, b) { return b.offset - a.offset; }).forEach(function (m) {
         if (m.offset >= target.nodeValue.length) return;
         var tail = target.splitText(m.offset);
-        if (tail.nodeValue.length > 1) tail.splitText(1);
+        if (tail.nodeValue.length > m.chosen.length) tail.splitText(m.chosen.length);
         if (tail.nodeValue !== m.chosen) return;   // drifted; leave it alone
         var span = doc.createElementNS(XHTML_NS, 'span');
         span.setAttribute('class', 'amb-mark');
@@ -152,13 +179,14 @@
       var href = links[i].getAttribute('href');
       if (!href) continue;
       var entry = book.entries.get(Z.resolve(dir, href));
-      if (entry) css += await Z.loadText(entry) + '\n';
+      if (entry) css += await rewriteCssUrls(await Z.loadText(entry),
+                                             Z.dirname(Z.resolve(dir, href)), book, resources) + '\n';
     }
 
     var styles = P.tags(doc, 'style');
-    for (var s = 0; s < styles.length; s++) css += styles[s].textContent + '\n';
-
-    css = await rewriteCssUrls(css, dir, book, resources);
+    for (var s = 0; s < styles.length; s++) {
+      css += await rewriteCssUrls(styles[s].textContent, dir, book, resources) + '\n';
+    }
     return scopeCss(css, opts);
   }
 
@@ -166,17 +194,17 @@
    * fetch; each has to become a blob URL. */
   async function rewriteCssUrls(css, dir, book, resources) {
     var pattern = /url\(\s*(['"]?)([^'")]+)\1\s*\)/g;
-    var found = [];
+    var found = {};
     var m;
-    while ((m = pattern.exec(css))) found.push(m[2]);
+    while ((m = pattern.exec(css))) found[m[2]] = '';
 
-    for (var i = 0; i < found.length; i++) {
-      var raw = found[i];
+    for (var raw in found) {
       if (/^(data:|https?:|blob:)/i.test(raw)) continue;
-      var url = await resources.urlFor(Z.resolve(dir, raw));
-      if (url) css = css.split(raw).join(url);
+      found[raw] = await resources.urlFor(Z.resolve(dir, raw));
     }
-    return css;
+    return css.replace(pattern, function (whole, quote, ref) {
+      return found[ref] ? 'url("' + found[ref] + '")' : whole;
+    });
   }
 
   async function rewriteResourceRefs(doc, basePath, book, resources) {
@@ -203,12 +231,28 @@
     }
   }
 
+  /* A page that is a picture, or that is not there. */
+  async function plainPage(item, entry, resources) {
+    var body = document.createElement('div');
+    if (entry) {
+      var img = document.createElement('img');
+      img.src = await resources.urlFor(item.path);
+      img.alt = '';
+      body.appendChild(img);
+    } else {
+      var p = document.createElement('p');
+      p.textContent = App.strings ? App.strings.get('reader.lost') : '';
+      body.appendChild(p);
+    }
+    return { body: body, css: '', markCount: 0, path: item.path };
+  }
+
   /* Build a detached DOM for one spine item, ready to drop into a shadow
    * root. Returns the body element plus the scoped stylesheet text. */
   async function renderChapter(book, item, resources, opts) {
     opts = opts || {};
     var entry = book.entries.get(item.path);
-    if (!entry) throw new Error('Missing spine document: ' + item.path);
+    if (!entry || /^image\/(?!svg)/i.test(item.mediaType)) return plainPage(item, entry, resources);
 
     var original = opts.source === 'original' && typeof entry.original === 'string';
     var text = original ? entry.original : await Z.loadText(entry);
@@ -219,6 +263,7 @@
     var marks = (!original && book.report && book.report.marks)
       ? book.report.marks.get(item.path) : null;
     var markCount = opts.showMarks === false ? 0 : applyMarks(doc, marks);
+    if (!markCount && opts.overrides) correct(doc, marks, opts.overrides);
 
     /* After the marks, which are found by position: one character for one, so
      * it would do no harm before them either. */
@@ -228,6 +273,11 @@
     var css = await collectCss(book, doc, item.path, resources, opts);
 
     var body = P.tags(doc, 'body')[0];
+    if (!body) {                             // an SVG is a page by itself
+      body = doc.createElementNS(XHTML_NS, 'div');
+      body.appendChild(doc.documentElement);
+    }
+    P.disarm(body);
     return { body: body, css: css, markCount: markCount, path: item.path };
   }
 

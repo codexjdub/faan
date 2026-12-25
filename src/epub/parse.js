@@ -50,7 +50,7 @@
     for (var i = 0; i < roots.length; i++) {
       var mt = roots[i].getAttribute('media-type');
       var fp = roots[i].getAttribute('full-path');
-      if (fp && (!mt || mt === 'application/oebps-package+xml')) return fp;
+      if (fp && (!mt || mt === 'application/oebps-package+xml')) return Z.resolve('', fp);
     }
     throw new Error('container.xml declares no OPF rootfile.');
   }
@@ -296,6 +296,25 @@
     return book;
   }
 
+  /* A book is something to read and never something to run: its scripts, and
+   * whatever else would act or fetch by itself, come out before it is shown. */
+  var ACTIVE = { script: 1, iframe: 1, frame: 1, object: 1, embed: 1, base: 1, link: 1, meta: 1 };
+  function disarm(root) {
+    var all = Array.prototype.slice.call(root.getElementsByTagName('*')).concat(root);
+    all.forEach(function (el) {
+      if (ACTIVE[String(el.localName).toLowerCase()]) {
+        if (el.parentNode) el.parentNode.removeChild(el);
+        return;
+      }
+      Array.prototype.slice.call(el.attributes || []).forEach(function (a) {
+        /* A browser reads past spaces and control characters in an address. */
+        var value = a.value.replace(/[\u0000-\u0020]/g, '');
+        if (/^on/i.test(a.localName) || /(^|;)javascript:/i.test(value)) el.removeAttributeNode(a);
+      });
+    });
+    return root;
+  }
+
   App.parse = { load: load, parseXml: parseXml, parseContentDocument: parseContentDocument,
-                tags: tags, findOpfPath: findOpfPath, findCoverPath: findCoverPath };
+                tags: tags, disarm: disarm, findOpfPath: findOpfPath, findCoverPath: findCoverPath };
 })(window.App = window.App || {});

@@ -1388,6 +1388,159 @@
       reader.destroy();
       t.check('destroy removes the mount', !document.querySelector('.reader-mount'), 'mount still present');
 
+      // ---- books that are not as tidy as the ones above ----
+      var F = App.fixtures;
+      var hosts = [];
+      var openBook = async function (files, opts, title) {
+        var b = await App.parse.load(await F.pages(files, { title: title || '測試' }));
+        await App.convert.book(b, 'hk');
+        var host = document.createElement('div');
+        host.style.cssText = 'position:absolute;left:-9999px;width:700px;height:400px;overflow:auto';
+        document.body.appendChild(host);
+        hosts.push(host);
+        var r = App.reader.create(host, b, opts || {});
+        await r.show(0);
+        return { r: r, host: host, book: b, text: function () { return r.content.textContent; } };
+      };
+
+      /* A book is read, not run. */
+      window.ranFromBook = [];
+      var armed = await openBook([{ path: 'a.xhtml', data: F.page(
+        '<p id="q" onclick="ranFromBook.push(1)">发</p><script>ranFromBook.push(2)</' + 'script>' +
+        '<img src="none.png" onerror="ranFromBook.push(3)"/><iframe src="about:blank"></iframe>' +
+        '<svg xmlns="http://www.w3.org/2000/svg" onload="ranFromBook.push(4)"/>') }]);
+      await wait(200);
+      armed.r.content.querySelector('#q').click();
+      t.eq('nothing in a book runs', window.ranFromBook.join(), '');
+      t.check('and what it says is still there', armed.text().length > 0 &&
+              !armed.r.content.querySelector('script, iframe'), armed.text());
+
+      /* A whole chapter inside one <div>. */
+      var boxed = await openBook([{ path: 'a.xhtml', data: F.page('<div>' + F.paras(120) + '</div>') }]);
+      boxed.r.toggleBookmark();
+      boxed.host.scrollTop = boxed.host.scrollHeight * 0.6;
+      await wait(100);
+      boxed.r.toggleBookmark();
+      var bm = boxed.r.bookmarks();
+      t.eq('a chapter inside one <div> takes more than one bookmark', bm.length, 2);
+      t.check('each named for its own place', bm.length === 2 && bm[0].label !== bm[1].label,
+              JSON.stringify(bm.map(function (b) { return b.label; })));
+      var wanted = boxed.host.scrollHeight * 0.6;
+      boxed.host.scrollTop = 0;
+      await boxed.r.goToBookmark({ chapter: 0, path: '', anchor: { index: 0, id: '', fraction: 0.6 } });
+      t.check('and a place saved before that was so is still found',
+              Math.abs(boxed.host.scrollTop - wanted) < 120, boxed.host.scrollTop + ' for ' + wanted);
+
+      /* Corrections are the text, marks or no marks. */
+      var fixed = await openBook([{ path: 'a.xhtml', data: F.page('<p>他三岁，头发很长</p>') }]);
+      await fixed.r.setShowMarks(true);
+      var markFor = function (s) {
+        return Array.prototype.filter.call(fixed.r.content.querySelectorAll('.amb-mark'),
+          function (m) { return m.dataset.source === s; })[0];
+      };
+      for (var tap = 0; tap < 9 && markFor('岁').textContent !== '\ud847\uded5'; tap++) markFor('岁').click();
+      markFor('发').click();
+      var withMarks = fixed.text();
+      t.eq('two corrections made', withMarks, '他三\ud847\uded5，頭發很長');
+      await fixed.r.setShowMarks(false);
+      t.eq('stay made with the marks off', fixed.text(), withMarks);
+      await fixed.r.setShowMarks(true);
+      t.eq('and on again', fixed.text(), withMarks);
+
+      /* An id on <body> is not on the page. */
+      var tops = await openBook([{ path: 'a.xhtml', data: F.page(F.paras(120)) },
+                                 { path: 'b.xhtml', data: F.page(F.paras(120), '', 'id="top"') }]);
+      tops.host.scrollTop = 3000;
+      await wait(50);
+      await tops.r.goToPath('OEBPS/b.xhtml', 'top');
+      t.eq('a link to the <body> of a chapter opens its beginning', tops.host.scrollTop, 0);
+
+      /* Pictures that come in after the text is on the page move it. */
+      var pics = [];
+      for (var pn = 0; pn < 4; pn++) {
+        pics.push({ path: 'p' + pn + '.png', type: 'image/png', data: await F.picture(900, 900) });
+      }
+      var imgs = pics.map(function (f) { return '<p><img src="' + f.path + '"/></p>'; }).join('');
+      var late = await openBook([{ path: 'a.xhtml', data: F.page(imgs + F.paras(80)) }].concat(pics), { paged: true });
+      var blockNow = function (o) { var a = o.r.captureAnchor(); return a && a.index; };
+      await late.r.goToBookmark({ chapter: 0, path: '', anchor: { index: 44, id: '', fraction: 0 } });
+      await wait(500);
+      var leftAt = blockNow(late);
+      late.r.destroy();
+      late.r = App.reader.create(late.host, late.book, { paged: true });
+      await late.r.resume();
+      await wait(500);
+      t.eq('a place after pictures is the same place on opening', blockNow(late), leftAt);
+
+      /* The later of two requests is the one that counts. */
+      var quick = await openBook([{ path: 'a.xhtml', data: F.page('<p>甲</p>') },
+        { path: 'b.xhtml', data: F.page('<p>乙</p>' + imgs) },
+        { path: 'c.xhtml', data: F.page('<p>丙</p>') }].concat(pics));
+      await Promise.all([quick.r.next(), quick.r.next()]);
+      await wait(300);
+      t.eq('two quick presses end on the chapter they say', quick.r.state.index + quick.text().trim(), '2丙');
+
+      /* Notes the book keeps out of its reading order. */
+      var noted = await openBook([
+        { path: 'a.xhtml', data: F.page(F.paras(60) + '<p><a id="n" href="n.xhtml#x">[1]</a></p>' + F.paras(60)) },
+        { path: 'b.xhtml', data: F.page('<p>乙</p>') },
+        { path: 'n.xhtml', linear: false, data: F.page(F.paras(40) + '<p id="x">註文</p>' + F.paras(40)) }]);
+      noted.r.content.querySelector('#n').scrollIntoView();
+      await wait(100);
+      var noteFrom = noted.host.scrollTop;
+      noted.r.content.querySelector('#n').click();
+      await wait(200);
+      t.has(noted.text(), '註文', 'a note out of the reading order opens');
+      await noted.r.next();
+      await wait(100);
+      t.check('and next goes back to where it was called from',
+              noted.r.state.index === 0 && Math.abs(noted.host.scrollTop - noteFrom) < 40,
+              noted.r.state.index + ' at ' + noted.host.scrollTop + ', left ' + noteFrom);
+      await noted.r.next();
+      await noted.r.next();
+      t.eq('the book still ends where it ended', noted.r.state.index, 1);
+
+      /* A stylesheet speaks of files from where it is itself. */
+      var dot = await F.picture(8, 8);
+      var styled = await openBook([
+        { path: 'Text/a.xhtml', data: F.page('<p class="d">一</p><p class="e">二</p><p class="f">三</p>',
+          '<link rel="stylesheet" href="../s.css"/><style>.e{background-image:url(bg.png)}' +
+          '.f{background-image:url(img/bg.png)}</style>') },
+        { path: 's.css', type: 'text/css', data: '@charset "utf-8";\n/* main */\nbody{text-indent:2em;' +
+          'width:300px;position:absolute;font-size:60%;line-height:1}.d{background-image:url(img/x.png)}' },
+        { path: 'img/x.png', type: 'image/png', data: dot },
+        { path: 'Text/bg.png', type: 'image/png', data: dot },
+        { path: 'Text/img/bg.png', type: 'image/png', data: dot }]);
+      t.check('pictures a stylesheet names are found from the stylesheet',
+              ['.d', '.e', '.f'].every(function (s) {
+                return /^url\("blob:/.test(getComputedStyle(styled.r.content.querySelector(s)).backgroundImage);
+              }), getComputedStyle(styled.r.content.querySelector('.d')).backgroundImage);
+      t.check('a rule after @charset or a comment is not lost',
+              parseFloat(getComputedStyle(styled.r.content.querySelector('.d')).textIndent) > 0, 'no indent');
+      var plainly = await openBook([{ path: 'a.xhtml', data: F.page('<p>一</p>') }]);
+      var box = function (o) {
+        var c = getComputedStyle(o.r.mount);
+        return [c.width, c.position, c.fontSize, c.lineHeight].join(' ');
+      };
+      t.eq('and cannot take the size or the place of the page', box(styled), box(plainly));
+
+      /* A page that is a picture, and one that is not there. */
+      var odd = await openBook([
+        { path: 'a.xhtml', data: F.page('<p>甲</p>') },
+        { path: 'g.svg', type: 'image/svg+xml', spine: true,
+          data: '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="90"><rect width="90" height="90"/></svg>' },
+        { path: 'gone.xhtml' },
+        { path: 'd.xhtml', data: F.page('<p>丁</p>') }]);
+      var turn = function () { return odd.r.next().catch(function () { /* the page says what is wrong */ }); };
+      await turn();
+      t.check('an SVG in the reading order is shown', !!odd.r.content.querySelector('svg'), odd.text());
+      await turn();
+      t.eq('a page the book has lost says so', odd.text(), App.strings.get('reader.lost'));
+      await turn();
+      t.eq('and the next one opens', odd.text(), '丁');
+
+      hosts.forEach(function (h) { h.remove(); });
+
     } catch (e) {
       t.check('unexpected exception', false, e && (e.stack || e.message));
     }

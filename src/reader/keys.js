@@ -49,6 +49,8 @@
            target.isContentEditable;
   }
 
+  function inWindow(target) { return !!(target && target.closest && target.closest('.window')); }
+
   function buildHelp() {
     var overlay = document.createElement('div');
     overlay.className = 'keyhelp hidden';
@@ -197,7 +199,8 @@
       var r = reader();
       if (!r) return;
 
-      if (handleReadingKey(ev, k, r)) return;
+      /* In a window, a long report say, they are that window's to scroll by. */
+      if (!inWindow(ev.target) && handleReadingKey(ev, k, r)) return;
       if (!enabled) return;
 
       // Digits accumulate a count, except a leading 0.

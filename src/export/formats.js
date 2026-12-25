@@ -33,13 +33,28 @@
       seen[s.item.path] = true;
       out.push(s.item.path);
     });
+    /* Then what is out of the reading order but has something to say: notes,
+     * and not a cover. */
+    book.spine.items.forEach(function (s) {
+      var entry = book.entries.get(s.item.path);
+      if (s.linear !== false || seen[s.item.path] || !entry || !entry.text) return;
+      if (!entry.text.replace(/<head[\s\S]*?<\/head>|<[^>]*>/gi, '').trim()) return;
+      seen[s.item.path] = true;
+      out.push(s.item.path);
+    });
     return out;
   }
+
+  /* Not App.convert.SKIP_TAGS, which is what is left as it stands and not what
+   * is left out. */
+  var NOT_TEXT = { script: 1, style: 1 };
 
   async function documentFor(book, path) {
     var entry = book.entries.get(path);
     var text = await Z.loadText(entry);
-    return P.parseContentDocument(text, path).doc;
+    var doc = P.parseContentDocument(text, path).doc;
+    P.disarm(bodyOf(doc));
+    return doc;
   }
 
   function bodyOf(doc) {
@@ -49,16 +64,25 @@
   /* ---- plain text --------------------------------------------------------- */
 
   var BLOCK = { p: 1, div: 1, h1: 1, h2: 1, h3: 1, h4: 1, h5: 1, h6: 1,
-                li: 1, blockquote: 1, tr: 1, br: 1, section: 1, article: 1 };
+                li: 1, blockquote: 1, tr: 1, br: 1, section: 1, article: 1, main: 1,
+                ul: 1, ol: 1, dl: 1, dt: 1, dd: 1, table: 1, caption: 1, figure: 1,
+                figcaption: 1, pre: 1, hr: 1, header: 1, footer: 1, aside: 1, nav: 1,
+                center: 1, address: 1 };
+  var CELL = { td: 1, th: 1 };
 
-  function textFrom(node, out) {
+  /* A line that ends inside a <pre>, which is no paragraph's end. */
+  var LINE = '\u2028';
+
+  function textFrom(node, out, pre) {
     for (var child = node.firstChild; child; child = child.nextSibling) {
       if (child.nodeType === 3) {
-        out.push(child.nodeValue.replace(/\s+/g, ' '));
+        out.push(pre ? child.nodeValue.replace(/\n/g, LINE) : child.nodeValue.replace(/\s+/g, ' '));
       } else if (child.nodeType === 1) {
-        if (App.convert.SKIP_TAGS[child.localName]) continue;
-        textFrom(child, out);
-        if (BLOCK[child.localName]) out.push('\n');
+        var name = child.localName;
+        if (NOT_TEXT[name]) continue;
+        if (BLOCK[name]) out.push('\n');
+        textFrom(child, out, pre || name === 'pre');
+        if (BLOCK[name]) out.push('\n'); else if (CELL[name]) out.push('\t');
       }
     }
     return out;
@@ -70,8 +94,8 @@
     for (var i = 0; i < paths.length; i++) {
       var doc = await documentFor(book, paths[i]);
       var raw = textFrom(bodyOf(doc), []).join('');
-      var tidy = raw.split('\n').map(function (l) { return l.trim(); })
-        .filter(Boolean).join('\n\n');
+      var tidy = raw.split('\n').map(function (l) { return l.replace(/^[\s\u2028]+|[\s\u2028]+$/g, ''); })
+        .filter(Boolean).join('\n\n').replace(/\u2028/g, '\n');
       if (tidy) parts.push(tidy);
     }
     var head = [book.metadata.title, book.metadata.creator].filter(Boolean).join('\n');
@@ -90,47 +114,55 @@
 
   function mdInline(node) {
     var out = '';
-    for (var child = node.firstChild; child; child = child.nextSibling) {
-      if (child.nodeType === 3) {
-        out += mdEscape(child.nodeValue.replace(/\s+/g, ' '));
-        continue;
-      }
-      if (child.nodeType !== 1) continue;
-      var name = child.localName;
-      if (App.convert.SKIP_TAGS[name] && name !== 'code') continue;
-      if (name === 'br') { out += '  \n'; continue; }
-      if (name === 'img') {
-        out += '![' + (child.getAttribute('alt') || '') + '](' +
-               (child.getAttribute('src') || '') + ')';
-        continue;
-      }
-      if (name === 'a') {
-        var href = child.getAttribute('href');
-        /* Only links that still lead somewhere. A chapter-relative href is
-         * meaningless in a single markdown file, so the text stays and the
-         * link goes rather than shipping one that cannot be followed. */
-        out += /^(https?:|mailto:)/i.test(href || '')
-          ? '[' + mdInline(child) + '](' + href + ')'
-          : mdInline(child);
-        continue;
-      }
-      var mark = EMPHASIS[name];
-      var inner = mdInline(child);
-      out += mark && inner.trim() ? mark + inner + mark : inner;
-    }
+    for (var child = node.firstChild; child; child = child.nextSibling) out += mdOne(child);
     return out;
   }
 
+  function mdOne(child) {
+    if (child.nodeType === 3) return mdEscape(child.nodeValue.replace(/[ \t\r\n]+/g, ' '));
+    if (child.nodeType !== 1) return '';
+    var name = child.localName;
+    if (NOT_TEXT[name]) return '';
+    if (name === 'br') return '  \n';
+    if (name === 'img') {
+      return '![' + (child.getAttribute('alt') || '') + '](' +
+             (child.getAttribute('src') || '') + ')';
+    }
+    if (name === 'a') {
+      var href = child.getAttribute('href');
+      /* Only links that still lead somewhere. A chapter-relative href is
+       * meaningless in a single markdown file, so the text stays and the
+       * link goes rather than shipping one that cannot be followed. */
+      return /^(https?:|mailto:)/i.test(href || '')
+        ? '[' + mdInline(child) + '](' + href + ')'
+        : mdInline(child);
+    }
+    var mark = EMPHASIS[name];
+    var inner = mdInline(child);
+    return mark && inner.trim() ? mark + inner + mark : inner;
+  }
+
+  /* Whether an element starts a paragraph of its own, or is part of one. */
+  function isBlock(el) {
+    if (el.localName !== 'br' && (BLOCK[el.localName] || CELL[el.localName])) return true;
+    var all = el.getElementsByTagName('*');
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].localName !== 'br' && BLOCK[all[i].localName]) return true;
+    }
+    return false;
+  }
+
   function mdBlocks(node, out, depth) {
+    /* Words and the inline elements among them are one paragraph, until a block
+       comes along. */
+    var run = '';
+    function flush() { if (run.trim()) out.push(run.trim()); run = ''; }
     for (var child = node.firstChild; child; child = child.nextSibling) {
-      if (child.nodeType === 3) {
-        var loose = child.nodeValue.trim();
-        if (loose) out.push(mdEscape(loose));
-        continue;
-      }
-      if (child.nodeType !== 1) continue;
+      /* Many books have no <p> at all and end a paragraph with this. */
+      if (child.localName === 'br') { flush(); continue; }
+      if (child.nodeType !== 1 || !isBlock(child)) { run += mdOne(child); continue; }
+      flush();
       var name = child.localName;
-      if (App.convert.SKIP_TAGS[name]) continue;
 
       if (/^h[1-6]$/.test(name)) {
         var text = mdInline(child).trim();
@@ -155,13 +187,15 @@
         if (items.length) out.push(items.join('\n'));
       } else if (name === 'hr') {
         out.push('---');
-      } else if (name === 'img') {
-        out.push('![' + (child.getAttribute('alt') || '') + '](' +
-                 (child.getAttribute('src') || '') + ')');
+      } else if (name === 'pre') {
+        /* Verse and letters far more often than code: its lines, kept. */
+        var lines = child.textContent.replace(/^\n|\s+$/g, '').split('\n').map(mdEscape);
+        if (lines.join('').trim()) out.push(lines.join('  \n'));
       } else {
         mdBlocks(child, out, depth + 1);
       }
     }
+    flush();
     return out;
   }
 

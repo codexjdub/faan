@@ -14,10 +14,17 @@
     return i < 0 ? '' : path.slice(0, i + 1);
   }
 
+  /* An href may be percent-encoded and a zip entry's name is not, or now and
+   * then is: 第一章.xhtml is %E7%AC%AC... in the manifest. Both are compared
+   * plain. */
+  function plain(name) {
+    try { return decodeURIComponent(name); } catch (e) { return name; }
+  }
+
   /* Resolve an OPF-relative href against a base directory, normalising `..`
    * and `.` segments. Returns a zip-style path with no leading slash. */
   function resolve(baseDir, href) {
-    var clean = String(href).split('#')[0].split('?')[0];
+    var clean = plain(String(href).split('#')[0].split('?')[0]);
     if (!clean) return '';
     if (clean.charAt(0) === '/') clean = clean.slice(1);
     var parts = (baseDir + clean).split('/');
@@ -33,7 +40,7 @@
 
   function fragmentOf(href) {
     var i = String(href).indexOf('#');
-    return i < 0 ? '' : href.slice(i + 1);
+    return i < 0 ? '' : plain(href.slice(i + 1));
   }
 
   /* Manifest hrefs may be percent-encoded while zip entry names are literal
@@ -136,8 +143,9 @@
       var name = names[i];
       var zf = zip.files[name];
       if (zf.dir) continue;
-      var entry = { path: name, zipObj: zf, text: null, mediaType: null, isText: false };
-      entries.set(name, entry);
+      var path = plain(name);
+      if (path !== name && zip.files[path]) path = name;      // both are in there
+      entries.set(path, { path: path, zipObj: zf, text: null, mediaType: null, isText: false });
     }
     return entries;
   }

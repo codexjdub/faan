@@ -16,9 +16,11 @@
     return text.slice(0, i);
   }
 
-  function serialize(doc, originalText) {
+  /* A document that had to be repaired may have been broken in its prolog, so
+   * that is not put back. */
+  function serialize(doc, originalText, recovered) {
     var body = new XMLSerializer().serializeToString(doc);
-    var prolog = prologOf(originalText);
+    var prolog = recovered ? '<?xml version="1.0" encoding="utf-8"?>\n' : prologOf(originalText);
     if (!prolog) return body;
     var j = body.search(/<html[\s>]/i);
     return j < 0 ? body : prolog + body.slice(j);
@@ -38,13 +40,16 @@
     if (!book.tocPath) return 0;
     var entry = book.entries.get(book.tocPath);
     if (!entry) return 0;
+    /* An EPUB 3 contents page is one of the pages, and done already. */
+    if (typeof entry.original === 'string') return 0;
 
     var text = await Z.loadText(entry);
     /* The nav document is XHTML and may be as malformed as any chapter, so it
      * gets the same repair. The NCX is real XML and stays strict. */
-    var doc = book.tocSource === 'ncx'
-      ? P.parseXml(text, book.tocPath)
-      : P.parseContentDocument(text, book.tocPath).doc;
+    var parsed = book.tocSource === 'ncx'
+      ? { doc: P.parseXml(text, book.tocPath) }
+      : P.parseContentDocument(text, book.tocPath);
+    var doc = parsed.doc;
     var count = 0;
 
     var labelTags = book.tocSource === 'ncx' ? ['text'] : ['a', 'span'];
@@ -60,7 +65,7 @@
     });
 
     entry.original = text;
-    entry.text = serialize(doc, text);
+    entry.text = serialize(doc, text, parsed.recovered);
     return count;
   }
 
@@ -116,6 +121,9 @@
       warnings: []
     };
 
+    /* What a page that names no language is in: a book that is not Chinese says. */
+    var own = /^(zh|cmn|yue|$)/i.test(book.metadata.language) ? '' : book.metadata.language;
+
     for (var i = 0; i < docs.length; i++) {
       var item = docs[i];
       var entry = book.entries.get(item.path);
@@ -144,12 +152,12 @@
            * and may fall back to simplified fonts. */
           html.setAttribute(attr, html.hasAttribute(attr)
             ? App.convert.retagLanguage(html.getAttribute(attr), converter.preset)
-            : converter.preset.lang);
+            : own || converter.preset.lang);
         });
       }
 
       entry.original = text;
-      entry.text = serialize(doc, text);
+      entry.text = serialize(doc, text, parsed.recovered);
       report.documents++;
       report.changedNodes += result.changedNodes;
       report.unalignedNodes += result.unalignedNodes;

@@ -458,7 +458,66 @@
     return zip.generateAsync({ type: 'arraybuffer' });
   }
 
-  App.fixtures = { build: build, buildBroken: buildBroken, buildQuotes: buildQuotes,
+  /* A book of whatever pages a test needs. files: { path, data, type, href,
+   * props, linear, spine }; a file with a type is not a page of the text. Zip
+   * is for building it in another realm, as in library.html. */
+  function pages(files, opts, Zip) {
+    opts = opts || {};
+    var zip = new (Zip || JSZip)();
+    zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+    zip.file('META-INF/container.xml', container('OEBPS/content.opf'));
+    zip.file('OEBPS/content.opf',
+      '<?xml version="1.0" encoding="utf-8"?>\n' +
+      '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="b">' +
+      '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>' + (opts.title || '测试') +
+      '</dc:title><dc:language>' + (opts.lang || 'zh-CN') + '</dc:language>' +
+      '<dc:identifier id="b">urn:uuid:pages</dc:identifier></metadata><manifest>' +
+      files.map(function (f, i) {
+        return '<item id="i' + i + '" href="' + (f.href || f.path) + '" media-type="' +
+               (f.type || 'application/xhtml+xml') + '"' +
+               (f.props ? ' properties="' + f.props + '"' : '') + '/>';
+      }).join('') + '</manifest><spine>' +
+      files.map(function (f, i) {
+        if (f.type && !f.spine) return '';
+        return '<itemref idref="i' + i + '"' + (f.linear === false ? ' linear="no"' : '') + '/>';
+      }).join('') + '</spine></package>');
+    files.forEach(function (f) {
+      if (f.data !== undefined) zip.file('OEBPS/' + f.path, f.data);
+    });
+    return zip.generateAsync({ type: 'arraybuffer' });
+  }
+
+  /* One page for it. No lang, so that what gives it one can be seen. */
+  function page(body, head, attrs) {
+    return '<?xml version="1.0" encoding="utf-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml" ' +
+      'xmlns:epub="http://www.idpf.org/2007/ops"><head><title>t</title>' + (head || '') +
+      '</head><body' + (attrs ? ' ' + attrs : '') + '>' + body + '</body></html>';
+  }
+
+  function paras(n, tag) {
+    var out = '';
+    for (var i = 1; i <= n; i++) {
+      out += '<p>' + (tag || '') + '第' + i + '段，她的头发很长，房间很干净，里面有人在吃面条，说的是很久以前的事。</p>';
+    }
+    return out;
+  }
+
+  /* A picture of a given size, and one big enough to take time to unpack. */
+  function picture(w, h) {
+    var c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    var x = c.getContext('2d');
+    for (var i = 0; i < 400; i++) {
+      x.fillStyle = 'hsl(' + (i * 37) % 360 + ',60%,50%)';
+      x.fillRect((i * 97) % w, (i * 61) % h, 60, 60);
+    }
+    return new Promise(function (r) {
+      c.toBlob(function (b) { b.arrayBuffer().then(r); }, 'image/png');
+    });
+  }
+
+  App.fixtures = { pages: pages, page: page, paras: paras, picture: picture,
+                   build: build, buildBroken: buildBroken, buildQuotes: buildQuotes,
                    buildSections: buildSections, buildEnglish: buildEnglish,
                    buildDuplicateIds: buildDuplicateIds, buildLong: buildLong, buildHostile: buildHostile,
                    buildWithFont: buildWithFont,

@@ -21,7 +21,7 @@
    * and simply do not use them; the export path strips them instead. */
   function fontCss(family, scale, lineHeight) {
     return ':host, :host * { font-family: ' + family + ' !important; }\n' +
-           ':host { font-size: ' + scale + 'em; line-height: ' + lineHeight + '; }\n';
+           ':host { font-size: ' + scale + 'em !important; line-height: ' + lineHeight + ' !important; }\n';
   }
 
   /* Overriding the publisher, which is what an alignment control is for --
@@ -45,8 +45,10 @@
    * book cannot bleed to the edges either way and nothing it might legitimately
    * want is taken from it. */
   function modeCss(measure) {
-    return ':host { writing-mode: horizontal-tb; max-width: ' + measure +
-           'em; margin: 0 auto; padding: 1em; }\n' +
+    return ':host { writing-mode: horizontal-tb !important; height: auto !important; ' +
+           'width: auto !important; position: static !important; float: none !important; ' +
+           'overflow: visible !important; ' +
+           'max-width: ' + measure + 'em; margin: 0 auto; padding: 1em; }\n' +
            ':host { margin-left: auto !important; margin-right: auto !important; }\n';
   }
 
@@ -108,12 +110,13 @@
       padTop = Math.max(PAGE_GAP, Math.round(band - above));
       padBottom = Math.max(PAGE_GAP, Math.round(band - below));
     }
-    return ':host { box-sizing: border-box !important; writing-mode: horizontal-tb; ' +
+    return ':host { box-sizing: border-box !important; writing-mode: horizontal-tb !important; ' +
+           'position: static !important; float: none !important; ' +
            'width: ' + Math.round(width) + 'px !important; margin: 0 auto !important; ' +
            'height: 100% !important; overflow: hidden !important; ' +
            'padding: ' + padTop + 'px 0 ' + padBottom + 'px !important; ' +
-           'column-width: ' + Math.round(col) + 'px; column-gap: ' + PAGE_GAP + 'px; ' +
-           'column-fill: auto; }\n' +
+           'column-width: ' + Math.round(col) + 'px !important; column-count: auto !important; ' +
+           'column-gap: ' + PAGE_GAP + 'px !important; column-fill: auto !important; }\n' +
            /* A figure taller than the page would otherwise open a column
               nothing can scroll to the bottom of. */
            ':host img, :host svg { max-height: 88%; }\n';
@@ -539,27 +542,27 @@
        * scroll container is gone (parentNode is null) and the anchor it would
        * produce gets written over the book's real saved position. */
       if (!mount.isConnected) return null;
-      var blocks = content.children;
+      var blocks = blockList;
       if (!blocks.length) return null;
       var containerRect = scroll.viewportRect();
       /* A scroller may know a steadier way to name this position than "how far
          into the block at the leading edge" -- see the paged one. */
       if (scroll.anchorFor) {
         var preferred = scroll.anchorFor(blocks, containerRect);
-        if (preferred) return preferred;
+        if (preferred) return named(preferred);
       }
       for (var i = 0; i < blocks.length; i++) {
         var m = scroll.measure(blocks[i], containerRect);
         if (!m || m.size <= 0) continue;
         if (m.past < m.size) {
-          return {
+          return named({
             index: i,
             id: blocks[i].id || '',
             fraction: Math.max(0, Math.min(1, m.past / m.size))
-          };
+          });
         }
       }
-      return { index: blocks.length - 1, id: '', fraction: 1 };
+      return named({ index: blocks.length - 1, id: '', fraction: 1 });
     }
 
     function restoreAnchor(anchor) {
@@ -576,12 +579,41 @@
             ? CSS.escape(anchor.id) : anchor.id));
         } catch (e) { el = null; }
       }
-      if (!el) el = content.children[anchor.index] || null;
+      if (!el) el = blockAt(anchor);
       if (!el) return false;
 
       scroll.alignStart(el, anchor.fraction || 0);
       return true;
     }
+
+    /* What a place in the chapter is counted in: the blocks of the text, from
+     * inside the <div>s that some books put round all of it. Where that is not
+     * simply what is on the page, an anchor says so (`in`), because places kept
+     * before this are counted the other way. */
+    var LAYERS = /^(div|section|article|main)$/;
+    var SOLID = /^(p|div|section|article|main|h[1-6]|ul|ol|dl|blockquote|table|figure|hr|pre)$/;
+    var blockList = [], layered = false;
+    function layer(el) {
+      if (!LAYERS.test(el.localName)) return false;
+      for (var n = el.firstChild, solid = false; n; n = n.nextSibling) {
+        if (n.nodeType === 3 && n.nodeValue.trim()) return false;
+        if (n.nodeType === 1 && SOLID.test(n.localName)) solid = true;
+      }
+      return solid;
+    }
+    function countBlocks() {
+      blockList = [];
+      (function walk(root) {
+        for (var i = 0; i < root.children.length; i++) {
+          if (layer(root.children[i])) walk(root.children[i]); else blockList.push(root.children[i]);
+        }
+      })(content);
+      layered = blockList.length !== content.children.length;
+    }
+    function blockAt(anchor) {
+      return (anchor['in'] || !layered ? blockList : content.children)[anchor.index] || null;
+    }
+    function named(anchor) { if (layered) anchor['in'] = 1; return anchor; }
 
     /* The box the columns last broke into. Two numbers and the scroller name
      * are enough to tell "the text has not moved" from "the layout went out
@@ -631,7 +663,8 @@
     var LABEL_CHARS = 20;
 
     function sameSpot(a, b) {
-      return a && b && a.chapter === b.chapter && a.anchor.index === b.anchor.index;
+      return a && b && a.chapter === b.chapter && a.anchor.index === b.anchor.index &&
+             !a.anchor['in'] === !b.anchor['in'];
     }
 
     /* The opening words of the block, so the list can be read. Unlabelled
@@ -639,7 +672,7 @@
      * what is ON SCREEN, so it is in the script the reader is reading -- a
      * bookmark made in the converted text is labelled in traditional. */
     function labelFor(anchor) {
-      var block = anchor && content.children[anchor.index];
+      var block = anchor && blockAt(anchor);
       var text = block ? (block.textContent || '').replace(/\s+/g, ' ').trim() : '';
       if (!text) return '';
       var chars = Array.from(text);
@@ -655,7 +688,7 @@
         /* A spine entry is {idref, item, linear}; the path is the manifest
            item's, which is also what goToPath matches and what the table of
            contents carries, so the list can name the chapter. */
-        path: ((spineItems()[state.index] || {}).item || {}).path || '',
+        path: ((allItems()[state.index] || {}).item || {}).path || '',
         anchor: anchor,
         label: labelFor(anchor),
         at: Date.now()
@@ -756,10 +789,10 @@
       var here = geometry() === lastGeom ? captureAnchor() : null;
       if (here) lastAnchor = here;
       store.write({
-        index: state.index,
+        index: away ? away.index : state.index,
         showMarks: state.showMarks,
         source: glancing ? 'converted' : state.source,
-        anchor: lastAnchor,
+        anchor: away ? away.anchor : lastAnchor,
         overrides: state.overrides,
         bookmarks: state.bookmarks,
         finished: state.finished
@@ -793,6 +826,7 @@
     /* null when the weights are unusable -- an unconverted book has no text in
      * memory to count, and a fabricated percentage would be worse than none. */
     function progress() {
+      if (away) return away.progress;
       var w = chapterWeights();
       if (!totalChars) return null;
       var cur = w[state.index] || { start: 0, size: 0 };
@@ -816,6 +850,18 @@
 
     function spineItems() {
       return book.spine.items.filter(function (s) { return s.linear !== false; });
+    }
+    /* And after them what the book keeps out of the reading order, its notes
+     * say: a link opens those, and next and previous both lead back. */
+    function allItems() {
+      return spineItems().concat(book.spine.items.filter(function (s) { return s.linear === false; }));
+    }
+    var away = null;          // the place left for one of them
+    function aside() { return state.index >= spineItems().length; }
+    function comeBack() {
+      if (trail.length) return back();
+      restoreScroll = away && away.anchor;
+      return show(away ? away.index : 0);
     }
 
     /* Overrides recorded in an earlier session (or an earlier chapter) are
@@ -895,10 +941,10 @@
           if (/^(https?:|mailto:)/i.test(href)) {
             emit('external', { href: href });
           } else {
-            var current = spineItems()[state.index];
-            var target = Z.resolve(Z.dirname(current.item.path), href);
-            pushTrail();
-            goToPath(target, Z.fragmentOf(href));
+            var current = allItems()[state.index];
+            var target = href.charAt(0) === '#' ? current.item.path
+              : Z.resolve(Z.dirname(current.item.path), href);
+            goToPath(target, Z.fragmentOf(href), true);
           }
           return;
         }
@@ -916,14 +962,42 @@
         chapterCss;
     }
 
+    /* The sizes of its pictures, before a chapter goes on the page: one that
+     * arrives afterwards pushes the text along from under the reader. Kept until
+     * the text is laid out, and not waited for long. */
+    function pictures(body) {
+      var all = Array.prototype.slice.call(body.getElementsByTagName('img'))
+        .filter(function (i) { return /^blob:/.test(i.getAttribute('src')); });
+      if (!all.length) return null;
+      return Promise.race([
+        Promise.all(all.map(function (i) {
+          return new Promise(function (done) {
+            var img = new Image();
+            img.onload = img.onerror = function () { done(img); };
+            img.src = i.getAttribute('src');
+          });
+        })),
+        new Promise(function (r) { setTimeout(r, PICTURE_MS); })
+      ]);
+    }
+
+    var PICTURE_MS = 400;
+    var shown = 0;            // the latest call is the one that is drawn
     async function show(index, fragment) {
-      var items = spineItems();
-      if (!items.length) throw new Error('This book has no readable spine items.');
-      state.index = Math.max(0, Math.min(index, items.length - 1));
+      var items = allItems();
+      if (!spineItems().length) throw new Error('This book has no readable spine items.');
+      var mine = ++shown;
+      index = Math.max(0, Math.min(index, items.length - 1));
+      if (index >= spineItems().length && !aside()) {
+        away = { index: state.index, anchor: captureAnchor() || lastAnchor, progress: progress() };
+      }
+      state.index = index;
+      if (!aside()) away = null;
 
       var rendered = await App.reader.renderChapter(
         book, items[state.index].item, resources,
-        { showMarks: state.showMarks, stripFontFace: true, source: state.source,
+        { showMarks: state.showMarks, overrides: state.overrides,
+          stripFontFace: true, source: state.source,
           quotes: hanBook && state.quotes }
       );
 
@@ -933,7 +1007,10 @@
        * readily. Everything below writes into a detached mount, and pagedCss
        * measures its parent, which by then is null: getComputedStyle(null)
        * throws. Same test captureAnchor already uses for the same reason. */
-      if (!mount.isConnected) return null;
+      if (!mount.isConnected || mine !== shown) return null;
+      var loading = pictures(rendered.body);
+      var loaded = loading && await loading;
+      if (!mount.isConnected || mine !== shown) return null;
 
       var lang = renderedLanguage();
       if (lang) mount.setAttribute('lang', lang);
@@ -943,13 +1020,16 @@
       content.textContent = '';
       var imported = document.importNode(rendered.body, true);
       while (imported.firstChild) content.appendChild(imported.firstChild);
+      countBlocks();
 
       if (state.source === 'converted') applyOverrides(content);
 
       if (fragment) {
         var anchor = content.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(fragment) : fragment));
-        /* A footnote target lands against the edge otherwise, like any anchor. */
-        if (anchor && anchor.scrollIntoView) scroll.alignStart(anchor, 0);
+        /* A footnote target lands against the edge otherwise, like any anchor.
+           One that is not here is the page itself: <body> often has the id. */
+        restoreScroll = null;
+        if (anchor) scroll.alignStart(anchor, 0); else scrollToStart();
       } else if (restoreScroll) {
         var pending = restoreScroll;
         restoreScroll = null;
@@ -964,9 +1044,10 @@
          is the layout the reader is looking at. */
       lastGeom = geometry();
       persist();
+      loaded = null;
       emit('chapter', {
-        index: state.index,
-        total: items.length,
+        index: away ? away.index : state.index,
+        total: spineItems().length,
         path: rendered.path,
         markCount: rendered.markCount,
         progress: progress()
@@ -994,11 +1075,13 @@
       return show(previous.index);
     }
 
-    function goToPath(path, fragment) {
+    function goToPath(path, fragment, link) {
       navigated();
-      var items = spineItems();
+      var items = allItems();
       for (var i = 0; i < items.length; i++) {
-        if (items[i].item.path === path) return show(i, fragment);
+        if (items[i].item.path !== path) continue;
+        if (link) pushTrail();
+        return show(i, fragment);
       }
       /* A TOC entry may point into a document that is not itself a spine
        * item; fall back to staying put rather than throwing. */
@@ -1006,8 +1089,17 @@
       return Promise.resolve(null);
     }
 
-    function next() { navigated(); return show(state.index + 1); }
-    function prev() { navigated(); return show(state.index - 1); }
+    function next() {
+      navigated();
+      return aside() ? comeBack() : show(Math.min(state.index + 1, spineItems().length - 1));
+    }
+    function prev() { navigated(); return aside() ? comeBack() : show(state.index - 1); }
+    /* Into the chapter before by its foot, unless something else has been asked
+       for since, or this was only the way back from a note. */
+    function prevFoot() {
+      var from = aside();
+      return prev().then(function (r) { if (r && !from) scrollToEnd(); return r; });
+    }
 
     /* Page turns run off the end of a chapter into the next one, so the book
      * reads as one sequence of pages rather than as a stack of chapters. In
@@ -1075,7 +1167,7 @@
       } else {
         if (atBookStart()) return;
         lastCross = now;
-        prev().then(scrollToEnd);
+        prevFoot();
       }
     }
 
@@ -1199,7 +1291,7 @@
       /* Clamped rather than wrapped: show() clamps the index, so without this
          the last page of the book would re-render the chapter and jump back to
          its first page. */
-      if (state.index >= spineItems().length - 1) return Promise.resolve(null);
+      if (state.index === spineItems().length - 1) return Promise.resolve(null);
       return next();
     }
 
@@ -1212,7 +1304,7 @@
         return Promise.resolve(null);
       }
       if (state.index === 0) return Promise.resolve(null);
-      return prev().then(function (r) { scrollToEnd(); persist(); return r; });
+      return prevFoot().then(function (r) { if (r) persist(); return r; });
     }
 
     function baseScroller() {
