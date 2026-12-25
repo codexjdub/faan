@@ -10,10 +10,33 @@
     ':host, :host * { color: var(--fg, inherit) !important; ' +
     'background-color: transparent !important; }\n' +
     'img, svg, image { max-width: 100%; height: auto; }\n' +
-    'a { color: inherit; }\n' +
+    /* A link keeps the ink of the text and has its line in the theme's second
+     * colour, where the book gives it a line at all: a heading that leads back
+     * to the contents is not to grow one. A note's number is that colour
+     * itself, and needs no line. It is a little nearer the text's than --accent
+     * is, or under 封面 it would be hard to read over a white cover. */
+    ':host a[href] { text-decoration-color: var(--accent); ' +
+    'text-decoration-thickness: 1px; text-underline-offset: 4px; }\n' +
+    ':host a[data-note], :host a[data-note] * { text-decoration: none !important; ' +
+    'color: color-mix(in srgb, var(--accent) 80%, var(--fg)) !important; }\n' +
+    /* The book's own lines, which it chose for white paper: black ones went
+     * missing on a dark page, and a plain rule was the brightest thing there. */
+    ':host, :host *:not(.amb-mark) { ' +
+    'border-color: color-mix(in srgb, var(--fg) 38%, transparent) !important; }\n' +
+    'hr { border: 0 solid; border-top-width: 1px; }\n' +
     '.amb-mark { border-bottom: 1px dotted currentColor; cursor: pointer; opacity: .95; }\n' +
     '.amb-mark:hover { background-color: rgba(127,127,127,.25) !important; }\n' +
     '.amb-mark[data-overridden="1"] { border-bottom-style: solid; }\n';
+
+  /* The number of a note, and not some other link: [1], ①, 注3 or *, or whatever
+   * the book has raised above the line or says is one. */
+  var NOTE = /^(?:[\[［(（〔【]\s*(?:\d+|[*＊†‡]+|[注註]\s*\d*)\s*[\]］)）〕】]|[①-⑳]|[*＊†‡※]+|[注註]\s*\d*)$/;
+  function isNote(a) {
+    var text = a.textContent.trim(), raised = a.querySelector('sup');
+    return NOTE.test(text) || !!a.closest('sup') ||
+           !!raised && raised.textContent.trim() === text ||
+           /\bnoteref\b/.test(a.getAttribute('epub:type') + ' ' + a.getAttribute('role'));
+  }
 
   /* Reader-mode font override. The book's own embedded faces are usually
    * subset to the simplified glyphs it originally used, so after conversion
@@ -1104,6 +1127,9 @@
       content.textContent = '';
       var imported = document.importNode(rendered.body, true);
       while (imported.firstChild) content.appendChild(imported.firstChild);
+      Array.prototype.forEach.call(content.querySelectorAll('a[href]'), function (a) {
+        if (isNote(a)) a.setAttribute('data-note', '');
+      });
       countBlocks();
 
       if (state.source === 'converted') applyOverrides(content);

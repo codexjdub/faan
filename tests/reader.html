@@ -1552,6 +1552,54 @@
       };
       t.eq('and cannot take the size or the place of the page', box(styled), box(plainly));
 
+      /* What a book colours for white paper, on every page there is to choose.
+         Drawn and read back: the mixed colours are not written as rgb(). */
+      var lined = await openBook([{ path: 'a.xhtml', data: F.page(
+        '<p>文<a id="n1" href="#x"><sup>[1]</sup></a><sup><a id="n2" href="#x">2</a></sup>' +
+        '<a id="n3" href="#x">〔注3〕</a><a id="n4" href="#x">＊</a><a id="n5" epub:type="noteref" href="#x">丙</a>' +
+        '<a id="l1" href="#x">第4章</a><a id="l2" href="#x">第五章<sup>[5]</sup></a><a id="l3" href="#x">6</a></p>' +
+        '<h2><a id="l4" href="#x">第七章</a></h2>' +
+        '<blockquote id="bar" style="border-left:3px solid #000">引</blockquote><hr id="rule"/>' +
+        '<table border="1"><tr><td id="cell">格</td></tr></table><p id="x">头发</p>',
+        '<style>h2 a{text-decoration:none} a{color:#00f}</style>') }]);
+      var L = function (id) { return lined.r.content.querySelector('#' + id); };
+      t.eq('the number of a note is told from any other link',
+           ['n1', 'n2', 'n3', 'n4', 'n5', 'l1', 'l2', 'l3', 'l4'].filter(function (id) {
+             return L(id).hasAttribute('data-note');
+           }).join(), 'n1,n2,n3,n4,n5');
+      var dab = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      var drawn = function (colour, on) {
+        [on || '#000', colour].forEach(function (c) { dab.fillStyle = c; dab.fillRect(0, 0, 1, 1); });
+        return '#' + Array.prototype.slice.call(dab.getImageData(0, 0, 1, 1).data, 0, 3).map(function (v) {
+          return ('0' + v.toString(16)).slice(-2);
+        }).join('');
+      };
+      var themeThen = App.theme.current(), offNote = [], offLink = [], offLine = [];
+      App.theme.THEMES.forEach(function (theme) {
+        App.theme.apply(theme.id);
+        var token = function (n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); };
+        /* 封面 lies over a picture, and a white one is the hardest to read on. */
+        var bg = token('--bg'), fg = token('--fg');
+        var page = theme.id === 'cover' ? drawn('rgba(255,255,255,' + (1 - token('--scrim')) + ')', bg) : bg;
+        var note = getComputedStyle(L('n1').firstChild), link = getComputedStyle(L('l1'));
+        if (!(contrast(page, drawn(note.color)) >= 4.5) || drawn(note.color) === fg ||
+            getComputedStyle(L('n1')).textDecorationLine !== 'none') offNote.push(theme.id);
+        if (drawn(link.color) !== fg || drawn(link.textDecorationColor) !== token('--accent') ||
+            link.textDecorationLine !== 'underline') offLink.push(theme.id);
+        var lines = [getComputedStyle(L('bar')).borderLeftColor, getComputedStyle(L('rule')).borderTopColor,
+                     getComputedStyle(L('cell')).borderTopColor].map(function (c) { return contrast(bg, drawn(c, bg)); });
+        if (lines.some(function (x) { return !(x >= 1.8 && x <= contrast(bg, fg) / 2); })) {
+          offLine.push(theme.id + ' ' + lines.map(function (x) { return x.toFixed(1); }).join('/'));
+        }
+      });
+      App.theme.apply(themeThen);
+      t.eq('and has the second colour and no line, in every theme', offNote.join(), '');
+      t.eq('a link keeps the ink and has its line in that colour', offLink.join(), '');
+      t.eq('one the book gives no line has none', getComputedStyle(L('l4')).textDecorationLine, 'none');
+      t.eq('and the lines of the book are seen on the page, and are not as loud as its text', offLine.join(', '), '');
+      var ruled = getComputedStyle(L('rule'));
+      t.eq('a rule the book says nothing of is one line', ruled.borderTopStyle + ruled.borderBottomWidth, 'solid0px');
+
       /* A page that is a picture, and one that is not there. */
       var odd = await openBook([
         { path: 'a.xhtml', data: F.page('<p>甲</p>') },

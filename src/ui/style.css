@@ -34,6 +34,7 @@
  *   --muted  / --panel  4.5+   12px meta text stays legible there
  *   --warn-bg/ --panel  1.20   a warning band is visible as a band
  *   --warn   / --warn-bg 4.5+  and its text is legible on it
+ *   --warn-page/ --bg   1.20   the same two, for a warning on the page itself
  *   --accent / --panel  4.5+   and on --bg: it marks the current chapter
  *   --knob   / --line   1.6+   a switch that is off still shows its knob
  *
@@ -85,6 +86,7 @@
   --accent-fg: #ffffff;
   --warn: #664600;
   --warn-bg: #e6ecd6;
+  --warn-page: #c8d0b3;
 }
 
 :root[data-theme="light"] {
@@ -97,6 +99,7 @@
   --accent-fg: #ffffff;
   --warn: #8a5a00;
   --warn-bg: #fef9f0;
+  --warn-page: #ebe4d5;
 }
 
 :root[data-theme="sepia"] {
@@ -109,6 +112,7 @@
   --accent-fg: #ffffff;
   --warn: #7d5312;
   --warn-bg: #f1e9d4;
+  --warn-page: #e2d4b7;
 }
 
 :root[data-theme="grey"] {
@@ -125,6 +129,7 @@
   --accent-fg: #26261f;
   --warn: #e0b050;
   --warn-bg: #423c2f;
+  --warn-page: #4c483c;
   --slip: #e4eaf0;
 }
 
@@ -167,6 +172,10 @@
   --accent-fg: #0e1014;
   --warn: #e0b050;
   --warn-bg: #362f25;
+  /* In these two what shows on a panel shows on the page as well. In the other
+     four it was the page's own colour, near enough, and a warning there was
+     loose words. */
+  --warn-page: var(--warn-bg);
   /* All three dark themes: a paler knob, and a hairline round every cover, or
      a black one has no edge on a black shelf. Shadows do that on the light
      ones, and are no use here. */
@@ -802,13 +811,13 @@ button:disabled { opacity: .5; cursor: default; }
 
 .status { padding: 12px 16px; font-size: 14px; color: var(--muted); }
 .error { padding: 12px 16px; margin: 12px; border-radius: 8px;
-         background: var(--warn-bg); color: var(--warn); font-size: 14px; }
+         background: var(--warn-page); color: var(--warn); font-size: 14px; }
 
 button.active { color: var(--accent); }
 
 .originalBanner {
   padding: 8px 16px; font-size: 14px; text-align: center;
-  background: var(--warn-bg); color: var(--warn); border-bottom: 1px solid var(--line);
+  background: var(--warn-page); color: var(--warn); border-bottom: 1px solid var(--line);
 }
 /* Across the top of the page, and it comes and goes with the slip. */
 .originalBanner {
@@ -1126,7 +1135,7 @@ button.active { color: var(--accent); }
   font-size: 12px; color: var(--fg); text-align: center;
 }
 .status-line:empty { display: none; }
-.status-line.warn { background: var(--warn-bg); color: var(--warn); }
+.status-line.warn { background: var(--warn-page); color: var(--warn); }
 
 /* ---- what moves ----
  *
