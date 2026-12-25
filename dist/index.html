@@ -1460,7 +1460,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <!-- The same switch as the one in Aa, which cannot be reached before there
            is a book open. -->
       <div class="ends">
-        <p class="hint build">v1.36.69</p>
+        <p class="hint build">v1.36.70</p>
         <button id="langLanding" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
       </div>
@@ -4401,11 +4401,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       return true;
     }
 
-    function goToBookmark(target) {
-      navigated();
-      restoreScroll = target.anchor;
-      return show(target.chapter);
-    }
+    function goToBookmark(target) { return jump(target.chapter, null, target.anchor); }
 
     function emit(name, payload) {
       (state.listeners[name] || []).forEach(function (fn) { fn(payload); });
@@ -4832,14 +4828,52 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
      * The position is captured before the jump, not after. */
     var trail = [];
 
-    function pushTrail() {
-      trail.push({ index: state.index, anchor: captureAnchor() });
+    function place() { return { index: state.index, anchor: captureAnchor() }; }
+    function pushTrail(jumped) {
+      trail.push(Object.assign(place(), { jumped: !!jumped }));
       if (trail.length > 50) trail.shift();
+      emit('trail', { depth: trail.length });
+    }
+
+    /* From the list of contents, which holds the bookmarks too. The way back is
+     * to the place that was being read: going on from one chapter to another in
+     * the list, to look for something, leaves none of those behind. */
+    var landed = null;        // where the last one came down
+    var flying = 0;           // which show() it is, until it has
+    function samePlace(a, b) {
+      return a.index === b.index && !!a.anchor && !!b.anchor && a.anchor.index === b.anchor.index &&
+             Math.abs((a.anchor.fraction || 0) - (b.anchor.fraction || 0)) < 0.001;
+    }
+    async function jump(index, fragment, anchor) {
+      navigated();
+      var looking = flying && flying === shown || landed && samePlace(landed, place());
+      if (!looking) pushTrail(true);
+      landed = null;
+      restoreScroll = anchor || null;
+      var going = show(index, fragment), mine = flying = shown;
+      var r = await going;
+      if (!r || flying !== mine) return r;
+      flying = 0;
+      landed = place();
+      var last = trail[trail.length - 1];
+      if (last && last.jumped && samePlace(last, landed)) {    // to where it began
+        trail.pop();
+        emit('trail', { depth: trail.length });
+      }
+      return r;
+    }
+    /* Reading on from there is staying there. */
+    function settle() {
+      landed = null;
+      var links = trail.filter(function (t) { return !t.jumped; });
+      if (links.length === trail.length) return;
+      trail = links;
       emit('trail', { depth: trail.length });
     }
 
     function back() {
       navigated();
+      landed = null;
       var previous = trail.pop();
       emit('trail', { depth: trail.length });
       if (!previous) return Promise.resolve(null);
@@ -4847,12 +4881,14 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       return show(previous.index);
     }
 
-    function goToPath(path, fragment, link) {
+    /* `from` is what was followed: true for a link in the text, or 'contents'. */
+    function goToPath(path, fragment, from) {
       navigated();
       var items = allItems();
       for (var i = 0; i < items.length; i++) {
         if (items[i].item.path !== path) continue;
-        if (link) pushTrail();
+        if (from === 'contents') return jump(i, fragment);
+        if (from) pushTrail();
         return show(i, fragment);
       }
       /* A TOC entry may point into a document that is not itself a spine
@@ -4863,7 +4899,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
     function next() {
       navigated();
-      return aside() ? comeBack() : show(Math.min(state.index + 1, spineItems().length - 1));
+      if (aside()) return comeBack();
+      settle();
+      return show(Math.min(state.index + 1, spineItems().length - 1));
     }
     function prev() { navigated(); return aside() ? comeBack() : show(state.index - 1); }
     /* Into the chapter before by its foot, unless something else has been asked
@@ -7138,10 +7176,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   /* Decided here for the same reason the scroller is: the breakpoint lives on
      this side, not in the reader. A phone gets a flat margin above and below
      the page, where the share of the window the reader works out for a wider
-     one would cost it a line or two. Above the breakpoint, zero: that share. */
-  var PHONE_PAGE_MARGIN = 32;
+     one would cost it a line or two. Held sideways it is as wide as a small
+     window and has no height to share out at all. Otherwise zero: that share. */
+  var PHONE_PAGE_MARGIN = 32, SIDEWAYS_PAGE_MARGIN = 24, SIDEWAYS = 500;
   function pageMarginFor() {
-    return isNarrowScreen() ? PHONE_PAGE_MARGIN : 0;
+    return isNarrowScreen() ? PHONE_PAGE_MARGIN
+         : window.innerHeight < SIDEWAYS ? SIDEWAYS_PAGE_MARGIN : 0;
   }
 
   /* Words from the book that the interface repeats -- contents entries and
@@ -7231,7 +7271,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         a.dataset.fragment = n.fragment || '';
         a.addEventListener('click', function (ev) {
           ev.preventDefault();
-          reader.goToPath(n.path, n.fragment);
+          reader.goToPath(n.path, n.fragment, 'contents');
           if (api.closeWindows) api.closeWindows();
         });
         li.appendChild(a);
@@ -7648,8 +7688,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* The list changes only when a bookmark does; the BUTTON changes as the
        reader moves, which is why the two are separate. */
     reader.on('bookmarks', function () { renderBookmarks(); syncBookmark(); });
-    /* Only offered once a link has actually been followed -- a button that is
-       usually inert is worse than no button. */
+    /* Only offered once there is somewhere to go back to: a link has been
+       followed, or a place chosen from the contents. A button that is usually
+       inert is worse than no button. */
     reader.on('trail', function (e) { el.back.hidden = e.depth === 0; });
     reader.on('note', function (e) { api.openNote(e); });
     reader.on('external', function (e) {

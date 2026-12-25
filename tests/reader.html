@@ -1646,6 +1646,56 @@
         t.eq('the number in front of a note leads back to the text, ' + lead, noted.r.state.index, 0);
       }
 
+      /* Gone somewhere from the contents, and the way back from there. */
+      for (var turning of [false, true]) {
+        var roam = await openBook(['a', 'b', 'c', 'd', 'e'].map(function (n) {
+          return { path: n + '.xhtml', data: F.page('<h2>' + n + '</h2>' + F.paras(60) +
+                                                    (n === 'a' ? '<p><a id="go" href="d.xhtml">丁</a></p>' : '')) };
+        }), { paged: turning });
+        var as = turning ? ', in pages' : ', scrolling', deep = 0;
+        roam.r.on('trail', function (e) { deep = e.depth; });
+        var stand = function () {
+          return roam.r.state.index + '@' + Math.round(turning ? roam.r.mount.scrollLeft : roam.host.scrollTop);
+        };
+        var readOn = function () {
+          if (turning) { roam.r.nextPage(); roam.r.nextPage(); } else roam.host.scrollTop = 500;
+        };
+        var list = function (n) { return roam.r.goToPath('OEBPS/' + n + '.xhtml', '', 'contents'); };
+        await roam.r.show(1);
+        readOn();
+        var reading = stand();
+        await list('c');
+        t.eq('a chapter chosen from the contents leaves a way back' + as, deep, 1);
+        await list('d'); await list('e');
+        t.eq('looking at one after another is still one step from the place that was being read' + as, deep, 1);
+        await roam.r.back();
+        t.eq('which it leads to' + as, [stand(), deep].join(), [reading, 0].join());
+        list('c'); list('d'); await list('e');
+        t.eq('and so when they are pressed faster than they open' + as, deep, 1);
+        await roam.r.back();
+        t.eq('which leads there too' + as, [stand(), deep].join(), [reading, 0].join());
+        await list('c');
+        readOn();
+        var further = stand();
+        await list('d');
+        t.eq('a place that was read in on the way is one to come back to' + as, deep, 2);
+        await roam.r.back();
+        t.eq('the last first' + as, stand(), further);
+        await roam.r.next();
+        t.eq('reading on into the next chapter is staying' + as, deep, 0);
+        await roam.r.goToBookmark({ chapter: 0, anchor: { index: 30, id: '', fraction: 0 } });
+        t.eq('a bookmark leaves a way back as well' + as, [roam.r.state.index, deep].join(), '0,1');
+        await roam.r.back();
+        await roam.r.show(2);
+        await list('c');
+        t.eq('going to where you are leaves none' + as, deep, 0);
+        await roam.r.show(0);
+        roam.r.content.querySelector('#go').click();
+        await wait(150);
+        await roam.r.next();
+        t.eq('and the way back from a link stays until it is used' + as, [roam.r.state.index, deep].join(), '4,1');
+      }
+
       /* A heading at the foot of a page, wherever on it the foot falls. The
          spacer is what brings it there, whatever the fonts are here. */
       var fall = [];

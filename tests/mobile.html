@@ -2443,6 +2443,42 @@
       for (ntI = 0; ntI < 60 && !ntReader(); ntI++) await wait(20);
       await wait(200);
       t.eq('a phone that refuses is read on all the same', [!!ntReader(), refused].join(), 'true,0');
+
+      /* ---- the way back from the contents, on the slip ---- */
+      await loadBook(na);
+      await wait(150);
+      var ntBack = ND.getElementById('back');
+      t.check('there is nowhere to go back to in a book just opened', ntBack.hidden, 'offered');
+      ND.getElementById('toggleContents').click();
+      ND.querySelectorAll('#toc a')[1].click();
+      await wait(250);
+      t.eq('there is once a chapter is chosen from the contents, and the window is away',
+           [ntReader().state.index, ntBack.hidden, ND.getElementById('contents').classList.contains('hidden')].join(),
+           '1,false,true');
+      t.check('and the slip has room for it', px(ntSlip).left >= 0 && px(ntSlip).right <= NW.innerWidth &&
+              px(ntBack).width >= 44, Math.round(px(ntSlip).left) + ' to ' + Math.round(px(ntSlip).right));
+      ntBack.click();
+      await wait(250);
+      t.eq('it goes back, and goes', [ntReader().state.index, ntBack.hidden].join(), '0,true');
+
+      /* ---- a phone held sideways, in pages ---- */
+      var pagePads = function () {
+        var c = NW.getComputedStyle(ntReader().mount);
+        return [c.paddingTop, c.paddingBottom].join();
+      };
+      if (!ND.getElementById('app').classList.contains('paged')) ND.getElementById('togglePaged').click();
+      await wait(250);
+      var upright = pagePads();
+      na.width = 852; na.height = 393;
+      await wait(500);
+      t.eq('held sideways, the page is given nearly all the height there is',
+           [ntReader().scrollerKind(), pagePads()].join(), 'paged,24px,24px');
+      na.height = 800;
+      await wait(500);
+      t.check('a window as wide and not as low has its share of margin', parseFloat(pagePads()) >= 48, pagePads());
+      na.width = PHONE; na.height = 812;
+      await wait(500);
+      t.eq('and upright the phone has what it had', pagePads(), upright);
       na.remove();
 
       /* ---- what no frame here can show ----

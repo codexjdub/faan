@@ -812,11 +812,7 @@
       return true;
     }
 
-    function goToBookmark(target) {
-      navigated();
-      restoreScroll = target.anchor;
-      return show(target.chapter);
-    }
+    function goToBookmark(target) { return jump(target.chapter, null, target.anchor); }
 
     function emit(name, payload) {
       (state.listeners[name] || []).forEach(function (fn) { fn(payload); });
@@ -1243,14 +1239,52 @@
      * The position is captured before the jump, not after. */
     var trail = [];
 
-    function pushTrail() {
-      trail.push({ index: state.index, anchor: captureAnchor() });
+    function place() { return { index: state.index, anchor: captureAnchor() }; }
+    function pushTrail(jumped) {
+      trail.push(Object.assign(place(), { jumped: !!jumped }));
       if (trail.length > 50) trail.shift();
+      emit('trail', { depth: trail.length });
+    }
+
+    /* From the list of contents, which holds the bookmarks too. The way back is
+     * to the place that was being read: going on from one chapter to another in
+     * the list, to look for something, leaves none of those behind. */
+    var landed = null;        // where the last one came down
+    var flying = 0;           // which show() it is, until it has
+    function samePlace(a, b) {
+      return a.index === b.index && !!a.anchor && !!b.anchor && a.anchor.index === b.anchor.index &&
+             Math.abs((a.anchor.fraction || 0) - (b.anchor.fraction || 0)) < 0.001;
+    }
+    async function jump(index, fragment, anchor) {
+      navigated();
+      var looking = flying && flying === shown || landed && samePlace(landed, place());
+      if (!looking) pushTrail(true);
+      landed = null;
+      restoreScroll = anchor || null;
+      var going = show(index, fragment), mine = flying = shown;
+      var r = await going;
+      if (!r || flying !== mine) return r;
+      flying = 0;
+      landed = place();
+      var last = trail[trail.length - 1];
+      if (last && last.jumped && samePlace(last, landed)) {    // to where it began
+        trail.pop();
+        emit('trail', { depth: trail.length });
+      }
+      return r;
+    }
+    /* Reading on from there is staying there. */
+    function settle() {
+      landed = null;
+      var links = trail.filter(function (t) { return !t.jumped; });
+      if (links.length === trail.length) return;
+      trail = links;
       emit('trail', { depth: trail.length });
     }
 
     function back() {
       navigated();
+      landed = null;
       var previous = trail.pop();
       emit('trail', { depth: trail.length });
       if (!previous) return Promise.resolve(null);
@@ -1258,12 +1292,14 @@
       return show(previous.index);
     }
 
-    function goToPath(path, fragment, link) {
+    /* `from` is what was followed: true for a link in the text, or 'contents'. */
+    function goToPath(path, fragment, from) {
       navigated();
       var items = allItems();
       for (var i = 0; i < items.length; i++) {
         if (items[i].item.path !== path) continue;
-        if (link) pushTrail();
+        if (from === 'contents') return jump(i, fragment);
+        if (from) pushTrail();
         return show(i, fragment);
       }
       /* A TOC entry may point into a document that is not itself a spine
@@ -1274,7 +1310,9 @@
 
     function next() {
       navigated();
-      return aside() ? comeBack() : show(Math.min(state.index + 1, spineItems().length - 1));
+      if (aside()) return comeBack();
+      settle();
+      return show(Math.min(state.index + 1, spineItems().length - 1));
     }
     function prev() { navigated(); return aside() ? comeBack() : show(state.index - 1); }
     /* Into the chapter before by its foot, unless something else has been asked

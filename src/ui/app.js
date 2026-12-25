@@ -66,10 +66,12 @@
   /* Decided here for the same reason the scroller is: the breakpoint lives on
      this side, not in the reader. A phone gets a flat margin above and below
      the page, where the share of the window the reader works out for a wider
-     one would cost it a line or two. Above the breakpoint, zero: that share. */
-  var PHONE_PAGE_MARGIN = 32;
+     one would cost it a line or two. Held sideways it is as wide as a small
+     window and has no height to share out at all. Otherwise zero: that share. */
+  var PHONE_PAGE_MARGIN = 32, SIDEWAYS_PAGE_MARGIN = 24, SIDEWAYS = 500;
   function pageMarginFor() {
-    return isNarrowScreen() ? PHONE_PAGE_MARGIN : 0;
+    return isNarrowScreen() ? PHONE_PAGE_MARGIN
+         : window.innerHeight < SIDEWAYS ? SIDEWAYS_PAGE_MARGIN : 0;
   }
 
   /* Words from the book that the interface repeats -- contents entries and
@@ -159,7 +161,7 @@
         a.dataset.fragment = n.fragment || '';
         a.addEventListener('click', function (ev) {
           ev.preventDefault();
-          reader.goToPath(n.path, n.fragment);
+          reader.goToPath(n.path, n.fragment, 'contents');
           if (api.closeWindows) api.closeWindows();
         });
         li.appendChild(a);
@@ -576,8 +578,9 @@
     /* The list changes only when a bookmark does; the BUTTON changes as the
        reader moves, which is why the two are separate. */
     reader.on('bookmarks', function () { renderBookmarks(); syncBookmark(); });
-    /* Only offered once a link has actually been followed -- a button that is
-       usually inert is worse than no button. */
+    /* Only offered once there is somewhere to go back to: a link has been
+       followed, or a place chosen from the contents. A button that is usually
+       inert is worse than no button. */
     reader.on('trail', function (e) { el.back.hidden = e.depth === 0; });
     reader.on('note', function (e) { api.openNote(e); });
     reader.on('external', function (e) {
