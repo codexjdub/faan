@@ -1631,17 +1631,21 @@
         }).join('');
       };
       var themeThen = App.theme.current(), offNote = [], offLink = [], offLine = [];
-      /* 封面 takes the colour of a cover, and there are as many of it as hues. */
-      var grounds = App.theme.THEMES.map(function (theme) { return { id: theme.id, theme: theme.id, hue: null }; });
-      for (var round = 0; round < 360; round += 30) grounds.push({ id: 'cover ' + round, theme: 'cover', hue: round });
+      /* 封面 takes the colour of a cover, and there are as many of it as covers. */
+      var grounds = App.theme.THEMES.map(function (theme) { return { id: theme.id, theme: theme.id, look: null }; });
+      ['#000', '#fff', '#888', '#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f', '#a3201d', '#1c4373'].forEach(function (c) {
+        var cover = document.createElement('canvas').getContext('2d');
+        cover.fillStyle = c; cover.fillRect(0, 0, 300, 150);
+        grounds.push({ id: 'cover ' + c, theme: 'cover', look: App.theme.lookOf(cover.canvas) });
+      });
       grounds.forEach(function (theme) {
         App.theme.apply(theme.theme);
-        App.theme.tint(theme.hue);
+        App.theme.tint(theme.look);
         var token = function (n) {
           var v = getComputedStyle(document.documentElement).getPropertyValue(n).trim();
           return v && drawn(v);
         };
-        /* Palest at the top, where it is hardest to read on. */
+        /* A cover all of one colour is that colour from top to bottom. */
         var bg = token('--top') || token('--bg'), fg = token('--fg');
         var page = bg;
         var note = getComputedStyle(L('n1').firstChild), link = getComputedStyle(L('l1'));

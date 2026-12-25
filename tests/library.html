@@ -934,7 +934,7 @@
             continue;
           }
           if (!r.selectorText || r.selectorText.indexOf(':root') !== 0) continue;
-          if (/\.tinted/.test(r.selectorText)) continue;      /* made from a hue: below */
+          if (/\.tinted/.test(r.selectorText)) continue;      /* made from a cover: below */
           var bg = r.style.getPropertyValue('--bg').trim();
           if (!bg) continue;
           var named = /data-theme="(\w+)"/.exec(r.selectorText);
@@ -1015,23 +1015,34 @@
               wash ? 'parent is ' + ((wash.parentElement || {}).id || (wash.parentElement || {}).tagName) : 'n/a');
 
 
-      /* ---- 封面, in the colour of a cover ---- */
+      /* ---- 封面, on the cover ---- */
       var themeWas = W.App.theme.current();
       var root = D.documentElement;
       var hueNow = function () {
         var h = root.style.getPropertyValue('--hue');
-        return root.classList.contains('tinted') ? h : h ? 'left behind' : 'plain';
+        return root.classList.contains('tinted') ? h : h || root.style.getPropertyValue('--cover') ? 'left behind' : 'plain';
       };
-
-      /* What it finds. Drawn covers, and what anyone would say they are. */
-      var hueOfDrawn = function (paint) {
+      var drawnCover = function (paint) {
         var c = D.createElement('canvas');
         c.width = 48; c.height = 72;
         var g = c.getContext('2d');
         g.box = function (colour, x, y, w, h) { g.fillStyle = colour; g.fillRect(x, y, w, h); };
         paint(g);
-        return W.App.theme.hueOf(g.getImageData(0, 0, 48, 72).data);
+        return c;
       };
+      /* The picture it makes, pixel by pixel. */
+      var pixelsOf = async function (look) {
+        var i = new W.Image();
+        i.src = /url\("?([^")]+)/.exec(look.cover)[1];
+        await i.decode();
+        var g = D.createElement('canvas').getContext('2d');
+        g.canvas.width = i.naturalWidth; g.canvas.height = i.naturalHeight;
+        g.drawImage(i, 0, 0);
+        return { wide: i.naturalWidth, tall: i.naturalHeight, px: g.getImageData(0, 0, i.naturalWidth, i.naturalHeight).data };
+      };
+
+      /* What it finds. Drawn covers, and what anyone would say they are. */
+      var hueOfDrawn = function (paint) { return W.App.theme.lookOf(drawnCover(paint)).hue; };
       var near = function (got, want) { return Math.abs((got - want + 540) % 360 - 180) <= 12; };
       var kinds = [
         ['a red one with a gold title', 27, function (g) { g.box('#a3201d', 0, 0, 48, 72); g.box('#e6b94a', 8, 8, 30, 8); }],
@@ -1053,41 +1064,55 @@
         return near(got, k[1]) ? '' : k[0] + ' ' + got + ' for ' + k[1];
       }).filter(Boolean).join(', '), '');
 
-      /* What is made of it, all the way round. */
+      /* What is made of it, of any colour there is. */
       W.App.theme.apply('cover');
-      var unreadable = [], slopes = { front: [], book: [] };
-      var front = D.getElementById('landing'), frontWas = front.className;
-      for (var turnBy = 0; turnBy < 720; turnBy += 10) {
-        /* Once round on the front page, and once in a book. */
-        front.classList.toggle('hidden', turnBy >= 360);
-        W.App.theme.tint(turnBy % 360);
+      var unreadable = [], tones = [0, 85, 170, 255];
+      tones.forEach(function (r) { tones.forEach(function (g) { tones.forEach(function (b) {
+        var paint = 'rgb(' + [r, g, b].join() + ')';
+        W.App.theme.tint(W.App.theme.lookOf(drawnCover(function (c) { c.box(paint, 0, 0, 48, 72); })));
         var made = {};
-        var ends = W.getComputedStyle(D.getElementById('wash')).backgroundImage.match(/oklch\([^)]*\)/g) || ['#000'];
-        slopes[turnBy < 360 ? 'front' : 'book'].push(
-          contrast(onPage(ends[ends.length - 1]), onPage('var(--fg)')) / contrast(onPage(ends[0]), onPage('var(--fg)')));
-        ['bg', 'top', 'fg', 'muted', 'line', 'panel', 'accent', 'warn', 'warn-bg', 'warn-page', 'slip', 'slip-fg', 'knob']
+        ['top', 'fg', 'muted', 'accent', 'warn', 'warn-page', 'slip', 'slip-fg', 'knob', 'line', 'panel']
           .forEach(function (n) { made[n] = onPage('var(--' + n + ')'); });
-        [['fg', 'top', 7], ['muted', 'top', 4.5], ['muted', 'panel', 4.5], ['fg', 'panel', 7],
-         ['accent', 'bg', 4.5], ['accent', 'panel', 4.5], ['line', 'panel', 1.3], ['panel', 'bg', 1.15],
-         ['warn', 'warn-bg', 4.5], ['warn-bg', 'panel', 1.15], ['warn', 'warn-page', 4.5], ['warn-page', 'top', 1.15], ['warn-page', 'bg', 1.15],
-         ['slip-fg', 'slip', 4.5], ['slip', 'bg', 1.5], ['knob', 'line', 1.6]].forEach(function (pair) {
+        [['fg', 'top', 7.5], ['muted', 'top', 4.5], ['accent', 'top', 4.5], ['warn', 'warn-page', 4.5],
+         ['warn-page', 'top', 1.15], ['slip-fg', 'slip', 4.5], ['slip', 'top', 1.3], ['knob', 'line', 1.6]].forEach(function (pair) {
           var k = contrast(made[pair[0]], made[pair[1]]);
-          if (!(k >= pair[2])) unreadable.push(turnBy + ' ' + pair[0] + '/' + pair[1] + ' ' + k.toFixed(2));
+          if (!(k >= pair[2])) unreadable.push(paint + ' ' + pair[0] + '/' + pair[1] + ' ' + k.toFixed(2));
         });
+      }); }); });
+      t.eq('everything reads on it, whatever the cover', unreadable.join(', '), '');
+
+      /* The worst a cover can be: black beside white. */
+      var stark = W.App.theme.lookOf(drawnCover(function (g) {
+        g.box('#fff', 0, 0, 48, 72);
+        for (var x = 0; x < 48; x += 12) g.box('#000', x, 0, 4, 72);
+        g.box('#000', 0, 30, 48, 42);
+      }));
+      var soft = await pixelsOf(stark), step = 0, lightest = 0, darkest = 255;
+      for (var at = 0; at < soft.px.length; at += 4) {
+        if (at / 4 % soft.wide) step = Math.max(step, Math.abs(soft.px[at] - soft.px[at - 4]));
+        if (at >= soft.wide * 4) step = Math.max(step, Math.abs(soft.px[at] - soft.px[at - soft.wide * 4]));
+        lightest = Math.max(lightest, soft.px[at]); darkest = Math.min(darkest, soft.px[at]);
       }
-      front.className = frontWas;
-      t.eq('everything reads on it, whatever the hue', unreadable.join(', '), '');
-      t.check('in a book the last line stands out about as much as the first',
-              Math.max.apply(null, slopes.book) < 1.3, Math.max.apply(null, slopes.book).toFixed(2));
-      t.check('and the front page keeps its slope',
-              Math.min.apply(null, slopes.front) > 1.5, Math.min.apply(null, slopes.front).toFixed(2));
-      W.App.theme.tint(27);
-      var capCs = W.getComputedStyle(D.querySelector('.cap'));
-      t.eq('the strip behind the clock is the colour the page has there',
-           onPage(capCs.backgroundColor), onPage('var(--top)'));
+      t.check('no edge on a cover is left in the picture', step <= 3, 'neighbours ' + step + ' apart');
+      t.check('but what is light and what is dark on it are', lightest - darkest >= 12, darkest + ' to ' + lightest);
+      var two = W.App.theme.lookOf(drawnCover(function (g) { g.box('#c22', 0, 0, 48, 36); g.box('#27c', 0, 36, 48, 36); }));
+      var twoPx = await pixelsOf(two), foot = twoPx.px.length - 4;
+      t.check('and so are its colours, where they were', twoPx.px[0] > twoPx.px[2] + 20 && twoPx.px[foot + 2] > twoPx.px[foot] + 20,
+              [].slice.call(twoPx.px, 0, 3) + ' and ' + [].slice.call(twoPx.px, foot, foot + 3));
+
+      /* An iPhone paints the strip behind its clock in one colour, from .cap. */
+      var halves = W.App.theme.lookOf(drawnCover(function (g) { g.box('#c22', 0, 0, 24, 72); g.box('#27c', 24, 0, 24, 72); }));
+      W.App.theme.tint(halves);
+      var halvesPx = await pixelsOf(halves);
+      var capCs = W.getComputedStyle(D.querySelector('.cap')), level = [];
+      for (at = 0; at < halvesPx.wide * 5 * 4; at += 4) {
+        var here = 'rgb(' + [].slice.call(halvesPx.px, at, at + 3).join(', ') + ')';
+        if (level.indexOf(here) < 0) level.push(here);
+      }
+      t.eq('the strip behind the clock is the colour the page has there', level.join(' and '), capCs.backgroundColor);
       t.check('and the strips over the text are the same page',
               W.getComputedStyle(D.querySelector('.fade'), '::before').backgroundImage ===
-              W.getComputedStyle(wash).backgroundImage && /gradient/.test(W.getComputedStyle(wash).backgroundImage),
+              W.getComputedStyle(wash).backgroundImage && /^url/.test(W.getComputedStyle(wash).backgroundImage),
               W.getComputedStyle(D.querySelector('.fade'), '::before').backgroundImage.slice(0, 60));
 
       /* Drawn, and drawn BEHIND: a positive or auto z-index here would put it
@@ -1099,7 +1124,7 @@
       var others = W.App.theme.THEMES.map(function (theme) {
         W.App.theme.apply(theme.id);
         return W.getComputedStyle(wash).display === 'none' &&
-               /^#/.test(W.getComputedStyle(root).getPropertyValue('--bg').trim()) ? '' : theme.id;
+               !W.getComputedStyle(root).getPropertyValue('--top').trim() ? '' : theme.id;
       }).join('');
       t.eq('and in no other theme', others, 'cover');
       W.App.theme.apply('cover');
@@ -1170,14 +1195,18 @@
       t.check('a book opens in its own colour, from the first', seenHues.length > 0 &&
               seenHues.every(function (h) { return near(parseFloat(h), 258); }), seenHues.join() || 'nothing seen');
       t.check('and it is kept for the next time the app opens',
-              near(parseFloat(W.localStorage.getItem('epub-tc:hue')), 258), W.localStorage.getItem('epub-tc:hue'));
+              near((JSON.parse(W.localStorage.getItem('epub-tc:look')) || {}).hue, 258), W.localStorage.getItem('epub-tc:look'));
       W.App.theme.tint(null);
       W.App.theme.init();
       t.eq('a book without one leaves nothing to open in', hueNow(), 'plain');
-      W.App.theme.tint(258);
-      root.classList.remove('tinted'); root.style.removeProperty('--hue');
+      W.App.theme.tint(two);
+      root.classList.remove('tinted'); root.removeAttribute('style');
       W.App.theme.init();
-      t.eq('which is before anything has been read', hueNow(), '258');
+      t.check('which is before anything has been read', hueNow() === String(two.hue) &&
+              root.style.getPropertyValue('--cover') === two.cover, hueNow());
+      W.localStorage.setItem('epub-tc:look', '{"hue":');
+      W.App.theme.init();
+      t.eq('and what cannot be read is nothing', hueNow(), 'plain');
       var blueId = (await W.App.library.list()).filter(function (b) { return b.title === '藍色的書'; })[0];
       if (blueId) await W.App.library.remove(blueId.id);
       W.App.theme.tint(null);

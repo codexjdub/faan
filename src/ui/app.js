@@ -487,11 +487,11 @@
     var fresh = !!(how && how.added) &&
       !(await allBooks()).some(function (b) { return b.id === App.library.idFor(book); });
     var face = await App.library.coverOf(book);
-    var hue = await hueFor(face.cover, face.coverType);
+    var look = await lookFor(face.cover, face.coverType);
     if (mine !== loads) return;
     var enter = async function () {
       if (mine !== loads) return;
-      await openBook(book, buffer, filename, fontReport, fresh, hue);
+      await openBook(book, buffer, filename, fontReport, fresh, look);
       if (how) App.motion.once(el.spine, 'finding');
     };
     if (!how || !how.row) return enter();
@@ -499,7 +499,7 @@
     return App.motion.open(how.row.querySelector('.cover'), enter);
   }
 
-  async function openBook(book, buffer, filename, fontReport, fresh, hue) {
+  async function openBook(book, buffer, filename, fontReport, fresh, look) {
     /* Only now, with the new book read and converted, does the one on screen
        close. Closing it first meant a file that failed either step left the
        reader torn down under the old title and contents -- a blank page --
@@ -649,7 +649,7 @@
 
     /* With the page it is for, not after it. */
     tintedBy = App.library.idFor(book);
-    App.theme.tint(hue);
+    App.theme.tint(look);
     show(el.landing, false);
     show(el.chrome, true);
     setStatus('');
@@ -917,34 +917,28 @@
 
   /* ---- 封面 ----
 
-     The page in the colour of the book you are in. What is worked out here is
-     one number, the hue, and the stylesheet makes the colours of it. It is
-     kept in step with the book whatever theme is on, so that changing to 封面
-     has nothing to wait for. */
-  async function hueFor(cover, type) {
+     The cover of the book you are in, behind its pages. It is kept in step with
+     the book whatever theme is on, so that changing to 封面 has nothing to wait
+     for. */
+  async function lookFor(cover, type) {
     /* byteLength, not truthiness -- the same 0-byte cover the shelf guards
        against. No cover, or one the browser cannot read, is the plain page. */
     if (!cover || !cover.byteLength) return null;
     try {
-      var bmp = await createImageBitmap(new Blob([cover], { type: type || 'image/jpeg' }));
-      var cv = document.createElement('canvas');
-      cv.width = 48; cv.height = 72;
-      var ctx = cv.getContext('2d');
-      ctx.drawImage(bmp, 0, 0, 48, 72);
-      return App.theme.hueOf(ctx.getImageData(0, 0, 48, 72).data);
+      return App.theme.lookOf(await createImageBitmap(new Blob([cover], { type: type || 'image/jpeg' })));
     } catch (e) { return null; }
   }
 
   /* The book you are in, and only that one: the shelf is sorted by when each
-     was last opened, so it is the first. Its colour is on already when it was
+     was last opened, so it is the first. Its cover is on already when it was
      opened here. */
   var tintedBy;                 // its id; null for an empty shelf
   async function tintFromShelf(books) {
     var book = (books || await allBooks())[0] || null, id = book && book.id;
     if (id === tintedBy) return;
     tintedBy = id;
-    var hue = book ? await hueFor(book.cover, book.coverType) : null;
-    if (tintedBy === id) App.theme.tint(hue);     // or another came first
+    var look = book ? await lookFor(book.cover, book.coverType) : null;
+    if (tintedBy === id) App.theme.tint(look);    // or another came first
   }
 
   /* The two opening screens. Nothing shows until the shelf has been read, or a

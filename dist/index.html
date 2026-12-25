@@ -188,46 +188,36 @@
   --slip-on: rgba(255, 255, 255, .18);
 }
 
-/* 封面, in the colour the cover of the book you are in has most of. Only the HUE
-   is the cover's: App.theme.hueOf() finds it and tint() puts it on :root. How
-   light and how strong each of these is, is decided here, once for every hue,
-   which is what makes any cover there can be readable: tests/library.html goes
-   round the whole circle. It was a blurred picture of the cover until v1.36.71,
-   and a picture of many colours blurs to grey.
+/* 封面, with the cover of the book you are in behind everything, far out of
+   focus. App.theme.lookOf() makes the picture, dark enough to read on whatever
+   is on the cover; the colour it has at the top, behind the clock; and the hue
+   there is most of, which only the slip is made from. From v1.36.71 to 73 the
+   whole page was, and a black cover had a blue page.
 
-   The accent stays gold. Taken from the cover as well, it came out muddy.
-
-   A browser that does not know oklch() keeps the plain ground above. */
+   The accent stays gold. Taken from the cover as well, it came out muddy. */
 #wash { display: none; }
+:root[data-theme="cover"].tinted {
+  --wash: var(--cover);
+  --top: var(--cover-top);
+  /* A page can be lighter than the plain one, and a warning stands out from it. */
+  --warn: #efc469;
+  --warn-page: #584a30;
+}
+:root[data-theme="cover"].tinted #wash { display: block; position: fixed; inset: 0; z-index: -2; }
+/* The page can be of any lightness there; the thread is a step up from it. */
+:root[data-theme="cover"].tinted .spine { --line: rgba(255, 255, 255, .2); }
 @supports (color: oklch(0 0 0)) {
-  :root[data-theme="cover"].tinted {
-    --bg: oklch(.215 .045 var(--hue));
-    --fg: oklch(.905 .014 var(--hue));
-    --muted: oklch(.79 .02 var(--hue));
-    --line: oklch(.43 .045 var(--hue));
-    --panel: oklch(.3 .056 var(--hue));
-    --slip: oklch(.46 .086 var(--hue));
-    /* On the page a warning is lighter than all of it, on a window darker. */
-    --warn: #efc469;
-    --warn-bg: oklch(.2 .035 80);
-    --warn-page: oklch(.42 .035 80);
-    /* Level behind the clock, so that the strip iOS paints there from .cap is
-       the same colour as what comes out from under it. */
-    --top: oklch(.36 .075 var(--hue));
-    --wash: linear-gradient(var(--top) var(--cap), oklch(.27 .06 var(--hue)) 45%, oklch(.19 .0375 var(--hue)));
-  }
-  /* In a book the same colour is nearly level. On the slope of the front page
-     the last line stood out from it almost twice as much as the first. */
-  :root[data-theme="cover"].tinted:has(#landing.hidden) {
-    --top: oklch(.3 .066 var(--hue));
-    --wash: linear-gradient(var(--top) var(--cap), oklch(.2725 .06 var(--hue)) 50%, oklch(.245 .054 var(--hue)));
-  }
-  :root[data-theme="cover"].tinted #wash { display: block; position: fixed; inset: 0; z-index: -2; }
+  :root[data-theme="cover"].tinted { --slip: oklch(.46 .086 var(--hue)); }
 }
 /* The strips over the text are the same page, drawn again in the same place. The
    text itself has no ground to hide the page behind: reader/nav.js takes away
    every background a book brings. */
-#wash, .ground::before { background-image: var(--wash, none); }
+#wash, .ground::before { background: var(--wash, none) center / cover; }
+/* The one way out of the picture that is not another theme. */
+@media (prefers-reduced-transparency: reduce) {
+  #wash, .ground::before { background: none; }
+  .ground.cap { background-color: var(--bg); }
+}
 
 /* The landing page is one column, and this is how wide it is. The settings
    row, the book list and the fine print share it -- they only read as a
@@ -1360,7 +1350,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
     { id: 'green',  labelKey: 'theme.green'  },
     { id: 'grey',   labelKey: 'theme.grey'   },
     { id: 'dark',   labelKey: 'theme.dark'   },
-    /* In the colour of the cover of the book you are in: tint(), below. */
+    /* On the cover of the book you are in: tint(), below. */
     { id: 'cover',  labelKey: 'theme.cover'  }
   ];
 
@@ -1439,19 +1429,76 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
     return hue > BRONZE && hue < 115 ? BRONZE : hue;
   }
 
+  /* The cover, far out of focus, as the page behind the text. Its light is
+   * pressed nearly flat, so that a line of text stands out about as much at the
+   * foot of the page as at the head, and as much over a white cover as over a
+   * black one; its colours less so, or every page would be grey. */
+  var WIDE = 48, TALL = 72, SOFT = 8, GROUND = [14, 16, 20], LIGHT = .145, COLOUR = .32, CLOCK = 5;
+  function smear(from, step, long) {        // each with SOFT more on either side, along a row or a column
+    var to = new Float32Array(from.length);
+    for (var i = 0; i < from.length; i++) {
+      var at = step === 1 ? i % WIDE : Math.floor(i / WIDE), sum = 0;
+      for (var k = -SOFT; k <= SOFT; k++) sum += from[i + (Math.max(0, Math.min(long - 1, at + k)) - at) * step];
+      to[i] = sum / (2 * SOFT + 1);
+    }
+    return to;
+  }
+  function blur(px) {
+    var parts = [0, 1, 2].map(function (c) {
+      var part = new Float32Array(WIDE * TALL);
+      for (var i = 0; i < part.length; i++) part[i] = px[i * 4 + c];
+      for (var twice = 0; twice < 2; twice++) part = smear(smear(part, 1, WIDE), WIDE, TALL);
+      return part;
+    });
+    var top = [0, 0, 0], room = WIDE * CLOCK;
+    for (var i = 0; i < WIDE * TALL; i++) {
+      var grey = .2126 * parts[0][i] + .7152 * parts[1][i] + .0722 * parts[2][i];
+      parts.forEach(function (part, c) {
+        part[i] = GROUND[c] + LIGHT * grey + COLOUR * (part[i] - grey);
+        if (i < room) top[c] += part[i] / room;
+      });
+    }
+    /* Level behind the clock, where an iPhone paints a strip of one colour, so
+       that the page comes out from under it without a seam. */
+    parts.forEach(function (part, c) {
+      for (var i = 0; i < part.length; i++) {
+        var level = Math.max(0, Math.min(1, 2 - Math.floor(i / WIDE) / CLOCK));
+        px[i * 4 + c] = part[i] + (top[c] - part[i]) * level;
+      }
+    });
+    for (i = 3; i < px.length; i += 4) px[i] = 255;
+    return 'rgb(' + top.map(Math.round).join(', ') + ')';
+  }
+  function lookOf(picture) {
+    var canvas = document.createElement('canvas');
+    canvas.width = WIDE; canvas.height = TALL;
+    var on = canvas.getContext('2d', { willReadFrequently: true });
+    on.drawImage(picture, 0, 0, WIDE, TALL);
+    var image = on.getImageData(0, 0, WIDE, TALL);
+    var look = { hue: hueOf(image.data), top: blur(image.data) };
+    on.putImageData(image, 0, 0);
+    look.cover = 'url(' + canvas.toDataURL() + ')';
+    return look;
+  }
+
   /* On the page, or off it with null. Kept, so that the app opens in it instead
      of changing to it once the shelf has been read. */
-  var HUE_KEY = 'epub-tc:hue';
-  function tint(hue) {
-    var root = document.documentElement, on = typeof hue === 'number' && isFinite(hue);
-    root.classList.toggle('tinted', on);
-    if (on) root.style.setProperty('--hue', hue); else root.style.removeProperty('--hue');
+  var LOOK_KEY = 'epub-tc:look';
+  function tint(look) {
+    var root = document.documentElement;
+    root.classList.toggle('tinted', !!look);
+    [['--hue', 'hue'], ['--cover-top', 'top'], ['--cover', 'cover']].forEach(function (p) {
+      if (look) root.style.setProperty(p[0], look[p[1]]); else root.style.removeProperty(p[0]);
+    });
     try {
-      if (on) window.localStorage.setItem(HUE_KEY, hue); else window.localStorage.removeItem(HUE_KEY);
+      if (look) window.localStorage.setItem(LOOK_KEY, JSON.stringify(look)); else window.localStorage.removeItem(LOOK_KEY);
     } catch (e) { /* ignore */ }
   }
-  function storedHue() {
-    try { return parseFloat(window.localStorage.getItem(HUE_KEY)); } catch (e) { return NaN; }
+  function storedLook() {
+    try {
+      var look = JSON.parse(window.localStorage.getItem(LOOK_KEY));
+      return look && look.cover ? look : null;
+    } catch (e) { return null; }
   }
 
   App.theme = {
@@ -1461,9 +1508,9 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
     current: current,
     isValid: isValid,
     DEFAULT: DEFAULT,
-    hueOf: hueOf,
+    lookOf: lookOf,
     tint: tint,
-    init: function () { tint(storedHue()); return apply(stored()); }
+    init: function () { tint(storedLook()); return apply(stored()); }
   };
 
   App.theme.init();
@@ -1513,7 +1560,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <!-- The same switch as the one in Aa, which cannot be reached before there
            is a book open. -->
       <div class="ends">
-        <p class="hint build">v1.36.73</p>
+        <p class="hint build">v1.36.74</p>
         <button id="langLanding" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
       </div>
@@ -7693,11 +7740,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     var fresh = !!(how && how.added) &&
       !(await allBooks()).some(function (b) { return b.id === App.library.idFor(book); });
     var face = await App.library.coverOf(book);
-    var hue = await hueFor(face.cover, face.coverType);
+    var look = await lookFor(face.cover, face.coverType);
     if (mine !== loads) return;
     var enter = async function () {
       if (mine !== loads) return;
-      await openBook(book, buffer, filename, fontReport, fresh, hue);
+      await openBook(book, buffer, filename, fontReport, fresh, look);
       if (how) App.motion.once(el.spine, 'finding');
     };
     if (!how || !how.row) return enter();
@@ -7705,7 +7752,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return App.motion.open(how.row.querySelector('.cover'), enter);
   }
 
-  async function openBook(book, buffer, filename, fontReport, fresh, hue) {
+  async function openBook(book, buffer, filename, fontReport, fresh, look) {
     /* Only now, with the new book read and converted, does the one on screen
        close. Closing it first meant a file that failed either step left the
        reader torn down under the old title and contents -- a blank page --
@@ -7855,7 +7902,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
     /* With the page it is for, not after it. */
     tintedBy = App.library.idFor(book);
-    App.theme.tint(hue);
+    App.theme.tint(look);
     show(el.landing, false);
     show(el.chrome, true);
     setStatus('');
@@ -8123,34 +8170,28 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 
   /* ---- 封面 ----
 
-     The page in the colour of the book you are in. What is worked out here is
-     one number, the hue, and the stylesheet makes the colours of it. It is
-     kept in step with the book whatever theme is on, so that changing to 封面
-     has nothing to wait for. */
-  async function hueFor(cover, type) {
+     The cover of the book you are in, behind its pages. It is kept in step with
+     the book whatever theme is on, so that changing to 封面 has nothing to wait
+     for. */
+  async function lookFor(cover, type) {
     /* byteLength, not truthiness -- the same 0-byte cover the shelf guards
        against. No cover, or one the browser cannot read, is the plain page. */
     if (!cover || !cover.byteLength) return null;
     try {
-      var bmp = await createImageBitmap(new Blob([cover], { type: type || 'image/jpeg' }));
-      var cv = document.createElement('canvas');
-      cv.width = 48; cv.height = 72;
-      var ctx = cv.getContext('2d');
-      ctx.drawImage(bmp, 0, 0, 48, 72);
-      return App.theme.hueOf(ctx.getImageData(0, 0, 48, 72).data);
+      return App.theme.lookOf(await createImageBitmap(new Blob([cover], { type: type || 'image/jpeg' })));
     } catch (e) { return null; }
   }
 
   /* The book you are in, and only that one: the shelf is sorted by when each
-     was last opened, so it is the first. Its colour is on already when it was
+     was last opened, so it is the first. Its cover is on already when it was
      opened here. */
   var tintedBy;                 // its id; null for an empty shelf
   async function tintFromShelf(books) {
     var book = (books || await allBooks())[0] || null, id = book && book.id;
     if (id === tintedBy) return;
     tintedBy = id;
-    var hue = book ? await hueFor(book.cover, book.coverType) : null;
-    if (tintedBy === id) App.theme.tint(hue);     // or another came first
+    var look = book ? await lookFor(book.cover, book.coverType) : null;
+    if (tintedBy === id) App.theme.tint(look);    // or another came first
   }
 
   /* The two opening screens. Nothing shows until the shelf has been read, or a

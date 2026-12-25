@@ -14,7 +14,7 @@
     { id: 'green',  labelKey: 'theme.green'  },
     { id: 'grey',   labelKey: 'theme.grey'   },
     { id: 'dark',   labelKey: 'theme.dark'   },
-    /* In the colour of the cover of the book you are in: tint(), below. */
+    /* On the cover of the book you are in: tint(), below. */
     { id: 'cover',  labelKey: 'theme.cover'  }
   ];
 
@@ -93,19 +93,76 @@
     return hue > BRONZE && hue < 115 ? BRONZE : hue;
   }
 
+  /* The cover, far out of focus, as the page behind the text. Its light is
+   * pressed nearly flat, so that a line of text stands out about as much at the
+   * foot of the page as at the head, and as much over a white cover as over a
+   * black one; its colours less so, or every page would be grey. */
+  var WIDE = 48, TALL = 72, SOFT = 8, GROUND = [14, 16, 20], LIGHT = .145, COLOUR = .32, CLOCK = 5;
+  function smear(from, step, long) {        // each with SOFT more on either side, along a row or a column
+    var to = new Float32Array(from.length);
+    for (var i = 0; i < from.length; i++) {
+      var at = step === 1 ? i % WIDE : Math.floor(i / WIDE), sum = 0;
+      for (var k = -SOFT; k <= SOFT; k++) sum += from[i + (Math.max(0, Math.min(long - 1, at + k)) - at) * step];
+      to[i] = sum / (2 * SOFT + 1);
+    }
+    return to;
+  }
+  function blur(px) {
+    var parts = [0, 1, 2].map(function (c) {
+      var part = new Float32Array(WIDE * TALL);
+      for (var i = 0; i < part.length; i++) part[i] = px[i * 4 + c];
+      for (var twice = 0; twice < 2; twice++) part = smear(smear(part, 1, WIDE), WIDE, TALL);
+      return part;
+    });
+    var top = [0, 0, 0], room = WIDE * CLOCK;
+    for (var i = 0; i < WIDE * TALL; i++) {
+      var grey = .2126 * parts[0][i] + .7152 * parts[1][i] + .0722 * parts[2][i];
+      parts.forEach(function (part, c) {
+        part[i] = GROUND[c] + LIGHT * grey + COLOUR * (part[i] - grey);
+        if (i < room) top[c] += part[i] / room;
+      });
+    }
+    /* Level behind the clock, where an iPhone paints a strip of one colour, so
+       that the page comes out from under it without a seam. */
+    parts.forEach(function (part, c) {
+      for (var i = 0; i < part.length; i++) {
+        var level = Math.max(0, Math.min(1, 2 - Math.floor(i / WIDE) / CLOCK));
+        px[i * 4 + c] = part[i] + (top[c] - part[i]) * level;
+      }
+    });
+    for (i = 3; i < px.length; i += 4) px[i] = 255;
+    return 'rgb(' + top.map(Math.round).join(', ') + ')';
+  }
+  function lookOf(picture) {
+    var canvas = document.createElement('canvas');
+    canvas.width = WIDE; canvas.height = TALL;
+    var on = canvas.getContext('2d', { willReadFrequently: true });
+    on.drawImage(picture, 0, 0, WIDE, TALL);
+    var image = on.getImageData(0, 0, WIDE, TALL);
+    var look = { hue: hueOf(image.data), top: blur(image.data) };
+    on.putImageData(image, 0, 0);
+    look.cover = 'url(' + canvas.toDataURL() + ')';
+    return look;
+  }
+
   /* On the page, or off it with null. Kept, so that the app opens in it instead
      of changing to it once the shelf has been read. */
-  var HUE_KEY = 'epub-tc:hue';
-  function tint(hue) {
-    var root = document.documentElement, on = typeof hue === 'number' && isFinite(hue);
-    root.classList.toggle('tinted', on);
-    if (on) root.style.setProperty('--hue', hue); else root.style.removeProperty('--hue');
+  var LOOK_KEY = 'epub-tc:look';
+  function tint(look) {
+    var root = document.documentElement;
+    root.classList.toggle('tinted', !!look);
+    [['--hue', 'hue'], ['--cover-top', 'top'], ['--cover', 'cover']].forEach(function (p) {
+      if (look) root.style.setProperty(p[0], look[p[1]]); else root.style.removeProperty(p[0]);
+    });
     try {
-      if (on) window.localStorage.setItem(HUE_KEY, hue); else window.localStorage.removeItem(HUE_KEY);
+      if (look) window.localStorage.setItem(LOOK_KEY, JSON.stringify(look)); else window.localStorage.removeItem(LOOK_KEY);
     } catch (e) { /* ignore */ }
   }
-  function storedHue() {
-    try { return parseFloat(window.localStorage.getItem(HUE_KEY)); } catch (e) { return NaN; }
+  function storedLook() {
+    try {
+      var look = JSON.parse(window.localStorage.getItem(LOOK_KEY));
+      return look && look.cover ? look : null;
+    } catch (e) { return null; }
   }
 
   App.theme = {
@@ -115,9 +172,9 @@
     current: current,
     isValid: isValid,
     DEFAULT: DEFAULT,
-    hueOf: hueOf,
+    lookOf: lookOf,
     tint: tint,
-    init: function () { tint(storedHue()); return apply(stored()); }
+    init: function () { tint(storedLook()); return apply(stored()); }
   };
 
   App.theme.init();
