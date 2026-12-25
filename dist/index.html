@@ -49,6 +49,7 @@
  *   --warn-bg/ --panel  1.20   a warning band is visible as a band
  *   --warn   / --warn-bg 4.5+  and its text is legible on it
  *   --accent / --panel  4.5+   and on --bg: it marks the current chapter
+ *   --knob   / --line   1.6+   a switch that is off still shows its knob
  *
  * --accent is a second hue, not a deeper shade of the page. Until 2026-12-24
  * the light themes used their own hue for it, so a page, its bars and its
@@ -81,6 +82,8 @@
 :root[data-theme="sepia"],
 :root[data-theme="green"] {
   color-scheme: light;
+  --knob: #ffffff;
+  --edge: transparent;
   --slip: var(--accent);
   --slip-fg: var(--accent-fg);
   --slip-on: rgba(255, 255, 255, .18);
@@ -178,6 +181,11 @@
   --accent-fg: #0e1014;
   --warn: #e0b050;
   --warn-bg: #362f25;
+  /* All three dark themes: a paler knob, and a hairline round every cover, or
+     a black one has no edge on a black shelf. Shadows do that on the light
+     ones, and are no use here. */
+  --knob: var(--muted);
+  --edge: rgba(255, 255, 255, .16);
   --slip: #efeae0;
   --slip-fg: #1d1c1a;
   --slip-on: rgba(29, 28, 26, .14);
@@ -413,11 +421,17 @@ body {
    1200: stretched to --column, the two labels share a left edge with the drop
    zone above and the book list below, and their controls share a right one. */
 .options {
-  display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+  display: flex; gap: 16px; flex-wrap: wrap;
   justify-content: space-between; width: 100%; max-width: var(--column);
 }
 .landing select { border-color: transparent; }
-label { font-size: 14px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+label, .themes { font-size: 14px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+/* The names under the dots hang below the line. What the rest of the row is
+   level with is the dots: 28px, in 4 of padding, so 36 has the same middle. */
+.options, .themes { align-items: flex-start; }
+.options label { min-height: 36px; }
+.themes { line-height: 36px; }
+.themes .swatches { width: 288px; margin: 0; line-height: 1.6; }
 select, button {
   font: inherit; font-size: 14px; padding: 8px 12px;
   border: 1px solid var(--line); border-radius: 8px;
@@ -881,11 +895,11 @@ button.active { color: var(--accent); }
 /* On or off, said by the knob's place as well as by the colour. */
 .bar-panel .switch::after {
   content: ''; flex: none; width: 34px; height: 20px; border-radius: 12px;
-  background: radial-gradient(circle at 10px 50%, var(--panel) 7.5px, transparent 8px) var(--line);
+  background: radial-gradient(circle at 10px 50%, var(--knob) 7.5px, transparent 8px) var(--line);
 }
 .bar-panel .switch[aria-pressed="true"] { color: var(--fg); }
 .bar-panel .switch[aria-pressed="true"]::after {
-  background: radial-gradient(circle at 24px 50%, var(--panel) 7.5px, transparent 8px) var(--accent);
+  background: radial-gradient(circle at 24px 50%, var(--accent-fg) 7.5px, transparent 8px) var(--accent);
 }
 
 /* Each theme as its own ground. The colours are the --bg of the palettes at
@@ -895,11 +909,11 @@ button.active { color: var(--accent); }
    The button is its whole share of the row, with the dot drawn in it over the
    name: a phone has no hover to say one with. */
 .swatches { display: grid; grid-template-columns: repeat(6, 1fr); margin: 0 -4px; }
-.bar-panel .swatch {
+.swatches .swatch {
   display: grid; justify-items: center; gap: 8px; padding: 4px 0;
   border: 0; background: none; color: var(--muted); font-size: 12px;
 }
-.bar-panel .swatch[aria-pressed="true"] { color: var(--fg); }
+.swatches .swatch[aria-pressed="true"] { color: var(--fg); }
 .swatch::before {
   content: ''; width: 28px; height: 28px; border-radius: 50%;
   border: 1px solid rgba(128, 128, 128, .55); background: var(--sw);
@@ -918,7 +932,24 @@ button.active { color: var(--accent); }
    column with a gap, so a bare line is enough; a heading each side would say
    out loud what the order already says. */
 .bar-panel .split { border-top: 1px solid var(--line); margin: 4px 0; }
-.bar-panel input[type="range"] { min-width: 90px; accent-color: var(--accent); }
+/* Drawn here, in the theme's own colours: the browser's has a cold white track
+   on every light page. --at is how far along it is (see fillTrack in app.js),
+   and the filled part ends under the middle of the knob. */
+.bar-panel input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  min-width: 90px; height: 20px; margin: 0; padding: 0; cursor: pointer;
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 50% /
+      calc(10px + (100% - 20px) * var(--at, 0)) 4px no-repeat,
+    linear-gradient(var(--line), var(--line)) 0 50% / 100% 4px no-repeat;
+}
+.bar-panel input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 20px; height: 20px; border: 0; border-radius: 50%;
+  background: var(--accent);
+}
+.bar-panel input[type="range"]::-moz-range-thumb {
+  width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--accent);
+}
 
 /* ---- saved books ---- */
 .library { width: 100%; max-width: var(--column); }
@@ -996,6 +1027,7 @@ button.active { color: var(--accent); }
   flex: 0 0 auto; width: auto; max-width: 100%; height: 180px;
   object-fit: cover; border-radius: 3px;
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, .25));
+  outline: 1px solid var(--edge); outline-offset: -1px;
 }
 /* Bound like the book on the app's icon: cloth, a thread with three stitches,
    and one flower. Pinned to the size of a plausible cover instead of being left
@@ -1018,7 +1050,7 @@ button.active { color: var(--accent); }
 .library-row.gap { pointer-events: none; animation: arrive .25s ease; }
 .library-row.gap .name { color: var(--accent); }
 .library-row.gap .cover {
-  box-sizing: border-box; width: 120px; max-width: 100%; filter: none;
+  box-sizing: border-box; width: 120px; max-width: 100%; filter: none; outline: none;
   border: 2px dashed var(--accent);
 }
 .library-row.gap .cover::after {
@@ -1187,16 +1219,14 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
      the break into the middle of a word. */
   .landing > p { text-wrap: balance; }
 
-  /* Two settings, each on its own line and each centred by itself, put their
-     controls at 141px and 169px with widths of 142 and 72: ragged, because
-     nothing related the rows to each other. Stacked and stretched, the labels
-     share a left edge and the controls share a right one. */
+  /* Stacked and stretched: the names share a left edge, and the menu and the
+     row of dots end on one right edge. */
   .options { flex-direction: column; align-items: stretch; width: 100%; gap: 12px; }
   .options label { justify-content: space-between; }
-  /* Sharing a right edge was half of it. Each select was as wide as its
-     longest option, so the left edges were ragged; one width for both puts
-     them on a common line each side. */
   .options select { width: 60%; }
+  /* Six dots do not fit beside their name. */
+  .themes { flex-direction: column; align-items: stretch; line-height: 1.6; }
+  .themes .swatches { width: auto; }
 
   :root { --spine: calc(23px + env(safe-area-inset-right)); }
 
@@ -1245,9 +1275,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
     margin: var(--cap) calc(var(--spine) + 14px) calc(-1 * var(--cap)) 0;
   }
 
-  /* Touch targets: iOS wants 44, Android 48. The landing page's own two
-     selects were the only interactive controls in the app left out of this
-     list, and measured 37px. */
+  /* Touch targets: iOS wants 44, Android 48. */
   .window button, .window select, .options select {
     min-height: 44px;
     padding: 8px 12px;
@@ -1398,7 +1426,8 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
 
     <div class="options">
       <label><span data-i18n="landing.convertTo">Convert to</span> <select id="preset"></select></label>
-      <label><span data-i18n="landing.theme">Theme</span> <select id="themeLanding"></select></label>
+      <div class="themes"><span data-i18n="landing.theme">Theme</span>
+        <div class="swatches" role="group" data-i18n-label="landing.theme"></div></div>
     </div>
 
     <div class="library hidden" id="library">
@@ -1414,7 +1443,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <!-- The same switch as the one in Aa, which cannot be reached before there
            is a book open. -->
       <div class="ends">
-        <p class="hint build">v1.36.66</p>
+        <p class="hint build">v1.36.67</p>
         <button id="langLanding" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
       </div>
@@ -1507,7 +1536,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
               data-i18n-title="panel.focus.title" data-i18n="panel.focus">專注閱讀</button>
 
       <h3 data-i18n="landing.theme">主題</h3>
-      <div class="swatches" id="swatches" role="group"></div>
+      <div class="swatches" id="swatches" role="group" data-i18n-label="landing.theme"></div>
 
       <div class="split"></div>
       <button id="toggleVim" class="switch" type="button" aria-pressed="false"
@@ -7350,6 +7379,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     syncMarks();
     el.lineHeight.value = reader.state.lineHeight;
     el.measure.value = reader.state.measure;
+    [el.lineHeight, el.measure].forEach(fillTrack);
     el.align.value = reader.state.align;
     syncQuotes();
     syncSource();
@@ -7388,6 +7418,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   }
 
   /* ---- saved books ---- */
+
+  /* How much of a slider's line is filled. The stylesheet draws it, and only
+     the script knows where the knob is. */
+  function fillTrack(range) {
+    range.style.setProperty('--at', (range.value - range.min) / (range.max - range.min));
+  }
 
   function formatSize(bytes) {
     return bytes >= 1048576
@@ -7824,8 +7860,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.docBtn = $('docBtn');
     el.reportPanel = $('reportPanel');
     el.reportBody = $('reportBody');
-    el.swatches = $('swatches');
-    el.themeLanding = $('themeLanding');
+    el.swatches = Array.prototype.slice.call(document.querySelectorAll('.swatches'));
     el.toggleSource = $('toggleSource');
     el.toggleVim = $('toggleVim');
     el.toggleFocus = $('toggleFocus');
@@ -7857,30 +7892,29 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
        twice: once at startup, and again whenever the interface language
        changes. Inline, they were unreachable from anywhere but init(). */
     function populateThemes() {
-      el.themeLanding.textContent = '';
-      el.swatches.textContent = '';
-      App.theme.THEMES.forEach(function (t) {
-        var opt = document.createElement('option');
-        opt.value = t.id;
-        opt.textContent = S(t.labelKey);
-        el.themeLanding.appendChild(opt);
-
-        var dot = document.createElement('button');
-        dot.type = 'button';
-        dot.className = 'swatch';
-        dot.dataset.id = t.id;
-        dot.textContent = S(t.labelKey);
-        dot.setAttribute('data-keep-open', '');
-        dot.addEventListener('click', function () { onThemeChange(t.id); });
-        el.swatches.appendChild(dot);
+      /* Two sets, the front page's and the one in Aa, which is out of reach
+         there. */
+      el.swatches.forEach(function (set) {
+        set.textContent = '';
+        App.theme.THEMES.forEach(function (t) {
+          var dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = 'swatch';
+          dot.dataset.id = t.id;
+          dot.textContent = S(t.labelKey);
+          dot.setAttribute('data-keep-open', '');
+          dot.addEventListener('click', function () { onThemeChange(t.id); });
+          set.appendChild(dot);
+        });
       });
       syncTheme();
     }
     function syncTheme() {
       var id = App.theme.current();
-      el.themeLanding.value = id;
-      Array.prototype.forEach.call(el.swatches.children, function (dot) {
-        dot.setAttribute('aria-pressed', String(dot.dataset.id === id));
+      el.swatches.forEach(function (set) {
+        Array.prototype.forEach.call(set.children, function (dot) {
+          dot.setAttribute('aria-pressed', String(dot.dataset.id === id));
+        });
       });
     }
     populateThemes();
@@ -7895,7 +7929,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          its own decode failures, so there is nothing here to reject. */
       paintWash();
     }
-    el.themeLanding.addEventListener('change', function () { onThemeChange(this.value); });
 
     current.presetId = storedTarget();
     function populatePresets() {
@@ -8478,6 +8511,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     function slide(fn) {
       var timer = null;
       return function () {
+        fillTrack(this);
         var value = parseFloat(this.value);
         if (timer) clearTimeout(timer);
         timer = setTimeout(function () {

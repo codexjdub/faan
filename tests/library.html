@@ -955,13 +955,20 @@
           return ('0' + Number(v).toString(16)).slice(-2);
         }).join('');
       };
+      var bare = [], edged = [];
       var faint = W.App.theme.THEMES.map(function (theme) {
         W.App.theme.apply(theme.id);
+        var on = W.getComputedStyle(D.documentElement);
+        var token = function (n) { return on.getPropertyValue(n).trim(); };
+        if (!(contrast(token('--knob'), token('--line')) >= 1.6)) bare.push(theme.id);
+        if (token('--edge') !== 'transparent') edged.push(theme.id);
         var cs = W.getComputedStyle(slipEl), page = W.getComputedStyle(D.documentElement);
         return { name: theme.id, text: contrast(asHex(cs.backgroundColor), asHex(cs.color)),
                  page: contrast(asHex(cs.backgroundColor), page.getPropertyValue('--bg').trim()) };
       });
       W.App.theme.apply(themeNow);
+      t.eq('a switch that is off shows its knob, in every theme', bare.join(), '');
+      t.eq('a cover has a hairline round it where shadows cannot be seen', edged.join(), 'grey,dark,cover');
       t.eq('what is on the slip reads, in every theme',
            faint.filter(function (x) { return !(x.text >= 4.5); })
              .map(function (x) { return x.name + ' ' + x.text.toFixed(2); }).join(', '), '');

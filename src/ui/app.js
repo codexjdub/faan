@@ -622,6 +622,7 @@
     syncMarks();
     el.lineHeight.value = reader.state.lineHeight;
     el.measure.value = reader.state.measure;
+    [el.lineHeight, el.measure].forEach(fillTrack);
     el.align.value = reader.state.align;
     syncQuotes();
     syncSource();
@@ -660,6 +661,12 @@
   }
 
   /* ---- saved books ---- */
+
+  /* How much of a slider's line is filled. The stylesheet draws it, and only
+     the script knows where the knob is. */
+  function fillTrack(range) {
+    range.style.setProperty('--at', (range.value - range.min) / (range.max - range.min));
+  }
 
   function formatSize(bytes) {
     return bytes >= 1048576
@@ -1096,8 +1103,7 @@
     el.docBtn = $('docBtn');
     el.reportPanel = $('reportPanel');
     el.reportBody = $('reportBody');
-    el.swatches = $('swatches');
-    el.themeLanding = $('themeLanding');
+    el.swatches = Array.prototype.slice.call(document.querySelectorAll('.swatches'));
     el.toggleSource = $('toggleSource');
     el.toggleVim = $('toggleVim');
     el.toggleFocus = $('toggleFocus');
@@ -1129,30 +1135,29 @@
        twice: once at startup, and again whenever the interface language
        changes. Inline, they were unreachable from anywhere but init(). */
     function populateThemes() {
-      el.themeLanding.textContent = '';
-      el.swatches.textContent = '';
-      App.theme.THEMES.forEach(function (t) {
-        var opt = document.createElement('option');
-        opt.value = t.id;
-        opt.textContent = S(t.labelKey);
-        el.themeLanding.appendChild(opt);
-
-        var dot = document.createElement('button');
-        dot.type = 'button';
-        dot.className = 'swatch';
-        dot.dataset.id = t.id;
-        dot.textContent = S(t.labelKey);
-        dot.setAttribute('data-keep-open', '');
-        dot.addEventListener('click', function () { onThemeChange(t.id); });
-        el.swatches.appendChild(dot);
+      /* Two sets, the front page's and the one in Aa, which is out of reach
+         there. */
+      el.swatches.forEach(function (set) {
+        set.textContent = '';
+        App.theme.THEMES.forEach(function (t) {
+          var dot = document.createElement('button');
+          dot.type = 'button';
+          dot.className = 'swatch';
+          dot.dataset.id = t.id;
+          dot.textContent = S(t.labelKey);
+          dot.setAttribute('data-keep-open', '');
+          dot.addEventListener('click', function () { onThemeChange(t.id); });
+          set.appendChild(dot);
+        });
       });
       syncTheme();
     }
     function syncTheme() {
       var id = App.theme.current();
-      el.themeLanding.value = id;
-      Array.prototype.forEach.call(el.swatches.children, function (dot) {
-        dot.setAttribute('aria-pressed', String(dot.dataset.id === id));
+      el.swatches.forEach(function (set) {
+        Array.prototype.forEach.call(set.children, function (dot) {
+          dot.setAttribute('aria-pressed', String(dot.dataset.id === id));
+        });
       });
     }
     populateThemes();
@@ -1167,7 +1172,6 @@
          its own decode failures, so there is nothing here to reject. */
       paintWash();
     }
-    el.themeLanding.addEventListener('change', function () { onThemeChange(this.value); });
 
     current.presetId = storedTarget();
     function populatePresets() {
@@ -1750,6 +1754,7 @@
     function slide(fn) {
       var timer = null;
       return function () {
+        fillTrack(this);
         var value = parseFloat(this.value);
         if (timer) clearTimeout(timer);
         timer = setTimeout(function () {

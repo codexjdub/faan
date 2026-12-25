@@ -291,25 +291,15 @@
       t.check('and does not eat the screen it sits on',
               dz.height < W.innerHeight * 0.16,
               Math.round(dz.height) + 'px of ' + W.innerHeight);
-      var selBoxes = Array.prototype.map.call(
-        D.querySelectorAll('.options select'),
-        function (s) { return s.getBoundingClientRect(); });
-      var edge = function (side) {
-        return selBoxes.map(function (b) { return Math.round(b[side]); });
-      };
-      t.check('and the two settings line their controls up',
-              selBoxes.length === 2 && Math.abs(edge('right')[0] - edge('right')[1]) <= 1,
-              edge('right').join(' vs '));
-      /* Each select was as wide as its longest option, so the right edges met
-         and the left ones did not. Compared select to select rather than
-         against a width, so the machine's fonts cannot decide it. */
-      t.check('on the left edge as well as the right',
-              selBoxes.length === 2 && Math.abs(edge('left')[0] - edge('left')[1]) <= 1,
-              edge('left').join(' vs '));
+      var setTarget = px(D.querySelector('.options select')), setTheme = px(D.querySelector('.options .swatches'));
+      t.check('and the two settings end on one edge', Math.abs(setTarget.right - setTheme.right) <= 1,
+              setTarget.right + ' vs ' + setTheme.right);
+      t.eq('the dots taking the whole width of it',
+           Math.round(setTheme.left), Math.round(px(D.querySelector('.options label')).left));
       /* Every control a thumb reaches, measured while the landing page is up so
-         its own two selects are included -- they were the only interactive
+         its own settings are included -- they were the only interactive
          controls in the app outside the touch-target rule, and sat at 37px. */
-      var reachable = '.slip button, .window button, .window select, .options select,' +
+      var reachable = '.slip button, .window button, .window select, .options select, .options .swatch,' +
                       ' .library-row .open, .library-row .remove';
       var tooSmall = Array.prototype.filter.call(
         D.querySelectorAll(reachable),
@@ -701,7 +691,7 @@
       /* A dot stands for a palette it cannot use, since those apply to the
          whole page, so its colour is written twice. Held together here. */
       var themeWas = DW.App.theme.current();
-      var dots = Array.prototype.slice.call(DD.querySelectorAll('.swatch'));
+      var dots = Array.prototype.slice.call(DD.querySelectorAll('#swatches .swatch'));
       t.eq('there is a dot for every theme',
            dots.map(function (d) { return d.dataset.id; }).join(),
            DW.App.theme.THEMES.map(function (x) { return x.id; }).join());
@@ -713,9 +703,12 @@
                d.getAttribute('aria-pressed') !== 'true';
       }).map(function (d) { return d.dataset.id; });
       t.eq('each in the colour it gives the page, and marked once chosen', wrongDots.join(), '');
+      t.eq('and the front page\'s dots agree', Array.prototype.map.call(
+             DD.querySelectorAll('.landing .swatch[aria-pressed="true"]'),
+             function (d) { return d.dataset.id; }).join(), DW.App.theme.current());
       t.check('and choosing one leaves the panel open to try the next',
               !dAa.classList.contains('hidden'), 'closed');
-      DD.querySelector('.swatch[data-id="' + themeWas + '"]').click();
+      DD.querySelector('#swatches .swatch[data-id="' + themeWas + '"]').click();
       DD.getElementById('aaBtn').click();
       await wait(60);
 
@@ -804,6 +797,19 @@
                 Math.abs(dOpts.left - dFoot.left) <= 1 &&
                 Math.abs(dOpts.right - dFoot.right) <= 1,
                 'settings ' + edges(dOpts) + ', fine print ' + edges(dFoot));
+        var dMid = function (r) { return r.top + r.height / 2; };
+        /* The dot is 28px in 4 of padding, at the top of its button. */
+        var dSelect = DD.querySelector('.options select');
+        var dDot = px(DD.querySelector('.options .swatch')).top + 18;
+        var dMenu = dMid(px(dSelect));
+        t.check('and its menu is level with the dots, not with the names under them',
+                Math.abs(dMenu - dDot) <= 1.5, dMenu + ' vs ' + dDot);
+        /* Safari draws a menu 22px tall whatever its padding. */
+        dSelect.style.cssText = 'height:22px;padding:0';
+        dMenu = dMid(px(dSelect));
+        dSelect.style.cssText = '';
+        t.check('and so is one drawn as short as Safari draws it',
+                Math.abs(dMenu - dDot) <= 1.5, dMenu + ' vs ' + dDot);
         /* The drop zone is the one block that declines the column, because at
            the full width it was mostly empty. What it must not do is drift: it
            has to be narrower AND centred, or it reads as a block that missed
@@ -1164,6 +1170,16 @@
       var tracks = ['lineHeight', 'measure'].map(function (id) { return px(LD.getElementById(id)); });
       t.check('both sliders are laid out', tracks[0].width > 0 && tracks[1].width > 0, 'no size');
       t.eq('and they line up with each other', Math.round(tracks[0].left), Math.round(tracks[1].left));
+      var lead = LD.getElementById('lineHeight'), leadWas = lead.value;
+      var filled = function () { return Number(lead.style.getPropertyValue('--at')).toFixed(2); };
+      t.eq('and fill as far as the knob', filled(),
+           ((leadWas - lead.min) / (lead.max - lead.min)).toFixed(2));
+      var follows = [lead.max, lead.min, leadWas].map(function (v) {
+        lead.value = v;
+        lead.dispatchEvent(new LD.defaultView.Event('input'));
+        return filled();
+      });
+      t.eq('and follow it', follows.slice(0, 2).join(), '1.00,0.00');
       t.check('clear of their labels',
               tracks[1].left - px(LD.querySelector('.measure span')).right >= 8, 'against the label');
       LD.getElementById('aaBtn').click();
@@ -1173,9 +1189,10 @@
       /* Option lists are built in JS, so apply() never reaches them: each one
          has to be rebuilt by hand, and a forgotten list sits there in the old
          language with nothing to announce it. */
-      t.eq('the theme list is rebuilt',
-           LD.getElementById('themeLanding').options[0].textContent, 'Light');
-      t.eq('and so are the names of the dots', LD.querySelector('.swatch').textContent, 'Light');
+      t.eq('the names of the dots are rebuilt, on the front page and in Aa',
+           Array.prototype.map.call(LD.querySelectorAll('.swatches'), function (set) {
+             return set.children[0].textContent;
+           }).join(), 'Light,Light');
       t.eq('the conversion targets too',
            LD.getElementById('presetTop').options[0].textContent, 'Hong Kong');
       t.eq('and the alignment list',
@@ -1768,7 +1785,7 @@
       ep.getElementById('aaBtn').click();
       await wait(60);
       var namesFit = function () {
-        return Array.prototype.filter.call(ep.querySelectorAll('.swatch'), function (b) {
+        return Array.prototype.filter.call(ep.querySelectorAll('#swatches .swatch'), function (b) {
           var word = ep.createRange(); word.selectNodeContents(b);
           var box = px(b), w = word.getBoundingClientRect();
           return !(w.width > 0 && word.getClientRects().length === 1 && box.height >= 44 &&

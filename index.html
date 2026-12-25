@@ -39,7 +39,8 @@
 
     <div class="options">
       <label><span data-i18n="landing.convertTo">Convert to</span> <select id="preset"></select></label>
-      <label><span data-i18n="landing.theme">Theme</span> <select id="themeLanding"></select></label>
+      <div class="themes"><span data-i18n="landing.theme">Theme</span>
+        <div class="swatches" role="group" data-i18n-label="landing.theme"></div></div>
     </div>
 
     <div class="library hidden" id="library">
@@ -55,7 +56,7 @@
       <!-- The same switch as the one in Aa, which cannot be reached before there
            is a book open. -->
       <div class="ends">
-        <p class="hint build">v1.36.66</p>
+        <p class="hint build">v1.36.67</p>
         <button id="langLanding" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
       </div>
@@ -148,7 +149,7 @@
               data-i18n-title="panel.focus.title" data-i18n="panel.focus">專注閱讀</button>
 
       <h3 data-i18n="landing.theme">主題</h3>
-      <div class="swatches" id="swatches" role="group"></div>
+      <div class="swatches" id="swatches" role="group" data-i18n-label="landing.theme"></div>
 
       <div class="split"></div>
       <button id="toggleVim" class="switch" type="button" aria-pressed="false"
