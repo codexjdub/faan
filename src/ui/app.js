@@ -527,14 +527,18 @@
     api.renderPosition = renderPosition;
 
     /* Read to the end, once for each book. Reaching it is what counts: a book
-       opened there, or a jump there from the contents, is not finishing it. */
+       opened there, or a jump there from the contents, is not finishing it.
+       Back at the beginning it is a book being read again, and not finished. */
     var wasEnd = true;
     function noticeEnd() {
       var end = reader.finished();
       if (end && !wasEnd && !reader.state.finished) {
-        reader.setFinished();
+        reader.setFinished(true);
         justFinished = true;
         App.motion.petals(el.spine.querySelector('.blossom'));
+      } else if (reader.state.finished && reader.atBeginning()) {
+        reader.setFinished(false);
+        justFinished = false;
       }
       wasEnd = end;
     }
@@ -825,6 +829,7 @@
           return;
         }
         await App.library.remove(entry.id);
+        App.reader.unfinish(entry.id);
         if (isCurrent(entry.id)) current.book = current.buffer = null;
         await App.motion.remove(row, shelfRows, renderLibrary);
       });

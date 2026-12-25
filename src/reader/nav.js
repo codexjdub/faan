@@ -1429,6 +1429,14 @@
 
     /* The foot of the last chapter, however the book is being read. */
     function finished() { return atBookEnd() && atChapterEnd(); }
+    /* And the beginning: the first page, or anywhere in the first twentieth,
+     * since the contents list leads straight past the cover to chapter one. Not
+     * while the page is being laid out again, when everything is at the top. */
+    function atBeginning() {
+      if (away || finished() || geometry() !== lastGeom) return false;
+      var p = progress();
+      return (state.index === 0 && scroll.top() <= 2) || (p !== null && p < 0.05);
+    }
 
     return {
       state: state,
@@ -1472,7 +1480,8 @@
       atBookStart: atBookStart,
       atBookEnd: atBookEnd,
       finished: finished,
-      setFinished: function () { state.finished = true; persist(); },
+      atBeginning: atBeginning,
+      setFinished: function (yes) { state.finished = yes; persist(); },
       atChapterEnd: atChapterEnd,
       atChapterStart: atChapterStart,
       bookmarks: function () { return state.bookmarks.slice(); },
@@ -1521,6 +1530,16 @@
   App.reader.hashKey = hashKey;
   /* Read to the end, by the id the shelf knows a book by. */
   App.reader.isFinished = function (id) { return createStore(id).read().finished === true; };
+  /* For one taken off the shelf: added again it is a book to read, from its
+   * beginning. Its bookmarks and corrections are kept. */
+  App.reader.unfinish = function (id) {
+    var store = createStore(id), was = store.read();
+    if (!was.finished) return;
+    was.finished = false;
+    was.index = 0;
+    was.anchor = null;
+    store.write(was);
+  };
   App.reader.EDGE_PUSH = EDGE_PUSH;
   App.reader.EDGE_COOLDOWN = EDGE_COOLDOWN;
   App.reader.alignCss = alignCss;

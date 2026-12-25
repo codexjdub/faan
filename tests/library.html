@@ -1204,6 +1204,47 @@
       t.check('nor open itself over the shelf', onFront(), 'the book is back');
       t.eq('and nothing is left saying it is on its way', D.getElementById('status').textContent, '');
 
+      // ---- a finished book, read again ----
+      var again = [{ path: 'cover.xhtml', data: F.page('<p>封面</p>') }];
+      for (var ag = 1; ag <= 12; ag++) again.push({ path: 'c' + ag + '.xhtml', data: F.page(F.paras(40)) });
+      var againBytes = await F.pages(again, { title: '重讀的書' }, W.JSZip);
+      await W.App.ui.loadBuffer(againBytes, 'again.epub', { added: true });
+      var reads = function () { return W.App.ui.current.reader; };
+      var againId = W.App.library.idFor(W.App.ui.current.book);
+      var sealed = function () { return W.App.reader.isFinished(againId); };
+      var readOut = async function () {
+        await reads().show(11); await wait(100);
+        await reads().next(); await wait(100);
+        reads().scrollToEnd(); await wait(300);
+      };
+      await readOut();
+      t.check('read to its end, it is finished', sealed(), 'not taken for the end');
+      reads().toggleBookmark();
+      await reads().show(3); await wait(200);
+      t.check('and still is when a chapter is looked up', sealed(), 'cleared too soon');
+      await reads().goToPath('OEBPS/c1.xhtml'); await wait(200);
+      t.check('back at chapter one, past the cover, it is being read again', !sealed(), 'still finished');
+      await W.App.ui.showLanding(); await wait(200);
+      var againRow = function () {
+        return rows().filter(function (r) { return r.dataset.id === againId; })[0];
+      };
+      t.check('so its cover has no seal', !!againRow() && !againRow().querySelector('.seal'), 'the seal is there');
+      againRow().querySelector('.open').click(); await wait(600);
+      await readOut();
+      t.check('and the end finishes it once more', sealed(), 'not finished again');
+      await reads().setPaged(true); await wait(200);
+      await reads().setPaged(false); await wait(200);
+      t.check('which laying it out again does not undo', sealed(), 'cleared by a change of layout');
+      await W.App.ui.showLanding(); await wait(200);
+      t.check('with its seal', !!againRow().querySelector('.seal'), 'no seal');
+      againRow().querySelector('.remove').click();
+      againRow().querySelector('.remove').click();      // it asks first
+      for (var rm = 0; rm < 30 && againRow(); rm++) await wait(100);
+      await W.App.ui.loadBuffer(againBytes, 'again.epub', { added: true });
+      t.check('taken off the shelf and added again, it is a book to read', !sealed(), 'still finished');
+      t.eq('from its beginning', reads().state.index, 0);
+      t.eq('with its bookmark', reads().bookmarks().length, 1);
+
       // ---- which traditional ----
       var target = D.getElementById('presetTop');
       var choose = async function (id) {
