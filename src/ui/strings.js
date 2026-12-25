@@ -116,6 +116,8 @@
     'bar.bookmark.on': ['移除書籤', 'Remove'],
     'bar.bookmark.title': ['把讀到的地方記下來', 'Keep this spot'],
     'bar.bookmark.remove.title': ['移除這裡的書籤', 'Remove the bookmark here'],
+    'bar.keep': ['把選取的文字加入書籤', 'Bookmark these words'],
+    'bar.keep.remove': ['移除這段文字的書籤', 'Remove the bookmark on these words'],
     'contents.bookmarks': ['書籤', 'Bookmarks'],
     'bookmark.added': ['已加入書籤', 'Bookmark added'],
     'bookmark.removed': ['已移除書籤', 'Bookmark removed'],

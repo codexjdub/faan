@@ -29,6 +29,7 @@
 <script src="../src/reader/fonts.js"></script>
 <script src="../src/reader/render.js"></script>
 <script src="../src/reader/notes.js"></script>
+<script src="../src/reader/words.js"></script>
 <script src="../src/reader/nav.js"></script>
 <script src="../src/ui/library.js"></script>
 <script src="fixtures.js"></script>
@@ -693,9 +694,9 @@
       D.getElementById('toggleBookmark').click(); await wait(60);
       t.eq('a bookmark is let down into its button', did(), can ? 'dropping' : '');
       var flower = function () { return W.getComputedStyle(D.querySelector('.blossom')).maskImage; };
-      var leavesShown = function () { return D.querySelectorAll('.leaf:not(.hidden)').length; };
+      var leavesShown = function () { return D.querySelectorAll('.run .leaf:not(.hidden)').length; };
       var filled = flower();
-      t.eq('its own leaf is behind the blossom', D.querySelectorAll('.leaf').length + ' ' + leavesShown(), '1 0');
+      t.eq('its own leaf is behind the blossom', D.querySelectorAll('.run .leaf').length + ' ' + leavesShown(), '1 0');
       D.getElementById('toggleBookmark').click(); await wait(60);
       t.eq('and taken away without', did(), '');
       t.check('the blossom is in full colour on that page alone', /svg/.test(filled) && filled !== flower(),
@@ -976,7 +977,7 @@
         }).join('');
       };
       var asHex = onPage;
-      var bare = [], edged = [], loose = [];
+      var bare = [], edged = [], loose = [], unlit = [];
       var faint = W.App.theme.THEMES.map(function (theme) {
         W.App.theme.apply(theme.id);
         var on = W.getComputedStyle(D.documentElement);
@@ -993,12 +994,17 @@
           note.className = was;
         });
         var cs = W.getComputedStyle(slipEl), page = W.getComputedStyle(D.documentElement);
+        asHex(on.getPropertyValue('--bg').trim());          /* the words of a bookmark, laid over it */
+        var lit = asHex('var(--lit)');
+        if (!(contrast(lit, on.getPropertyValue('--fg').trim()) >= 4.5 &&
+              contrast(lit, on.getPropertyValue('--bg').trim()) >= 1.4)) unlit.push(theme.id + ' ' + lit);
         return { name: theme.id, text: contrast(asHex(cs.backgroundColor), asHex(cs.color)),
                  page: contrast(asHex(cs.backgroundColor), page.getPropertyValue('--bg').trim()) };
       });
       W.App.theme.apply(themeNow);
       t.eq('a switch that is off shows its knob, in every theme', bare.join(), '');
       t.eq('a warning on the page is a band on it, and reads', loose.join(), '');
+      t.eq('the words of a bookmark stand out, and read', unlit.join(), '');
       t.eq('a cover has a hairline round it where shadows cannot be seen', edged.join(), 'grey,dark,cover');
       t.eq('what is on the slip reads, in every theme',
            faint.filter(function (x) { return !(x.text >= 4.5); })
@@ -1073,7 +1079,9 @@
         var made = {};
         ['top', 'fg', 'muted', 'accent', 'warn', 'warn-page', 'slip', 'slip-fg', 'knob', 'line', 'panel']
           .forEach(function (n) { made[n] = onPage('var(--' + n + ')'); });
-        [['fg', 'top', 7.5], ['muted', 'top', 4.5], ['accent', 'top', 4.5], ['warn', 'warn-page', 4.5],
+        brush.fillStyle = made.top; brush.fillRect(0, 0, 1, 1);
+        made.lit = onPage('var(--lit)');
+        [['fg', 'top', 7.5], ['fg', 'lit', 4.5], ['lit', 'top', 1.3], ['muted', 'top', 4.5], ['accent', 'top', 4.5], ['warn', 'warn-page', 4.5],
          ['warn-page', 'top', 1.15], ['slip-fg', 'slip', 4.5], ['slip', 'top', 1.3], ['knob', 'line', 1.6]].forEach(function (pair) {
           var k = contrast(made[pair[0]], made[pair[1]]);
           if (!(k >= pair[2])) unreadable.push(paint + ' ' + pair[0] + '/' + pair[1] + ' ' + k.toFixed(2));

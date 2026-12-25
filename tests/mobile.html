@@ -241,7 +241,7 @@
       var spare = { chapter: -1, at: -1, anchor: { index: 0 } };      /* taking it away has the rest drawn */
       marked.state.bookmarks.push(spare);
       marked.removeBookmark(spare);
-      var all = [].slice.call(D.querySelectorAll('.leaf'));
+      var all = [].slice.call(D.querySelectorAll('.run .leaf'));
       var out = all.filter(function (leaf) { return !leaf.classList.contains('hidden'); }).map(px);
       var bloom = px(D.querySelector('.blossom'));
       t.eq('there is a leaf for each bookmark', all.length, marked.bookmarks().length);
@@ -1280,7 +1280,12 @@
       var TD = tiny.contentDocument, tSlip = TD.getElementById('slip');
       TD.getElementById('back').hidden = false;
       TD.getElementById('position').textContent = '123 / 456';
-      var tKids = Array.prototype.slice.call(tSlip.children);
+      var tWide = px(tSlip).width;
+      TD.getElementById('keepWords').hidden = false;
+      t.eq('the ribbon for selected words is where ↩ was',
+           TD.getElementById('back').getClientRects().length + ' ' + px(tSlip).width, '0 ' + tWide);
+      TD.getElementById('keepWords').hidden = true;
+      var tKids = Array.prototype.filter.call(tSlip.children, function (n) { return n.id !== 'keepWords'; });
       t.eq('at 320px everything on the slip shows',
            tKids.filter(function (n) { return n.offsetParent === null && !n.getClientRects().length; }).length, 0);
       t.check('on one row, inside the screen',
@@ -1291,6 +1296,170 @@
               tKids.every(function (n) { return px(n).left >= px(tSlip).left && px(n).right <= px(tSlip).right; }) &&
               px(TD.getElementById('position')).height < 30, 'something overflows');
       tiny.remove();
+
+      /* ---- bookmarking words, and finding them again ---- */
+      var kb = await mount(PHONE, 700);
+      var KW = await loadBook(kb), KD = kb.contentDocument;
+      var kr = KW.App.ui.current.reader, by = function (id) { return KD.getElementById(id); };
+      var kPara = function (n) { return kr.content.querySelectorAll('p')[n]; };
+      var kSelect = async function (n, from, to) {
+        var walker = KD.createTreeWalker(kPara(n), 4), node, at = [];
+        [from, to].forEach(function (count) {
+          walker.currentNode = kPara(n);
+          while ((node = walker.nextNode()) && count > node.length) count -= node.length;
+          at.push(node, count);
+        });
+        KW.getSelection().setBaseAndExtent(at[0], at[1], at[2], at[3]);
+        await wait(350);
+      };
+      var kAway = function () { return by('slip').classList.contains('tucked'); };
+      var kLabels = function () { return kr.bookmarks().map(function (b) { return b.label; }).join(' | '); };
+      var kSaid = function () {
+        return by('leafNote').classList.contains('hidden') ? '' :
+          [].map.call(by('leafNote').children, function (n) { return n.textContent; }).join(' / ');
+      };
+      var kWords = function (n, from, to) { return kPara(n).textContent.slice(from, to); };
+      await kr.show(0);
+      for (var ky of [40, 90]) { KW.scrollTo(0, ky); await wait(120); }
+      t.eq('with nothing selected the bar has no ribbon', kAway() + ' ' + by('keepWords').getClientRects().length, 'true 0');
+      await kSelect(4, 4, 9);
+      t.check('selecting words brings the bar out, with a ribbon on it',
+              !kAway() && by('keepWords').getClientRects().length === 1, 'away');
+      t.eq('which says what it is for', by('keepWords').getAttribute('aria-label'), '把選取的文字加入書籤');
+      by('keepWords').click();
+      await wait(60);
+      t.eq('and keeps those words', kLabels(), kWords(4, 4, 9));
+      t.eq('then the selection and the ribbon and the bar go', String(KW.getSelection()) + by('keepWords').hidden + kAway(), 'truetrue');
+      t.eq('there is no leaf in the margin for them', KD.querySelectorAll('.beside').length, 0);
+      /* Which is not to be on top of the words. */
+      var kClear = async function (foot) {
+        var r = kPara(20).getBoundingClientRect();
+        KW.scrollBy(0, r.bottom - foot);
+        await kSelect(20, 0, kPara(20).textContent.length);
+        var words = kPara(20).getBoundingClientRect(), bar = px(by('slip'));
+        return (bar.top > words.bottom ? 'below' : bar.bottom < words.top ? 'above' : 'over') +
+               (bar.top >= 0 && bar.bottom <= 700 ? '' : ' off the screen');
+      };
+      t.eq('the bar is under words in the middle of the screen', await kClear(400), 'below');
+      KW.getSelection().removeAllRanges(); await wait(700);
+      t.eq('and gets out of the way of words at the foot of it', await kClear(680), 'above');
+      KW.getSelection().removeAllRanges(); await wait(700);
+      by('toggleContents').click(); await wait(60);
+      t.check('and is back in its place after', px(by('slip')).top > 500, px(by('slip')).top);
+      by('toggleContents').click(); await wait(60);
+      await kr.show(0);
+      for (ky of [40, 90]) { KW.scrollTo(0, ky); await wait(120); }
+      await kSelect(4, 5, 7);
+      t.eq('on words that are kept, the ribbon is for taking it away',
+           by('keepWords').classList.contains('active') + by('keepWords').getAttribute('aria-label'), 'true移除這段文字的書籤');
+      by('keepWords').click();
+      await wait(60);
+      t.eq('and does', kLabels(), '');
+      await kSelect(4, 4, 9);
+      KW.getSelection().removeAllRanges();
+      await wait(250);
+      t.eq('a press takes the selection away before it is a click, so the ribbon waits', by('keepWords').hidden, false);
+      await wait(500);
+      t.eq('but not for long', by('keepWords').hidden + ' ' + kAway(), 'true true');
+      await kSelect(4, 4, 9);
+      by('toggleBookmark').click();
+      await wait(60);
+      t.eq('the button in the contents takes selected words too', kLabels(), kWords(4, 4, 9));
+
+      /* To keep the place: with a leaf beside the line, which stays by it. */
+      await kr.show(1);
+      KW.scrollTo(0, 400);
+      await wait(150);
+      by('toggleBookmark').click();
+      await wait(60);
+      var kOff = function () {
+        var leaf = KD.querySelector('.beside'), line = Array.from(KW.CSS.highlights.get('tc-kept'))[0].getClientRects()[0];
+        if (!leaf) return 'none';
+        var l = px(leaf);
+        return l.left < 0 ? 'off the screen' : l.right > line.left + 1 ? 'over the words' :
+               Math.abs((l.top + l.bottom) / 2 - (line.top + line.bottom) / 2) > 2 ? 'beside another line' : '';
+      };
+      t.eq('with nothing selected, a leaf in the margin beside the line it took', kOff(), '');
+      KW.scrollTo(0, 340);
+      await wait(100);
+      t.eq('goes along with the text', kOff(), '');
+      by('fontBigger').click();
+      await wait(400);
+      t.eq('and stays by it when the type changes size', kOff(), '');
+      by('fontSmaller').click();
+      await wait(400);
+      kb.width = 240;                     /* narrow enough for the lines to break anew */
+      await wait(400);
+      t.eq('or the screen does', kOff(), '');
+      kb.width = PHONE;
+      await wait(400);
+
+      /* What a leaf on the thread is on. */
+      await kr.show(1);
+      KW.scrollTo(0, KD.scrollingElement.scrollHeight);
+      await wait(200);
+      var kLeaf = function () { return px([].filter.call(KD.querySelectorAll('.run .leaf'), function (l) { return l.getClientRects().length; })[0]); };
+      var kPress = async function (x, y) {
+        var on = KD.elementFromPoint(x, y);
+        on.dispatchEvent(new KW.PointerEvent('pointerdown', { clientX: x, clientY: y, pointerType: 'touch', bubbles: true, composed: true }));
+        on.dispatchEvent(new KW.MouseEvent('click', { clientX: x, clientY: y, bubbles: true, composed: true, cancelable: true }));
+        await wait(60);
+      };
+      var spot = kLeaf(), kWas = kAway(), kTop = KD.scrollingElement.scrollTop;
+      await kPress(spot.left + 8, spot.top + 8);
+      t.eq('pressing a leaf says what it is on, and in which chapter', kSaid(), kWords(4, 4, 9) + ' / 第一章 乾淨');
+      t.eq('and goes nowhere', kr.state.index + ' ' + (KD.scrollingElement.scrollTop - kTop), '1 0');
+      var note = px(by('leafNote'));
+      t.check('beside the leaf, on the screen', note.right <= spot.left && note.left >= 0 && note.top >= 0 &&
+              note.top < spot.bottom && note.bottom > spot.top, JSON.stringify(note));
+      await kPress(120, 300);
+      t.eq('a press on the text only puts it away', kSaid() + kAway(), '' + kWas);
+      await kPress(spot.left + 8, spot.top + 26);
+      t.check('a thumb need not be exact', !!kSaid(), 'nothing');
+      by('leafNote').click();
+      await wait(300);
+      t.eq('pressing what it says goes there', kr.state.index + kSaid() + !!kr.bookmarkAt(), '0true');
+      t.eq('with ↩ to come back by', by('back').hidden, false);
+
+      /* A mouse need only point. */
+      await kr.show(1);
+      KW.scrollTo(0, KD.scrollingElement.scrollHeight);
+      await wait(200);
+      spot = kLeaf();
+      var kPoint = function (x, y) {
+        KD.elementFromPoint(x, y).dispatchEvent(new KW.PointerEvent('pointermove', {
+          clientX: x, clientY: y, pointerType: 'mouse', bubbles: true, composed: true }));
+      };
+      kPoint(spot.left + 8, spot.top + 8);
+      t.check('pointing at a leaf says it as well', !!kSaid(), 'nothing');
+      note = px(by('leafNote'));
+      kPoint(note.left + 40, note.top + 12);
+      await wait(400);
+      t.check('and it waits while the pointer is on it', !!kSaid(), 'gone');
+      kPoint(100, 300);
+      await wait(400);
+      t.eq('and goes when it leaves', kSaid(), '');
+
+      /* In pages the edge is for turning, but for a leaf. */
+      await kr.setPaged(true);
+      by('app').classList.add('paged');
+      await kr.show(1); await kr.show(1);
+      kr.scrollToEnd();
+      await wait(300);
+      var kAt = function () { return kr.state.index + '.' + Math.round(kr.scrollPosition()); }, kPage = kAt();
+      spot = kLeaf();
+      swipe(KD, spot.left + 8, spot.top + 8, spot.left + 8, spot.top + 8);
+      await wait(250);
+      t.eq('in pages a tap on a leaf turns nothing, and says it', kAt() + (kSaid() ? ' said' : ''), kPage + ' said');
+      swipe(KD, 60, 300, 60, 300);
+      await kPress(60, 300);
+      await wait(250);
+      t.eq('and the tap that puts it away turns nothing', kAt() + kSaid(), kPage);
+      await wait(400);
+      swipe(KD, 60, 300, 60, 300);
+      await wait(250);
+      t.check('and the next one does', kAt() !== kPage, kAt());
+      kb.remove();
 
       var ordinary = await mount(PHONE, 700);
       await loadBook(ordinary);

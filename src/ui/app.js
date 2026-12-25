@@ -284,6 +284,24 @@
     return !!x && !!y && (x.indexOf(y) === 0 || y.indexOf(x) === 0);
   }
 
+  /* What a bookmark is called, and the chapter it is in.
+
+     Made at the head of a chapter it is labelled with the heading, which is the
+     chapter's name again: the same words on both lines. Then one line, whichever
+     of the two says more. One made under 原文 has the heading in simplified,
+     which is still the same name, and is given in the form the rest of the list
+     is in. Words that were picked out are what they are, and may be the first
+     two of the chapter's name without being it. */
+  function saying(bm) {
+    var label = quoted(bm.label), chapter = chapterFor(bm.path), name = chapter.name;
+    var alike = bm.picked ? function (a, b) { return words(a) === words(b); } : sameWords;
+    var same = alike(label, name);
+    if (!same && !alike(label, chapter.original)) {
+      return { label: label || S('bookmark.unlabelled'), where: name };
+    }
+    return { label: same && words(label).length > words(name).length ? label : name, where: '' };
+  }
+
   function renderBookmarks() {
     if (!el.bookmarks) return;
     var marks = current.reader ? current.reader.bookmarks() : [];
@@ -293,29 +311,16 @@
       var row = document.createElement('div');
       row.className = 'bookmark-row';
 
-      var go = document.createElement('button');
+      var go = document.createElement('button'), said = saying(bm);
       go.type = 'button';
       go.className = 'go';
-      var label = document.createElement('span');
-      label.className = 'label';
-      var said = quoted(bm.label);
-      var chapter = chapterFor(bm.path), name = chapter.name;
-      /* Made at the head of a chapter, a bookmark is labelled with the heading,
-         which is the chapter's name again: the same words on both lines. Then
-         one line, whichever of the two says more. One made under 原文 has the
-         heading in simplified, which is still the same name, and is given in
-         the form the rest of the list is in. */
-      var same = sameWords(said, name);
-      var once = same || sameWords(said, chapter.original);
-      label.textContent = !once ? (said || S('bookmark.unlabelled'))
-        : (same && words(said).length > words(name).length ? said : name);
-      go.appendChild(label);
-      if (!once) {
-        var where = document.createElement('span');
-        where.className = 'where';
-        where.textContent = name;
-        go.appendChild(where);
-      }
+      ['label', 'where'].forEach(function (part) {
+        if (!said[part]) return;
+        var line = document.createElement('span');
+        line.className = part;
+        line.textContent = said[part];
+        go.appendChild(line);
+      });
       go.addEventListener('click', function () {
         current.reader.goToBookmark(bm);
         if (api.closeWindows) api.closeWindows();
@@ -336,6 +341,7 @@
       el.bookmarkList.appendChild(row);
     });
     growLeaves(marks);
+    layBeside();
     syncBookmark();
   }
 
@@ -364,14 +370,36 @@
     });
   }
 
-  /* Whether the spot on screen is one of them. Asked on every scroll, with the
-     progress figure, so the button is right without anyone pressing it. */
+  /* And in the margin, by a line that one is on only to keep the place. In the
+     box that scrolls, so that it goes along with the text by itself; and put
+     there again whenever the text is found to have changed its size. */
+  var beside = [];
+  function layBeside() {
+    beside.forEach(function (leaf) { leaf.remove(); });
+    var box = el.viewer.getBoundingClientRect(), room = 15;
+    beside = (current.reader ? current.reader.keptLines() : []).filter(function (line) {
+      return line.left - box.left >= room;
+    }).map(function (line) {
+      var leaf = document.createElement('i');
+      leaf.className = 'leaf beside';
+      leaf.style.left = (line.left - box.left - room) + 'px';
+      leaf.style.top = (line.middle - box.top + el.viewer.scrollTop) + 'px';
+      el.viewer.appendChild(leaf);
+      return leaf;
+    });
+  }
+  var textSize = window.ResizeObserver ? new ResizeObserver(layBeside) : null;
+
+  /* Whether one can be seen on the page, or, while words are selected, whether
+     they are in one. Asked on every scroll, with the progress figure, so the
+     button is right without anyone pressing it. */
   function syncBookmark() {
     if (!el.toggleBookmark) return;
-    var here = current.reader && current.reader.bookmarkAt(), on = !!here;
+    var here = current.reader && current.reader.bookmarkAt(), chosen = api.chosen && api.chosen();
+    var on = !!(chosen ? current.reader.keptIn(chosen) : here);
     partLeaves(here);
     el.toggleBookmark.classList.toggle('active', on);
-    el.spine.classList.toggle('kept', on);
+    el.spine.classList.toggle('kept', !!here);
     el.toggleBookmark.setAttribute('aria-pressed', String(on));
     el.toggleBookmark.title = S(on ? 'bar.bookmark.remove.title' : 'bar.bookmark.title');
     el.bookmarkWord.textContent = S(on ? 'bar.bookmark.on' : 'bar.bookmark');
@@ -591,6 +619,7 @@
       if (api.tuckSlip && isNarrowScreen() && !reader.state.paged) api.tuckSlip(false);
       if (api.pageTurned) api.pageTurned();
       if (api.closeNote) api.closeNote();
+      if (api.letGo) api.letGo();
       /* Where the render LEFT the page, not zero. The position has already been
          put back by the time this fires, but its scroll event has not arrived
          yet -- and measured against zero that event reads as the reader having
@@ -603,12 +632,14 @@
     });
     reader.on('progress', function () {
       renderPosition();
+      if (reader.state.paged) layBeside();
       highlightToc(reader.state.path);
       if (api.pageTurned) api.pageTurned();
     });
     /* The list changes only when a bookmark does; the BUTTON changes as the
        reader moves, which is why the two are separate. */
     reader.on('bookmarks', renderBookmarks);
+    if (textSize) { textSize.disconnect(); textSize.observe(reader.content); }
     /* Only offered once there is somewhere to go back to: a link has been
        followed, or a place chosen from the contents. A button that is usually
        inert is worse than no button. */
@@ -1002,6 +1033,7 @@
       if (!current.reader) return;
       current.reader.destroy();
       current.reader = null;
+      layBeside();
       App.awake.rest();
       setStatus('');
       show(el.chrome, false);
@@ -1077,6 +1109,8 @@
     el.bookmarkList = $('bookmarkList');
     el.toggleBookmark = $('toggleBookmark');
     el.bookmarkWord = $('bookmarkWord');
+    el.keepWords = $('keepWords');
+    el.leafNote = $('leafNote');
     el.contents = $('contents');
     el.prev = $('prev');
     el.slip = $('slip');
@@ -1218,14 +1252,17 @@
     /* Five windows in one place, so they share the rules: one open at a time,
        any outside click closes them, and a click inside keeps them open. Two
        of the buttons are inside another window, which closes as theirs opens.
-       A note has no button: it is opened by its number, in the text. */
+       A note has no button: it is opened by its number, in the text. Nor has
+       what a leaf says, which is not in that place but beside the leaf. */
     var noteWindow = { btn: null, panel: el.notePanel, link: null, tucked: false };
+    var leafWindow = { btn: null, panel: el.leafNote, bookmark: null, pointed: false };
     var dropdowns = [
       { btn: el.toggleContents, panel: el.contents, onOpen: function () { revealCurrentInToc('center'); } },
       { btn: el.aaBtn, panel: el.aaPanel },
       { btn: el.docBtn, panel: el.docPanel },
       { btn: el.toggleReport, panel: el.reportPanel },
-      noteWindow
+      noteWindow,
+      leafWindow
     ];
 
     function setDropdown(entry, open) {
@@ -1248,6 +1285,7 @@
     api.closeNote = function () {
       noteWindow.tucked = false;
       if (openDropdown() === noteWindow) closeDropdowns(null);
+      closeLeaf();
     };
     api.openNote = function (note) {
       closeDropdowns(null);
@@ -1265,6 +1303,45 @@
       el.notePanel.focus({ preventScroll: true });
     };
     $('noteClose').addEventListener('click', function () { closeDropdowns(null); });
+
+    /* The leaf that a press or a pointer is on: anywhere on the strip and the
+       bare margin beside it, a thumb's height for each, and the nearer of two. */
+    function leafNear(x, y) {
+      var found = null, off = 22;
+      if (!current.reader || x < el.spine.getBoundingClientRect().left - 13) return null;
+      leaves.forEach(function (leaf) {
+        if (leaf.el.classList.contains('hidden')) return;
+        var r = leaf.el.getBoundingClientRect(), d = Math.abs((r.top + r.bottom) / 2 - y);
+        if (d <= off) { off = d; found = leaf; }
+      });
+      return found;
+    }
+    /* Its words, beside it. Pressing them goes there, and so does pressing the
+       leaf again: with a mouse, which brings them up by pointing, the first. */
+    function pressLeaf(leaf) {
+      if (openDropdown() === leafWindow && leafWindow.bookmark === leaf.bookmark) goToLeaf();
+      else openLeaf(leaf);
+    }
+    function openLeaf(leaf, pointed) {
+      closeDropdowns(leafWindow);
+      var said = saying(leaf.bookmark), r = leaf.el.getBoundingClientRect();
+      el.leafNote.querySelector('.label').textContent = said.label;
+      el.leafNote.querySelector('.where').textContent = said.where;
+      leafWindow.bookmark = leaf.bookmark;
+      leafWindow.pointed = !!pointed;
+      setDropdown(leafWindow, true);
+      var tall = el.leafNote.offsetHeight, cap = document.querySelector('.cap').offsetHeight;
+      var foot = el.slip.classList.contains('tucked') ? window.innerHeight : el.slip.getBoundingClientRect().top;
+      el.leafNote.style.top =
+        Math.max(cap + 8, Math.min(foot - 8 - tall, (r.top + r.bottom - tall) / 2)) + 'px';
+    }
+    function goToLeaf() {
+      var bookmark = leafWindow.bookmark;
+      closeDropdowns(null);
+      if (current.reader) current.reader.goToBookmark(bookmark);
+    }
+    function closeLeaf() { if (openDropdown() === leafWindow) closeDropdowns(null); }
+    el.leafNote.addEventListener('click', goToLeaf);
 
     function openDropdown() {
       return dropdowns.filter(function (d) { return !d.panel.classList.contains('hidden'); })[0];
@@ -1341,9 +1418,10 @@
        whatever the hand is on: a mouse near the bottom edge, a finger scrolling
        back up, or, on pages, where nothing scrolls, a tap on the text. It lies
        over the page and never moves it. It stays while a window is open, which
-       stands on it. */
+       stands on it, and while words are selected, which it has a ribbon for. */
     function tuckSlip(hide) {
-      el.slip.classList.toggle('tucked', !!hide && !openDropdown());
+      var open = openDropdown();
+      el.slip.classList.toggle('tucked', !!hide && (!open || open === leafWindow) && !chosen);
     }
 
     /* Both, because which one moves depends on the breakpoint and the handler
@@ -1370,6 +1448,7 @@
       var at = readingScroll();
       var delta = at.top - lastViewerScroll;
       if (Math.abs(delta) < 8) return;          /* ignore jitter and bounce */
+      closeLeaf();
       lastViewerScroll = at.top;
       if (pagedOn()) return;
       if (!isNarrow() && byMouse) { tuckSlip(!nearEdge); return; }
@@ -1387,6 +1466,7 @@
       var at = pageAt();
       if (at === lastPage) return;
       lastPage = at;
+      closeLeaf();
       if (at && !focusMode.on && !isNarrow() && byMouse) tuckSlip(!nearEdge);
     };
     api.slipOnOpen = function () {
@@ -1527,7 +1607,14 @@
        one under the hand is there by accident. First in line, and nothing after
        it hears of the press. */
     el.viewer.addEventListener('click', function (ev) {
-      if (!openDropdown()) return;
+      var open = openDropdown(), leaf = leafNear(ev.clientX, ev.clientY);
+      if (leaf && (!open || open === leafWindow) && !selecting()) {
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        if (!again(ev)) pressLeaf(leaf);
+        return;
+      }
+      if (!open) return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
       closeDropdowns(null);
@@ -1613,6 +1700,8 @@
         dealt = ev.timeStamp;
         if (from.taken || selecting() || ev.timeStamp - from.at > TAP_MS) return;
         ev.preventDefault();
+        var leaf = leafNear(from.x, from.y);
+        if (leaf) { pressLeaf(leaf); return; }
         var side = sideAt(from.x, from.y);         /* where it came down, not where it slid to */
         if (side) turnPage(side); else tuckSlip(!el.slip.classList.contains('tucked'));
         return;
@@ -1635,10 +1724,93 @@
       if (ev.buttons) return;              /* selecting text, not asking for it */
       nearEdge = ev.clientY >= window.innerHeight - EDGE || el.slip.contains(ev.target);
       if (!isNarrow() && current.reader) tuckSlip(!nearEdge);
+      pointAt(ev);
     });
     document.addEventListener('pointerdown', function (ev) {
       byMouse = ev.pointerType === 'mouse';
+      dragging = byMouse;
     }, true);
+    ['pointerup', 'pointercancel'].forEach(function (name) {
+      document.addEventListener(name, function () {
+        if (dragging) lookSoon();
+        dragging = false;
+      }, true);
+    });
+
+    /* A mouse need only point at a leaf. What it says stays while the pointer is
+       on its way there; and what was opened by a finger is not the mouse's to
+       close, wherever that was left. */
+    var leaving = null;
+    function pointAt(ev) {
+      var open = openDropdown();
+      if (open && open !== leafWindow) return;
+      var leaf = el.viewer.contains(ev.target) ? leafNear(ev.clientX, ev.clientY) : null;
+      el.viewer.classList.toggle('at-leaf', !!leaf);
+      if (leaf || el.leafNote.contains(ev.target)) {
+        clearTimeout(leaving);
+        leaving = null;
+        if (leaf && !(open && leafWindow.bookmark === leaf.bookmark)) openLeaf(leaf, true);
+      } else if (open && leafWindow.pointed && !leaving) {
+        leaving = setTimeout(function () { leaving = null; closeLeaf(); }, 300);
+      }
+    }
+
+    /* ---- words selected, to keep ----
+     *
+     * They bring the slip out, with a ribbon on it: an iPhone puts its own menu
+     * beside the words, and nothing can be added to that. Asked about once the
+     * selection has stopped changing, and not while a mouse is still drawing it.
+     * A press on the ribbon lets go of the words before it is a click, so they
+     * are remembered for a moment. */
+    var chosen = null, wasTucked = false, letGo = null, looking = null, dragging = false;
+    function lookSoon() {
+      clearTimeout(looking);
+      looking = setTimeout(lookChosen, 200);
+    }
+    function lookChosen() {
+      if (dragging) return;
+      var at = current.reader ? current.reader.picked() : null;
+      if (at) choose(at);
+      else if (chosen && !letGo) letGo = setTimeout(choose, 400, null);
+    }
+    function choose(at) {
+      clearTimeout(letGo);
+      letGo = null;
+      var had = chosen;
+      if (!at && !had) return;
+      if (!had) wasTucked = el.slip.classList.contains('tucked');
+      chosen = at;
+      var kept = !!at && !!current.reader.keptIn(at);
+      el.keepWords.hidden = !at;
+      el.keepWords.classList.toggle('active', kept);
+      el.keepWords.title = S(kept ? 'bar.keep.remove' : 'bar.keep');
+      el.keepWords.setAttribute('aria-label', el.keepWords.title);
+      /* Not on top of the words, nor of the handle that is dragged to take more
+         of them; and once it has moved out of the way it stays there. */
+      if (!at) el.slip.classList.remove('above');
+      else if (at.bottom > el.slip.offsetTop - 24) el.slip.classList.add('above');
+      if (at) tuckSlip(false);
+      else if (wasTucked && !(byMouse && nearEdge)) tuckSlip(true);
+      syncBookmark();
+    }
+    function keepChosen() {
+      var result = current.reader.keepWords(chosen);
+      window.getSelection().removeAllRanges();
+      choose(null);
+      return result;
+    }
+    document.addEventListener('selectionchange', lookSoon);
+    api.chosen = function () { return chosen; };
+    api.letGo = function () { choose(null); };
+    el.keepWords.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+    el.keepWords.addEventListener('click', function () {
+      if (chosen && current.reader) sayKept(keepChosen());
+    });
+    function sayKept(result) {
+      if (!result) return;
+      if (result.added) App.motion.once(el.toggleBookmark, 'dropping');
+      setStatus(S(result.added ? 'bookmark.added' : 'bookmark.removed'), 1600);
+    }
     /* The keyboard has no edge to approach: reaching one of its buttons is
        asking for it. */
     el.slip.addEventListener('focusin', function (ev) {
@@ -1879,10 +2051,7 @@
        changes its word; the status line says it as well, for a screen reader. */
     el.toggleBookmark.addEventListener('click', function () {
       if (!current.reader) return;
-      var result = current.reader.toggleBookmark();
-      if (!result) return;
-      if (result.added) App.motion.once(el.toggleBookmark, 'dropping');
-      setStatus(S(result.added ? 'bookmark.added' : 'bookmark.removed'), 1600);
+      sayKept(chosen ? keepChosen() : current.reader.toggleBookmark());
     });
 
     $('toggleMarks').addEventListener('click', function () {

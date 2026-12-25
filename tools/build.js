@@ -23,6 +23,7 @@ const SCRIPTS = [
   'src/reader/render.js',
   'src/reader/fonts.js',
   'src/reader/notes.js',
+  'src/reader/words.js',
   'src/reader/nav.js',
   'src/reader/keys.js',
   'src/export/write.js',

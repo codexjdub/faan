@@ -3,7 +3,7 @@
 (function (App) {
   'use strict';
 
-  var Z = App.zip;
+  var Z = App.zip, W = App.reader.words;
 
   var BASE_CSS =
     ':host { display: block; background: transparent; }\n' +
@@ -29,6 +29,7 @@
      * sideways. Not `anywhere`, which lets a table break every word it has. */
     ':host { overflow-wrap: break-word; }\n' +
     ':host pre, :host pre * { white-space: pre-wrap !important; }\n' +
+    '::highlight(' + W.LIT + ') { background-color: var(--lit); }\n' +
     '.amb-mark { border-bottom: 1px dotted currentColor; cursor: pointer; opacity: .95; }\n' +
     '.amb-mark:hover { background-color: rgba(127,127,127,.25) !important; }\n' +
     '.amb-mark[data-overridden="1"] { border-bottom-style: solid; }\n';
@@ -270,6 +271,10 @@
       alignStart: function (el, fraction) {
         element.scrollTop += pastTop(el, fraction, chrome() + element.getBoundingClientRect().top);
       },
+      /* A line of the text, `room` below the top of the readable area. */
+      bring: function (rect, room) {
+        element.scrollTop += rect.top - chrome() - element.getBoundingClientRect().top - room;
+      },
       listen: function (fn) { element.addEventListener('scroll', fn, { passive: true }); },
       unlisten: function (fn) { element.removeEventListener('scroll', fn); }
     };
@@ -316,6 +321,7 @@
       scrollBy: function (delta) { window.scrollBy({ top: delta, behavior: 'auto' }); },
       measure: verticalMeasure,
       alignStart: function (el, fraction) { doc.scrollTop += pastTop(el, fraction, top()); },
+      bring: function (rect, room) { doc.scrollTop += rect.top - top() - room; },
       listen: function (fn) { window.addEventListener('scroll', fn, { passive: true }); },
       unlisten: function (fn) { window.removeEventListener('scroll', fn); }
     };
@@ -412,16 +418,16 @@
         }
         return null;
       },
-      /* Whether alignStart would lead to the page that is showing. */
-      showing: function (el, fraction, box) {
-        var m = api.measure(el, box);
-        return !!m && m.past === fragment(fraction, m.size);
-      },
       alignStart: function (el, fraction) {
         var rects = el.getClientRects();
         if (!rects.length) return;
         var i = fragment(fraction, rects.length);
         host.scrollLeft = snap(host.scrollLeft + (rects[i].left - api.viewportRect().left));
+      },
+      /* The page it is on, wherever across it the line begins. */
+      bring: function (rect) {
+        var p = pitch();
+        host.scrollLeft = snap(Math.floor((host.scrollLeft + rect.left - api.viewportRect().left + 1) / p) * p);
       },
       listen: function (fn) { host.addEventListener('scroll', fn, { passive: true }); },
       unlisten: function (fn) { host.removeEventListener('scroll', fn); }
@@ -513,11 +519,11 @@
       paged: !!opts.paged,
       overrides: saved.overrides || {},
       /* Spots the reader chose, as against the one the reader is at, which is
-         `anchor` and moves by itself. Each is the same {index, id, fraction}
-         shape, which is why this costs nothing: a bookmark is a POINT, and the
-         anchor already survives everything the text does -- a re-render, the
-         原文 toggle, an override, a change of preset. Conversion rewrites
-         characters, never the block structure the anchor names. */
+         `anchor` and moves by itself. Each has the same {index, id, fraction}
+         and the words it is on, counted out in the same block, which survive
+         everything the text does -- a re-render, the 原文 toggle, an override, a
+         change of preset. Conversion rewrites characters, never the block
+         structure the anchor names. */
       bookmarks: Array.isArray(saved.bookmarks) ? saved.bookmarks : [],
       /* When it was read to the end. Just `true` for a book finished before the
          day was kept. */
@@ -634,6 +640,14 @@
 
     function restoreAnchor(anchor) {
       if (!anchor || !content.children.length) return false;
+      /* To the words of a bookmark, with something of what comes before them if
+       * they were picked out, and as the screen was if it was to keep the place. */
+      var words = anchor.words && (anchor.index || anchor.words.from) && rangeFor(anchor, anchor.words);
+      var line = words && words.getClientRects()[0];
+      if (line) {
+        scroll.bring(line, anchor.picked ? scroll.extent() / 4 : 0);
+        return true;
+      }
       /* Nothing of the first block has gone by, so this is the head of the
        * chapter and the space above that block is part of it. Aligning to the
        * block itself cut that space off: every re-render from the top of a
@@ -726,50 +740,80 @@
 
     /* ---- bookmarks ----
      *
-     * A spot the reader chose, kept as the anchor already in use everywhere
-     * else. Two bookmarks are the same one when they name the same block of
-     * the same chapter: the fraction is how far INTO that block the reader
-     * happened to be, which is not what they were pointing at.
+     * On words, which are lit up on the page and are what the list says: the
+     * ones the reader picked out or, when it is only to keep the place, the
+     * first whole line on the screen. `anchor` is the place, as everywhere else,
+     * and leads there where no words can be found; a picture has none.
      */
-    var LABEL_CHARS = 20;
-
-    function sameSpot(a, b) {
-      return a && b && a.chapter === b.chapter && a.anchor.index === b.anchor.index &&
-             !a.anchor['in'] === !b.anchor['in'];
+    var lit = [], glow = null;      // the ones in this chapter
+    function blocksFor(anchor) {
+      return anchor['in'] || !layered ? blockList : Array.from(content.children);
+    }
+    function rangeFor(anchor, words) { return W.rangeOf(anchor.index, words, blocksFor(anchor)); }
+    function lightKept() {
+      lit = state.bookmarks.filter(function (kept) {
+        return kept.chapter === state.index;
+      }).map(function (kept) {
+        findWords(kept);
+        return { kept: kept, range: rangeFor(kept.anchor, kept.words), block: blockAt(kept.anchor) };
+      });
+      glow = W.light(lit.map(function (one) { return one.range; }).filter(Boolean));
     }
 
-    /* The opening words of the block, so the list can be read. Unlabelled
-     * bookmarks all look alike and you end up opening every one. Taken from
-     * what is ON SCREEN, so it is in the script the reader is reading -- a
-     * bookmark made in the converted text is labelled in traditional. */
-    function labelFor(anchor) {
-      var block = anchor && blockAt(anchor);
-      var text = block ? (block.textContent || '').replace(/\s+/g, ' ').trim() : '';
-      if (!text) return '';
-      var chars = Array.from(text);
-      return chars.length > LABEL_CHARS
-        ? chars.slice(0, LABEL_CHARS).join('') + '…' : text;
+    /* The blocks of a chapter that need not be the one on screen. The last one
+     * read is held on to: bookmarks are gone through in order, several to a
+     * chapter. */
+    var parsed = { text: null, body: null };
+    function blocksOf(kept) {
+      var item = allItems()[kept.chapter], entry = item && book.entries.get(item.item.path);
+      if (!entry || typeof entry.text !== 'string') return [];
+      if (parsed.text !== entry.text) {
+        var doc = App.parse.parseContentDocument(entry.text, item.item.path).doc;
+        parsed = { text: entry.text, body: App.parse.tags(doc, 'body')[0] };
+      }
+      return !parsed.body ? [] : kept.anchor['in'] ? blocksIn(parsed.body) : Array.from(parsed.body.children);
+    }
+    /* One made before v1.36.75 was on a place and no words, and was called by
+     * the beginning of the paragraph, which could be a screen further up. */
+    function findWords(kept) {
+      if (kept.words !== undefined) return;
+      var blocks = blocksOf(kept), index = kept.anchor.index;
+      if (!blocks[index]) return;
+      kept.words = W.wordsAt(index, kept.anchor.fraction, blocks);
+      if (kept.words) kept.label = W.labelOf(blocks[index].textContent.slice(kept.words.from));
     }
 
-    function bookmarkHere() {
-      var anchor = captureAnchor();
-      if (!anchor) return null;
-      return {
+    function made(at, picked) {
+      var words = at.words;
+      var anchor = named({ index: at.index, id: (blockList[at.index] || {}).id || '',
+                           fraction: words ? words.from / words.of : at.fraction });
+      var kept = {
         chapter: state.index,
         /* A spine entry is {idref, item, linear}; the path is the manifest
            item's, which is also what goToPath matches and what the table of
            contents carries, so the list can name the chapter. */
         path: ((allItems()[state.index] || {}).item || {}).path || '',
         anchor: anchor,
-        label: labelFor(anchor),
+        words: words || null,
+        /* From what is ON SCREEN, so it is in the script the reader is reading. */
+        label: words ? W.labelOf(rangeFor(anchor, words).toString()) : '',
         at: Date.now()
       };
+      if (picked) kept.picked = true;
+      return kept;
     }
 
-    /* Which stored bookmark, if any, names the spot on screen. Drives the
-       button's pressed state, so it has to be cheap enough to ask on every
-       scroll -- captureAnchor is the only real work, and the app already
-       calls it that often to draw the progress figure. */
+    /* Room that .reader-mount keeps above the text when scrolling. A line that
+     * has gone up into it can still be read. */
+    var AIR = 12;
+    function onScreen(one) {
+      var box = scroll.viewportRect(), top = box.top - (state.paged ? 0 : AIR), what = one.range || one.block;
+      return !!what && Array.prototype.some.call(what.getClientRects(), function (r) {
+        return r.left < box.right - 1 && r.right > box.left + 1 &&
+          Math.min(r.bottom, box.bottom) - Math.max(r.top, top) >= Math.min(r.height, box.bottom - top) / 2;
+      });
+    }
+
     /* Whether a place inside this document has been reached: on this page or
      * an earlier one, or, scrolling, in the upper third of the view. */
     function reached(id) {
@@ -779,18 +823,24 @@
       return !!m && m.past >= (state.paged ? 0 : -scroll.extent() / 3);
     }
 
+    /* The first one that can be seen lit up, if any. Drives the button's pressed
+       state, so it is asked on every scroll. */
     function bookmarkAt() {
-      var here = bookmarkHere();
-      if (!here) return null;
-      var box = scroll.viewportRect();
-      return state.bookmarks.find(function (kept) {
-        /* In pages it is the page a bookmark leads to, wherever on it the words
-           are. One made while scrolling, or in a smaller type, seldom begins
-           the page it is on. */
-        if (!scroll.showing) return sameSpot(kept, here);
-        var block = kept.chapter === state.index && blockAt(kept.anchor);
-        return !!block && scroll.showing(block, kept.anchor.fraction, box);
-      }) || null;
+      if (!mount.isConnected) return null;
+      var here = lit.filter(onScreen)[0];
+      return here ? here.kept : null;
+    }
+
+    /* In reading order, not the order they were made: the list sits above the
+       table of contents and is read the same way. */
+    function keep(marks) {
+      state.bookmarks = marks.sort(function (a, b) {
+        return a.chapter - b.chapter || a.anchor.index - b.anchor.index ||
+               ((a.words || {}).from || 0) - ((b.words || {}).from || 0);
+      });
+      persist();
+      lightKept();
+      emit('bookmarks', state.bookmarks);
     }
 
     /* One gesture, both ways: press it where there is no bookmark and one is
@@ -798,38 +848,102 @@
        caller can say so -- the list lives in the contents, which are usually
        shut, and a button that appears to do nothing is worse than no button. */
     function toggleBookmark() {
-      var existing = bookmarkAt();
-      if (existing) {
-        state.bookmarks = state.bookmarks.filter(function (b) { return b !== existing; });
-        persist();
-        emit('bookmarks', state.bookmarks);
-        return { added: false, bookmark: existing };
+      var kept = bookmarkAt();
+      if (kept) {
+        removeBookmark(kept);
+        return { added: false, bookmark: kept };
       }
-      var made = bookmarkHere();
-      if (!made) return null;
-      state.bookmarks = state.bookmarks.concat([made]);
-      /* In reading order, not the order they were made: the list sits under
-         the table of contents and is read the same way. */
-      state.bookmarks.sort(function (a, b) {
-        return a.chapter - b.chapter || a.anchor.index - b.anchor.index;
-      });
-      persist();
-      emit('bookmarks', state.bookmarks);
-      return { added: true, bookmark: made };
+      var box = scroll.viewportRect();
+      var line = mount.isConnected && W.firstLine(blockList, {
+        top: box.top - (state.paged ? 0 : AIR), bottom: box.bottom, left: box.left, right: box.right
+      }, state.paged);
+      var at = line || captureAnchor();
+      if (!at) return null;
+      kept = made(at);
+      keep(state.bookmarks.concat([kept]));
+      return { added: true, bookmark: kept };
+    }
+
+    /* The words the reader has selected, by name, and how far down the screen
+     * they go. The selection itself may be gone by the time a finger has reached
+     * the button. */
+    function picked() {
+      var range = mount.isConnected && W.selectedIn(shadow), at = range && W.nameOf(range, blockList);
+      return at ? Object.assign(at, { bottom: range.getBoundingClientRect().bottom }) : null;
+    }
+    function before(a, b, ends) {
+      return a.compareBoundaryPoints(ends ? Range.END_TO_END : Range.START_TO_START, b) < 0;
+    }
+    /* The bookmark they are already in. */
+    function keptIn(at) {
+      var range = W.rangeOf(at.index, at.words, blockList);
+      return range && lit.filter(function (one) {
+        return one.kept.picked && one.range && !before(range, one.range) && !before(one.range, range, true);
+      }).map(function (one) { return one.kept; })[0] || null;
+    }
+    /* What is written between two of them, or null where they overlap. */
+    function between(a, b) {
+      var first = before(b, a) ? b : a, second = first === a ? b : a, gap = document.createRange();
+      gap.setStart(first.endContainer, first.endOffset);
+      if (gap.comparePoint(second.startContainer, second.startOffset) < 0) return null;
+      gap.setEnd(second.startContainer, second.startOffset);
+      return gap.toString();
+    }
+    /* A bookmark on those words; or none, if they are in one already. Words that
+     * overlap a bookmark or follow straight on from it are added to it, which is
+     * how a passage longer than the screen is marked: no selection can be dragged
+     * from one page to the next. A mark that only kept the place gives way. */
+    function keepWords(at) {
+      var range = W.rangeOf(at.index, at.words, blockList), had = keptIn(at);
+      if (!range) return null;
+      if (had) {
+        removeBookmark(had);
+        return { added: false, bookmark: had };
+      }
+      var others = lit.filter(function (one) { return one.range; }), taken = [];
+      for (var i = 0; i < others.length; i++) {
+        var gap = between(others[i].range, range), own = others[i].kept.picked;
+        if (gap !== null && (!own || /[\p{L}\p{N}]/u.test(gap))) continue;
+        if (own && before(others[i].range, range)) {
+          range.setStart(others[i].range.startContainer, others[i].range.startOffset);
+        }
+        if (own && before(range, others[i].range, true)) {
+          range.setEnd(others[i].range.endContainer, others[i].range.endOffset);
+        }
+        taken.push(others[i].kept);
+        others.splice(i, 1);
+        i = -1;                             // it may reach another now
+      }
+      var kept = made(W.nameOf(range, blockList), true);
+      keep(state.bookmarks.filter(function (b) { return taken.indexOf(b) < 0; }).concat([kept]));
+      return { added: true, bookmark: kept };
     }
 
     function removeBookmark(target) {
-      var before = state.bookmarks.length;
-      state.bookmarks = state.bookmarks.filter(function (b) {
+      var left = state.bookmarks.filter(function (b) {
         return !(b.chapter === target.chapter && b.at === target.at);
       });
-      if (state.bookmarks.length === before) return false;
-      persist();
-      emit('bookmarks', state.bookmarks);
+      if (left.length === state.bookmarks.length) return false;
+      keep(left);
       return true;
     }
 
-    function goToBookmark(target) { return jump(target.chapter, null, target.anchor); }
+    function goToBookmark(target) {
+      return jump(target.chapter, null,
+                  Object.assign({}, target.anchor, { words: target.words, picked: target.picked }));
+    }
+
+    /* The lines on the page that a mark is on to keep the place, for the leaf
+     * beside each. In pages, only those on the one that is showing. */
+    function keptLines() {
+      var side = (state.paged ? mount : content).getBoundingClientRect().left;
+      return lit.filter(function (one) {
+        return !one.kept.picked && (one.range || one.block) && (!state.paged || onScreen(one));
+      }).map(function (one) {
+        var rect = (one.range || one.block).getClientRects()[0];
+        return rect && { left: side, middle: rect.top + (one.range ? rect.height / 2 : 16) };
+      }).filter(Boolean);
+    }
 
     function emit(name, payload) {
       (state.listeners[name] || []).forEach(function (fn) { fn(payload); });
@@ -914,16 +1028,15 @@
       var part = chapterWeights()[kept.chapter];
       if (!totalChars || !part) return null;
       if (!places.has(kept)) {
-        var path = spineItems()[kept.chapter].item.path, entry = book.entries.get(path);
-        var page = part.size ? App.parse.parseContentDocument(entry.text, path).doc : null;
-        var body = page && App.parse.tags(page, 'body')[0], before = 0, all = 0;
-        Array.prototype.forEach.call(!body ? [] : kept.anchor['in'] ? blocksIn(body) : body.children,
-          function (block, i) {
-            var size = block.textContent.replace(/\s+/g, '').length;
-            before += i < kept.anchor.index ? size : i === kept.anchor.index ? size * (kept.anchor.fraction || 0) : 0;
-            all += size;
-          });
-        places.set(kept, (part.start + (all ? part.size * before / all : 0)) / totalChars);
+        findWords(kept);
+        var into = kept.words ? kept.words.from / kept.words.of : kept.anchor.fraction || 0;
+        var ahead = 0, all = 0;
+        blocksOf(kept).forEach(function (block, i) {
+          var size = block.textContent.replace(/\s+/g, '').length;
+          ahead += i < kept.anchor.index ? size : i === kept.anchor.index ? size * into : 0;
+          all += size;
+        });
+        places.set(kept, (part.start + (all ? part.size * ahead / all : 0)) / totalChars);
       }
       return places.get(kept);
     }
@@ -995,6 +1108,7 @@
         all[i].setAttribute('data-chosen', next);
         all[i].setAttribute('data-overridden', '1');
       }
+      lightKept();
       persist();
       emit('override', { key: key, chosen: next, source: el.getAttribute('data-source') });
     }
@@ -1240,6 +1354,7 @@
       if (state.source === 'converted') applyOverrides(content);
       keepHeadings();
       layFoot();
+      lightKept();
 
       if (fragment) {
         var anchor = content.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(fragment) : fragment));
@@ -1754,11 +1869,15 @@
       drawSeal: drawSeal,
       atChapterEnd: atChapterEnd,
       atChapterStart: atChapterStart,
-      bookmarks: function () { return state.bookmarks.slice(); },
+      bookmarks: function () { state.bookmarks.forEach(findWords); return state.bookmarks.slice(); },
       bookmarkAt: bookmarkAt,
       placeOf: placeOf,
       reached: reached,
       toggleBookmark: toggleBookmark,
+      picked: picked,
+      keptIn: keptIn,
+      keepWords: keepWords,
+      keptLines: keptLines,
       removeBookmark: removeBookmark,
       goToBookmark: goToBookmark,
       progress: progress,
@@ -1791,6 +1910,7 @@
         /* Still waiting for the scroll to settle: that place is not saved yet. */
         if (scrollTimer) { clearTimeout(scrollTimer); scrollTimer = null; persist(); }
         resources.revokeAll();
+        W.putOut(glow);
         mount.remove();
       }
     };

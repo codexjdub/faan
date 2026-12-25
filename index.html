@@ -56,7 +56,7 @@
       <!-- The same switch as the one in Aa, which cannot be reached before there
            is a book open. -->
       <div class="ends">
-        <p class="hint build">v1.36.74</p>
+        <p class="hint build">v1.36.75</p>
         <button id="langLanding" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
       </div>
@@ -72,12 +72,18 @@
          blossom is where you are in it. -->
     <div class="spine" id="spine" role="img"><div class="run"><i class="blossom"></i></div></div>
 
+    <!-- What a leaf on the thread stands for, beside it. Pressing it goes there. -->
+    <button id="leafNote" class="leaf-note hidden" type="button"><span
+            class="label"></span><span class="where"></span></button>
+
     <!-- The whole of the reader's chrome, at every width. What is wanted while
          reading is on it; the rest is one press away, in the contents. -->
     <div class="slip" id="slip">
       <button id="toggleContents" class="mark" type="button" aria-expanded="false"
               aria-controls="contents" data-i18n-title="bar.toc"
               data-i18n-label="bar.toc"></button>
+      <!-- Only while words are selected. -->
+      <button id="keepWords" class="mark" type="button" hidden></button>
       <button id="back" class="mark" type="button" hidden
               data-i18n-title="pager.back" data-i18n-label="pager.back"></button>
       <button id="prev" class="mark" type="button"
@@ -224,6 +230,7 @@
 <script src="src/reader/render.js"></script>
 <script src="src/reader/fonts.js"></script>
 <script src="src/reader/notes.js"></script>
+<script src="src/reader/words.js"></script>
 <script src="src/reader/nav.js"></script>
 <script src="src/reader/keys.js"></script>
 <script src="src/export/write.js"></script>

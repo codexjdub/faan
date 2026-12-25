@@ -29,7 +29,9 @@ uploaded, wherever you run it.
   call the buttons. And a focus mode that goes fullscreen, which is desktop only
 - Quotes shown and exported as 「 」, with a switch to leave them as they were
 - Interface in Chinese or English, Chinese by default
-- Bookmarks: keep a spot, and find it again above the contents
+- Bookmarks: keep the words you select, or else the line you are at. They stay
+  lit up on the page, and are found again above the contents or by their leaves
+  on the thread. Select more where a passage goes on, and it joins the bookmark
 - Ambiguous characters (发 → 發 or 髮) are underlined — click to cycle, and the
   choice carries into the export
 - Drops embedded fonts that can't render the converted text

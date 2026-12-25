@@ -33,6 +33,7 @@
 <script src="../src/reader/render.js"></script>
 <script src="../src/reader/fonts.js"></script>
 <script src="../src/reader/notes.js"></script>
+<script src="../src/reader/words.js"></script>
 <script src="../src/reader/nav.js"></script>
 <script src="../src/reader/keys.js"></script>
 <script src="../src/ui/theme.js"></script>
@@ -915,12 +916,12 @@
 
       /* ---- bookmarks ----
        *
-       * A bookmark is a POINT, kept as the same {index, id, fraction} anchor
-       * used everywhere else, which is the whole reason it costs so little.
-       * The claim that makes that true is tested below: conversion rewrites
-       * CHARACTERS and never the block structure the anchor names, so the spot
-       * survives a re-render, the 原文 toggle, and an override. If that ever
-       * stops holding, this feature is broken and these should say so. */
+       * A bookmark is on words, counted out from the same {index, id, fraction}
+       * anchor used everywhere else. The claim that this stands on is tested
+       * below: conversion rewrites CHARACTERS and never the block structure the
+       * anchor names, so the spot survives a re-render, the 原文 toggle, and an
+       * override. If that ever stops holding, this feature is broken and these
+       * should say so. */
       var bmHost = document.createElement('div');
       bmHost.style.cssText =
         'position:absolute;left:-9999px;width:700px;height:400px;overflow:auto';
@@ -1015,7 +1016,15 @@
       /* In pages a bookmark marks the page it is on, wherever on it the words
          are: one made while scrolling seldom begins a page. */
       await reopened.setPaged(true);
-      var inside = 0, unmarked = [], beyond = [];
+      var inside = 0, unmarked = [], beyond = [], after = 0;
+      var litHere = function () {
+        var page = bmHost.getBoundingClientRect();
+        return Array.from(CSS.highlights.get('tc-kept')).some(function (range) {
+          return Array.prototype.some.call(range.getClientRects(), function (r) {
+            return r.width > 1 && r.left < page.right && r.right > page.left;
+          });
+        });
+      };
       for (var bi = 0; bi < 24; bi++) {
         var only = { chapter: 0, path: '', anchor: { index: bi, id: '', fraction: 0 }, label: '' };
         reopened.state.bookmarks = [only];
@@ -1023,16 +1032,192 @@
         if (reopened.captureAnchor().index !== bi) inside++;
         if (reopened.bookmarkAt() !== only) unmarked.push(bi);
         reopened.nextPage();
-        if (reopened.bookmarkAt()) beyond.push(bi);
+        if (reopened.bookmarkAt()) after++;
+        if (!!reopened.bookmarkAt() !== litHere()) beyond.push(bi);
       }
       t.check('some of these do not begin their page', inside > 0, 'all of them do');
       t.eq('a page is bookmarked by any paragraph on it', unmarked.join(), '');
-      t.eq('and the one after it is not', beyond.join(), '');
+      t.eq('and the one after it only if its words go on there', beyond.join(), '');
+      t.check('which is seldom', after < 12, after + ' of 24');
       await reopened.goToBookmark(only);
       reopened.toggleBookmark();
       t.eq('pressing it there takes that one away', reopened.bookmarks().length, 0);
       reopened.destroy();
       bmHost.remove();
+
+      /* ---- the words it is on ---- */
+      var wbHost = document.createElement('div');
+      wbHost.style.cssText = 'position:absolute;left:-9999px;width:700px;height:400px;overflow:auto';
+      document.body.appendChild(wbHost);
+      var wb = App.reader.create(wbHost, longBook);
+      var lit = function () { return Array.from(CSS.highlights.get('tc-kept') || []); };
+      var litWords = function () { return lit().map(String).join(' | '); };
+      var paraAt = function (n) { return wb.content.querySelectorAll('p')[n]; };
+      var spotIn = function (p, count) {
+        var walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT), node;
+        while ((node = walker.nextNode()) && count > node.length) count -= node.length;
+        return [node, count];
+      };
+      var select = function (p, from, q, to) {
+        var a = spotIn(p, from), b = spotIn(q, to);
+        getSelection().setBaseAndExtent(a[0], a[1], b[0], b[1]);
+      };
+      var keepFrom = function (p, from, q, to) {
+        select(p, from, q, to);
+        var done = wb.keepWords(wb.picked());
+        getSelection().removeAllRanges();
+        return done;
+      };
+      await wb.show(0);
+      wb.state.bookmarks.slice().forEach(function (b) { wb.removeBookmark(b); });
+      t.eq('nothing is lit while there are none', litWords(), '');
+
+      /* To keep the place: a line, wherever the screen cuts the one above it. */
+      var cut = [], unsaid = [], broken = [];
+      for (var wy = 1200; wy < 1290; wy += 7) {
+        wbHost.scrollTop = wy;
+        var line = wb.toggleBookmark().bookmark, seen = lit()[0], area = wbHost.getBoundingClientRect();
+        var rects = seen ? Array.from(seen.getClientRects()) : [];
+        if (!rects.length || rects[0].top < area.top - 12.5 || rects[0].top > area.top + 60) cut.push(wy);
+        if (rects.some(function (r) { return Math.abs(r.top - rects[0].top) > r.height / 2; })) broken.push(wy);
+        if (String(seen).indexOf(line.label.replace(/…$/, '')) !== 0) unsaid.push(wy);
+        wb.toggleBookmark();
+      }
+      t.eq('with nothing selected, it is on the first whole line on the screen', cut.join(), '');
+      t.eq('and on no more than that', broken.join(), '');
+      t.eq('which is what the list says', unsaid.join(), '');
+      t.eq('and pressing again put each out', litWords(), '');
+
+      /* The end of a paragraph can be two characters long. */
+      var narrow = wbHost.style.width, tail = paraAt(9), few = 0;
+      wbHost.scrollTop = 0;
+      for (var ww = 640; ww > 320 && !(few >= 1 && few <= 5); ww -= 5) {
+        wbHost.style.width = ww + 'px';
+        var whole = document.createRange(), size = tail.textContent.length, foot;
+        for (few = 1; few < 9; few++) {
+          var one = spotIn(tail, size - few);
+          whole.setStart(one[0], one[1] === one[0].length ? one[1] - 1 : one[1]);
+          whole.setEnd(one[0], Math.min(one[0].length, whole.startOffset + 1));
+          if (few === 1) foot = whole.getBoundingClientRect().top;
+          else if (whole.getBoundingClientRect().top < foot - 3) break;
+        }
+        few--;
+      }
+      /* Before anything is reported, which moves the box down the page. */
+      wbHost.scrollTop += foot - wbHost.getBoundingClientRect().top - 2;
+      t.check('there is such a line', few >= 1 && few <= 5, few);
+      line = wb.toggleBookmark().bookmark;
+      t.check('it says too little, and the line after it is taken', line.anchor.index === 11 && line.words.from === 0, JSON.stringify(line));
+      wb.toggleBookmark();
+      wbHost.style.width = narrow;
+
+      /* Words picked out. */
+      var ten = paraAt(10).textContent, eleven = paraAt(11).textContent;
+      select(paraAt(10), 5, paraAt(10), 11);
+      var named = wb.picked();
+      t.check('what is selected in the page can be told', !!named && named.words.from === 5 && named.words.to === 11,
+              JSON.stringify(named));
+      t.eq('and is in no bookmark yet', wb.keptIn(named), null);
+      getSelection().removeAllRanges();
+      t.eq('with nothing selected there is nothing to tell', wb.picked(), null);
+      var had = wb.keepWords(named);
+      t.eq('exactly those are lit', litWords(), ten.slice(5, 11));
+      t.eq('and are its name', had.bookmark.label, ten.slice(5, 11));
+      select(paraAt(10), 6, paraAt(10), 9);
+      t.eq('some of them are in it', wb.keptIn(wb.picked()), had.bookmark);
+      t.eq('pressing then takes it away', wb.keepWords(wb.picked()).added + litWords(), 'false');
+      getSelection().removeAllRanges();
+
+      /* A passage in as many goes as it takes. */
+      keepFrom(paraAt(10), 5, paraAt(10), 11);
+      keepFrom(paraAt(10), 11, paraAt(10), 20);
+      t.eq('words that follow straight on join it', wb.bookmarks().length + litWords(), '1' + ten.slice(5, 20));
+      keepFrom(paraAt(10), 16, paraAt(11), 4);
+      t.eq('so do words that overlap it, into the next paragraph', litWords().replace(/\s/g, ''), ten.slice(5) + eleven.slice(0, 4));
+      keepFrom(paraAt(11), 8, paraAt(11), 12);
+      t.eq('words further on are a bookmark of their own', wb.bookmarks().length, 2);
+      keepFrom(paraAt(11), 4, paraAt(11), 8);
+      t.eq('until what lies between is added', wb.bookmarks().length + litWords().replace(/\s/g, ''), '1' + ten.slice(5) + eleven.slice(0, 12));
+      wb.removeBookmark(wb.bookmarks()[0]);
+      var stop = ten.indexOf('，');
+      keepFrom(paraAt(10), stop + 1, paraAt(10), stop + 5);
+      keepFrom(paraAt(10), 1, paraAt(10), stop);
+      t.eq('a comma between them is no gap', litWords(), ten.slice(1, stop + 5));
+      wb.removeBookmark(wb.bookmarks()[0]);
+
+      /* One that only kept the place gives way to words on the same line. */
+      wbHost.scrollTop = 1200;
+      line = wb.toggleBookmark().bookmark;
+      var onLine = blockOf(line);
+      keepFrom(onLine, line.words.from + 1, onLine, line.words.from + 4);
+      t.eq('a mark that kept the place gives way to words on it', wb.bookmarks().map(function (b) {
+        return !!b.picked + ' ' + b.label;
+      }).join(), 'true ' + onLine.textContent.substr(line.words.from + 1, 3));
+      wb.removeBookmark(wb.bookmarks()[0]);
+      function blockOf(kept) { return wb.content.children[0].tagName === 'DIV' ? null : wb.content.children[kept.anchor.index]; }
+
+      /* The same words in either script, at any size. */
+      var hair = ten.indexOf('頭髮');
+      t.check('the text has something to convert', hair > 0, ten.slice(0, 20));
+      keepFrom(paraAt(10), hair, paraAt(10), hair + 6);
+      await wb.setSource('original');
+      t.eq('in the original, the same words are lit', litWords(), '头发很长，房');
+      await wb.setSource('converted');
+      t.eq('and back', litWords(), ten.substr(hair, 6));
+      await wb.show(1);
+      t.eq('not in another chapter', litWords(), '');
+      wb.scrollToStart();
+      await wb.goToBookmark(wb.bookmarks()[0]);
+      var down = lit()[0].getBoundingClientRect().top - wbHost.getBoundingClientRect().top;
+      t.check('going there leaves what comes before them on the screen', down > 60 && down < 140, down);
+      wb.removeBookmark(wb.bookmarks()[0]);
+      wbHost.scrollTop = 1500;
+      line = wb.toggleBookmark().bookmark;
+      var kept = lit()[0].getBoundingClientRect().top;
+      wb.scrollToStart();
+      await wb.goToBookmark(line);
+      t.check('and going to a line puts the screen as it was', Math.abs(lit()[0].getBoundingClientRect().top - kept) < 40,
+              lit()[0].getBoundingClientRect().top + ' for ' + kept);
+      wb.removeBookmark(line);
+
+      /* One from before there were words, in a chapter that is not on screen. */
+      wb.state.bookmarks = [{ chapter: 1, path: '', at: 5, label: '從前',
+                              anchor: { index: paraAt(11) ? 12 : 11, id: '', fraction: 0.5 } }];
+      var older = wb.bookmarks()[0], share = older.words && older.words.from / older.words.of;
+      t.check('an older one is given the words at its place', share > 0.3 && share < 0.7, JSON.stringify(older));
+      await wb.goToBookmark(older);
+      t.check('which are lit there, and are its name now', litWords().length > 5 &&
+              litWords().indexOf(older.label.replace(/…$/, '')) === 0 && older.label !== '從前', older.label + ' / ' + litWords());
+      t.eq('and it is the one on the screen', wb.bookmarkAt(), older);
+
+      /* From one page onto the next. */
+      wb.removeBookmark(older);
+      await wb.setPaged(true);
+      await wb.show(0);
+      var last = 0, sheet = wb.mount.getBoundingClientRect(), probe = document.createRange();
+      await wb.goToBookmark({ chapter: 0, anchor: { index: 7, id: '', fraction: 0 } });
+      var long = paraAt(6);
+      for (var ci = 1; ci < long.textContent.length && !last; ci++) {
+        var ch = spotIn(long, ci);
+        probe.setStart(ch[0], ch[1] - 1); probe.setEnd(ch[0], ch[1]);
+        if (probe.getBoundingClientRect().left >= sheet.right) last = ci - 1;
+      }
+      t.check('there is a paragraph over two pages', last > 6, last);
+      var front = wb.scrollPosition();
+      keepFrom(long, last - 5, long, last);
+      wb.nextPage();
+      t.eq('the page after is not marked', wb.bookmarkAt(), null);
+      keepFrom(long, last, long, last + 6);
+      t.eq('until the rest of the words are picked there', wb.bookmarks().length + litWords(),
+           '1' + long.textContent.slice(last - 5, last + 6));
+      t.check('then both are', !!wb.bookmarkAt() && (wb.prevPage(), !!wb.bookmarkAt()), 'one is not');
+      wb.scrollToEnd();
+      await wb.goToBookmark(wb.bookmarks()[0]);
+      t.eq('and it leads to the page they begin on', wb.scrollPosition(), front);
+
+      wb.destroy();
+      t.eq('closing the book puts them out', CSS.highlights.has('tc-kept'), false);
+      wbHost.remove();
 
 
       // ---- line width ----
