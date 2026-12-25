@@ -69,7 +69,7 @@
     /* fixtures.js already keeps a 1x1 PNG and exports it. The bytes do not
        matter -- the box is sized in CSS -- but the manifest entry does:
        findCoverPath wants a real image/ media type. */
-    if (withCover) zip.file('cover.png', App.fixtures.PNG_B64, { base64: true });
+    if (withCover) zip.file('cover.png', withCover === true ? App.fixtures.PNG_B64 : withCover, { base64: true });
     return zip.generateAsync({ type: 'arraybuffer' });
   }
 
@@ -927,6 +927,7 @@
             continue;
           }
           if (!r.selectorText || r.selectorText.indexOf(':root') !== 0) continue;
+          if (/\.tinted/.test(r.selectorText)) continue;      /* made from a hue: below */
           var bg = r.style.getPropertyValue('--bg').trim();
           if (!bg) continue;
           var named = /data-theme="(\w+)"/.exec(r.selectorText);
@@ -940,8 +941,7 @@
             warn: token('--warn'),
             warnBg: token('--warn-bg'),
             fg: token('--fg'),
-            accent: token('--accent'),
-            scrim: token('--scrim')
+            accent: token('--accent')
           });
         }
       })(sheet.cssRules, '');
@@ -951,11 +951,20 @@
       /* The slip is a colour of its own, and everything on it is one colour
          more. As drawn, in every theme there is to choose. */
       var themeNow = W.App.theme.current(), slipEl = D.getElementById('slip');
-      var asHex = function (rgb) {
-        return '#' + rgb.match(/\d+/g).slice(0, 3).map(function (v) {
-          return ('0' + Number(v).toString(16)).slice(-2);
+      W.App.theme.tint(null);
+      /* Any colour there is a way to write, as the browser draws it. */
+      var brush = D.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      var swab = D.createElement('i');
+      D.body.appendChild(swab);
+      var onPage = function (colour) {
+        swab.style.color = colour;
+        brush.fillStyle = W.getComputedStyle(swab).color;
+        brush.fillRect(0, 0, 1, 1);
+        return '#' + Array.prototype.slice.call(brush.getImageData(0, 0, 1, 1).data, 0, 3).map(function (v) {
+          return ('0' + v.toString(16)).slice(-2);
         }).join('');
       };
+      var asHex = onPage;
       var bare = [], edged = [], loose = [];
       var faint = W.App.theme.THEMES.map(function (theme) {
         W.App.theme.apply(theme.id);
@@ -984,35 +993,10 @@
            faint.filter(function (x) { return !(x.text >= 4.5); })
              .map(function (x) { return x.name + ' ' + x.text.toFixed(2); }).join(', '), '');
       t.eq('and the slip stands out from the page under it',
-           faint.filter(function (x) { return !(x.page >= 3); })
+           faint.filter(function (x) { return !(x.page >= 1.5); })
              .map(function (x) { return x.name + ' ' + x.page.toFixed(2); }).join(', '), '');
 
-      /* 封面 paints the fine print ON the cover art, so its --muted has to
-         survive the worst picture anyone could drop in: a pure white cover,
-         bleeding through the scrim at whatever the stylesheet declares. Both
-         numbers are read back rather than written here, so moving either one
-         without the other fails instead of quietly going grey on grey. */
-      var cover = palettes.filter(function (p) { return p.name === 'cover'; })[0];
-      t.check('封面 is among them', !!cover, palettes.map(function (p) { return p.name; }).join(','));
-      if (cover) {
-        var scrim = parseFloat(cover.scrim) || 0;
-        t.check('the scrim is declared', scrim > 0 && scrim < 1, cover.scrim || '(none)');
-        var bgc = [1, 3, 5].map(function (i) { return parseInt(cover.bg.substr(i, 2), 16); });
-        var worst = '#' + bgc.map(function (v) {
-          return ('0' + Math.round(scrim * v + (1 - scrim) * 255).toString(16)).slice(-2);
-        }).join('');
-        var mutedWorst = contrast(worst, cover.muted);
-        var fgWorst = contrast(worst, '#f2f0ec');
-        t.check('封面: the fine print survives a white cover',
-                mutedWorst >= 4.5, 'muted over the worst wash ' + mutedWorst.toFixed(2));
-        t.check('封面: and so does everything else',
-                fgWorst >= 4.5, 'fg over the worst wash ' + fgWorst.toFixed(2));
-      }
-
-      /* It used to live inside #landing, which made it landing-only for free.
-         It sits outside #app now, so 封面 paints the reading page too -- which
-         is the whole point of moving it, and the reason the worst-case wash
-         assertions above cover --fg and not just --muted. */
+      /* Outside #landing, and outside #app: the reading page is in it too. */
       var wash = D.getElementById('wash');
       t.check('the wash element exists', !!wash, 'no #wash');
       t.check('and is outside the landing, so it reaches the reader',
@@ -1020,16 +1004,86 @@
               wash ? 'parent is ' + ((wash.parentElement || {}).id || (wash.parentElement || {}).tagName) : 'n/a');
 
 
-      /* 封面's wash is set INLINE on :root, which outranks every theme block in
-         the sheet. If it survived a switch, the next theme would be carrying
-         the last book's cover behind it -- so the clearing, not the painting,
-         is the part that has to be held down. */
+      /* ---- 封面, in the colour of a cover ---- */
       var themeWas = W.App.theme.current();
-      /* Two covers through a stubbed list, the same trick the zero-byte cover
-         test above uses: by this point the shelf has been emptied on purpose
-         by the removal assertions, and a wash needs a book to come from. They
-         are drawn rather than pasted in as base64 so the two are certain to
-         differ -- the point of the second half of this is that they do. */
+      var root = D.documentElement;
+      var hueNow = function () {
+        var h = root.style.getPropertyValue('--hue');
+        return root.classList.contains('tinted') ? h : h ? 'left behind' : 'plain';
+      };
+
+      /* What it finds. Drawn covers, and what anyone would say they are. */
+      var hueOfDrawn = function (paint) {
+        var c = D.createElement('canvas');
+        c.width = 48; c.height = 72;
+        var g = c.getContext('2d');
+        g.box = function (colour, x, y, w, h) { g.fillStyle = colour; g.fillRect(x, y, w, h); };
+        paint(g);
+        return W.App.theme.hueOf(g.getImageData(0, 0, 48, 72).data);
+      };
+      var near = function (got, want) { return Math.abs((got - want + 540) % 360 - 180) <= 12; };
+      var kinds = [
+        ['a red one with a gold title', 27, function (g) { g.box('#a3201d', 0, 0, 48, 72); g.box('#e6b94a', 8, 8, 30, 8); }],
+        ['a black one with a red title', 25, function (g) { g.box('#0b0b0c', 0, 0, 48, 72); g.box('#c8232c', 10, 20, 26, 8); }],
+        ['a blue one', 258, function (g) { g.box('#1c4373', 0, 0, 48, 72); }],
+        ['a green one, in light and shadow', 145, function (g) {
+          g.box('#3f8f4a', 0, 0, 48, 30); g.box('#1d4a26', 0, 30, 48, 42); }],
+        ['a pink one, either side of nought', 2, function (g) {
+          g.box('#f4a9bd', 0, 0, 48, 36); g.box('#e88fb0', 0, 36, 48, 36); }],
+        ['a yellow one goes to bronze', 70, function (g) { g.box('#f4c81e', 0, 0, 48, 72); }],
+        ['a white one gets ink blue', 262, function (g) { g.box('#fff', 0, 0, 48, 72); g.box('#111', 8, 20, 30, 6); }],
+        ['so does a grey one', 262, function (g) { g.box('#8b8c8e', 0, 0, 48, 72); }],
+        ['and one of cream paper with a small seal', 262, function (g) {
+          g.box('#f0e6d2', 0, 0, 48, 72); g.box('#b23a2c', 36, 58, 6, 6); }],
+        ['and nothing at all', 262, function () {}]
+      ];
+      t.eq('the colour of a cover is the one there is most of', kinds.map(function (k) {
+        var got = hueOfDrawn(k[2]);
+        return near(got, k[1]) ? '' : k[0] + ' ' + got + ' for ' + k[1];
+      }).filter(Boolean).join(', '), '');
+
+      /* What is made of it, all the way round. */
+      W.App.theme.apply('cover');
+      var unreadable = [];
+      for (var turnBy = 0; turnBy < 360; turnBy += 10) {
+        W.App.theme.tint(turnBy);
+        var made = {};
+        ['bg', 'top', 'fg', 'muted', 'line', 'panel', 'accent', 'warn', 'warn-bg', 'warn-page', 'slip', 'slip-fg', 'knob']
+          .forEach(function (n) { made[n] = onPage('var(--' + n + ')'); });
+        [['fg', 'top', 7], ['muted', 'top', 4.5], ['muted', 'panel', 4.5], ['fg', 'panel', 7],
+         ['accent', 'bg', 4.5], ['accent', 'panel', 4.5], ['line', 'panel', 1.3], ['panel', 'bg', 1.15],
+         ['warn', 'warn-bg', 4.5], ['warn-bg', 'panel', 1.15], ['warn', 'warn-page', 4.5], ['warn-page', 'top', 1.15], ['warn-page', 'bg', 1.15],
+         ['slip-fg', 'slip', 4.5], ['slip', 'bg', 1.5], ['knob', 'line', 1.6]].forEach(function (pair) {
+          var k = contrast(made[pair[0]], made[pair[1]]);
+          if (!(k >= pair[2])) unreadable.push(turnBy + ' ' + pair[0] + '/' + pair[1] + ' ' + k.toFixed(2));
+        });
+      }
+      t.eq('everything reads on it, whatever the hue', unreadable.join(', '), '');
+      W.App.theme.tint(27);
+      var capCs = W.getComputedStyle(D.querySelector('.cap'));
+      t.eq('the strip behind the clock is the colour the page has there',
+           onPage(capCs.backgroundColor), onPage('var(--top)'));
+      t.check('and the strips over the text are the same page',
+              W.getComputedStyle(D.querySelector('.fade'), '::before').backgroundImage ===
+              W.getComputedStyle(wash).backgroundImage && /gradient/.test(W.getComputedStyle(wash).backgroundImage),
+              W.getComputedStyle(D.querySelector('.fade'), '::before').backgroundImage.slice(0, 60));
+
+      /* Drawn, and drawn BEHIND: a positive or auto z-index here would put it
+         over the text rather than under it. Checked inside the theme, because
+         the rule that positions it only exists there. */
+      var washCs = W.getComputedStyle(wash);
+      t.eq('it shows once the theme is on', washCs.display, 'block');
+      t.check('behind everything else', parseInt(washCs.zIndex, 10) < 0, 'z-index ' + washCs.zIndex);
+      var others = W.App.theme.THEMES.map(function (theme) {
+        W.App.theme.apply(theme.id);
+        return W.getComputedStyle(wash).display === 'none' &&
+               /^#/.test(W.getComputedStyle(root).getPropertyValue('--bg').trim()) ? '' : theme.id;
+      }).join('');
+      t.eq('and in no other theme', others, 'cover');
+      W.App.theme.apply('cover');
+
+      /* Which book it is of: a stubbed shelf, since this one has been emptied
+         on purpose by the removal assertions. */
       function solidCover(colour) {
         var c = D.createElement('canvas');
         c.width = 2; c.height = 3;
@@ -1039,110 +1093,72 @@
           c.toBlob(function (b) { b.arrayBuffer().then(res); }, 'image/png');
         });
       }
-      var coverA = await solidCover('#102030');
-      var coverB = await solidCover('#e0c040');
-      var onShelf = { id: 'book-a', cover: coverA };
-      var listBeforeWash = W.App.library.list;
-      W.App.library.list = async function () {
-        return [{ id: onShelf.id, title: '封面', size: 1, cover: onShelf.cover,
-                  coverType: 'image/png', lastOpenedAt: Date.now() }];
+      var red = await solidCover('#a3201d'), blue = await solidCover('#1c4373');
+      var listWas = W.App.library.list;
+      var shelfOf = function () {
+        var books = Array.prototype.map.call(arguments, function (b, i) {
+          return { id: b[0], title: b[0], size: 1, cover: b[1], coverType: 'image/png', lastOpenedAt: 1000 - i };
+        });
+        W.App.library.list = async function () { return books; };
+        return W.App.ui.tintFromShelf();
       };
-      W.App.theme.apply('cover');
-      await W.App.ui.repaintWash();
-      t.check('封面 paints a wash from the book',
-              /^url\(/.test(D.documentElement.style.getPropertyValue('--wash')),
-              D.documentElement.style.getPropertyValue('--wash').slice(0, 24) || '(none)');
-      /* Drawn, and drawn BEHIND: a positive or auto z-index here would put an
-         image over the text rather than under it. Checked inside the theme,
-         because the rule that positions it only exists there. */
-      var washCs = W.getComputedStyle(wash);
-      t.eq('and shows it once the theme is on', washCs.display, 'block');
-      t.check('behind everything else',
-              parseInt(washCs.zIndex, 10) < 0, 'z-index ' + washCs.zIndex);
-      /* The whole premise of this theme is that the page is tinted by the book
-         you are READING, and that rests on a chain nobody would guess at from
-         either end: opening a stored book re-saves its record, and the save
-         chains renderLibrary, which is what calls paintWash. Drop the re-save
-         as a redundant write -- an entirely reasonable thing to do, the bytes
-         are already there -- and the previous book's cover stays behind the
-         new one's text with every other assertion here still green. */
-      var washA = D.documentElement.style.getPropertyValue('--wash');
-      onShelf = { id: 'book-b', cover: coverB };
-      await W.App.ui.repaintWash();
-      var washB = D.documentElement.style.getPropertyValue('--wash');
-      t.check('and follows the book you open next',
-              washA !== washB && /^url\(/.test(washB),
-              washA === washB ? 'both books washed the page the same'
-                              : 'second wash ' + (washB.slice(0, 12) || '(none)'));
-
-      /* The book you are in, and only that one. The loop this replaced walked
-         past a book with no cover to the next cover down the shelf, so opening
-         a coverless book washed its pages with another book's art. Stubbed as
-         a coverless book on top of the one the page was just washed with --
-         and the memo, finding that one already painted, left it on without a
-         word, which is how it looked in use. */
-      var listWithArt = W.App.library.list;
-      W.App.library.list = async function () {
-        return [{ id: 'book-bare', title: '無封面', size: 1, lastOpenedAt: Date.now() },
-                { id: onShelf.id, title: '封面', size: 1, cover: onShelf.cover,
-                  coverType: 'image/png', lastOpenedAt: Date.now() - 1000 }];
-      };
-      await W.App.ui.repaintWash();
-      t.eq('a book with no cover is not washed with the next one\'s',
-           D.documentElement.style.getPropertyValue('--wash').slice(0, 24), '');
-      W.App.library.list = listWithArt;
-
-      /* The worst a cover can be: black beside white, pixel by pixel. The
-         browser draws straight lines between the wash's pixels when it blows
-         them up, so a big step between two neighbours is a hard-cornered blob
-         behind the text. */
-      var stark = D.createElement('canvas');
-      stark.width = 24; stark.height = 36;
-      var sg = stark.getContext('2d');
-      sg.fillStyle = '#fff'; sg.fillRect(0, 0, 24, 36);
-      sg.fillStyle = '#000';
-      for (var sx = 0; sx < 24; sx += 6) sg.fillRect(sx, 0, 2, 36);
-      var starkBytes = await new Promise(function (res) {
-        stark.toBlob(function (b) { b.arrayBuffer().then(res); }, 'image/png');
-      });
-      onShelf = { id: 'book-stark', cover: starkBytes };
-      await W.App.ui.repaintWash();
-      var washUrl = (/url\("?([^")]+)"?\)/.exec(
-        D.documentElement.style.getPropertyValue('--wash')) || [])[1];
-      var washImg = new W.Image();
-      washImg.src = washUrl;
-      await washImg.decode();
-      var back = D.createElement('canvas');
-      back.width = washImg.naturalWidth; back.height = washImg.naturalHeight;
-      var bg2 = back.getContext('2d');
-      bg2.drawImage(washImg, 0, 0);
-      var px4 = bg2.getImageData(0, 0, back.width, back.height).data, step = 0;
-      for (var wy = 0; wy < back.height; wy++) {
-        for (var wx = 1; wx < back.width; wx++) {
-          var at = (wy * back.width + wx) * 4;
-          step = Math.max(step, Math.abs(px4[at] - px4[at - 4]));
-        }
-      }
-      t.check('and has no hard edges in it, whatever the cover', step < 64,
-              'neighbouring pixels ' + step + ' of 255 apart');
-
-      W.App.theme.apply('green');
-      await W.App.ui.repaintWash();
-      t.eq('and leaving it takes the wash away again',
-           D.documentElement.style.getPropertyValue('--wash'), '');
-
-      /* The race the review found: the decode is async, so a paint begun for
-         封面 could land after the theme had already moved on, and the property
-         it writes outranks the theme block that replaced it. Started here and
-         deliberately not awaited until after the switch. */
-      W.App.theme.apply('cover');
-      var inFlight = W.App.ui.repaintWash();
+      await shelfOf(['red', red], ['blue', blue]);
+      t.check('it is the book you are in', near(parseFloat(hueNow()), 27), hueNow());
+      await shelfOf(['blue', blue], ['red', red]);
+      t.check('and the one you open next', near(parseFloat(hueNow()), 258), hueNow());
+      /* The loop this replaced walked past a book with no cover to the next
+         cover down the shelf, so opening one gave its pages another's. */
+      await shelfOf(['bare', null], ['blue', blue]);
+      t.eq('a book with no cover does not take the next one\'s', hueNow(), 'plain');
+      await shelfOf(['red', red]);
+      await shelfOf(['broken', new W.Uint8Array([1, 2, 3])]);
+      t.eq('nor does one whose cover cannot be read keep the last', hueNow(), 'plain');
+      await shelfOf(['red', red]);
+      W.App.library.list = async function () { return []; };
+      await W.App.ui.tintFromShelf();
+      t.eq('and an empty shelf has none', hueNow(), 'plain');
+      /* Reading a cover takes a moment. The last asked for is the one that
+         counts, whichever is ready last. */
+      var first = shelfOf(['red', red]), second2 = shelfOf(['blue', blue]);
+      await Promise.all([first, second2]);
+      t.check('two in a row leave the second', near(parseFloat(hueNow()), 258), hueNow());
+      /* Whatever theme is on, so that there is nothing to wait for. */
       W.App.theme.apply('sepia');
-      await inFlight;
-      t.eq('a wash that lands after you have left does not stick',
-           D.documentElement.style.getPropertyValue('--wash'), '');
+      await shelfOf(['red', red]);
+      W.App.theme.apply('cover');
+      t.check('it is there at once on changing to 封面', near(parseFloat(hueNow()), 27) &&
+              W.getComputedStyle(wash).display === 'block', hueNow());
+      W.App.library.list = listWas;
 
-      W.App.library.list = listBeforeWash;
+      /* On the way into a book: never its page in the last one's colour. */
+      var bytesOf = function (buf) {
+        return W.btoa(String.fromCharCode.apply(null, new W.Uint8Array(buf)));
+      };
+      var blueBook = await make('藍色的書', 3, 'urn:uuid:BLUE', W.JSZip, bytesOf(blue));
+      var seenHues = [];
+      var look = new W.MutationObserver(function () {
+        if (!D.getElementById('landing').classList.contains('hidden')) return;
+        seenHues.push(hueNow());
+      });
+      look.observe(root, { attributes: true });
+      look.observe(D.getElementById('landing'), { attributes: true });
+      await W.App.ui.loadBuffer(blueBook, 'blue.epub');
+      await wait(300);
+      look.disconnect();
+      t.check('a book opens in its own colour, from the first', seenHues.length > 0 &&
+              seenHues.every(function (h) { return near(parseFloat(h), 258); }), seenHues.join() || 'nothing seen');
+      t.check('and it is kept for the next time the app opens',
+              near(parseFloat(W.localStorage.getItem('epub-tc:hue')), 258), W.localStorage.getItem('epub-tc:hue'));
+      W.App.theme.tint(null);
+      W.App.theme.init();
+      t.eq('a book without one leaves nothing to open in', hueNow(), 'plain');
+      W.App.theme.tint(258);
+      root.classList.remove('tinted'); root.style.removeProperty('--hue');
+      W.App.theme.init();
+      t.eq('which is before anything has been read', hueNow(), '258');
+      var blueId = (await W.App.library.list()).filter(function (b) { return b.title === '藍色的書'; })[0];
+      if (blueId) await W.App.library.remove(blueId.id);
+      W.App.theme.tint(null);
       W.App.theme.apply(themeWas);
       palettes.forEach(function (p) {
         var panelBg = contrast(p.bg, p.panel);

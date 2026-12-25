@@ -457,10 +457,12 @@
     /* A file added again is not a new book. */
     var fresh = !!(how && how.added) &&
       !(await allBooks()).some(function (b) { return b.id === App.library.idFor(book); });
+    var face = await App.library.coverOf(book);
+    var hue = await hueFor(face.cover, face.coverType);
     if (mine !== loads) return;
     var enter = async function () {
       if (mine !== loads) return;
-      await openBook(book, buffer, filename, fontReport, fresh);
+      await openBook(book, buffer, filename, fontReport, fresh, hue);
       if (how) App.motion.once(el.spine, 'finding');
     };
     if (!how || !how.row) return enter();
@@ -468,7 +470,7 @@
     return App.motion.open(how.row.querySelector('.cover'), enter);
   }
 
-  async function openBook(book, buffer, filename, fontReport, fresh) {
+  async function openBook(book, buffer, filename, fontReport, fresh, hue) {
     /* Only now, with the new book read and converted, does the one on screen
        close. Closing it first meant a file that failed either step left the
        reader torn down under the old title and contents -- a blank page --
@@ -616,6 +618,9 @@
       });
     }
 
+    /* With the page it is for, not after it. */
+    tintedBy = App.library.idFor(book);
+    App.theme.tint(hue);
     show(el.landing, false);
     show(el.chrome, true);
     setStatus('');
@@ -881,85 +886,36 @@
     App.motion.shift(rows, function () { el.libraryList.prepend(gap); });
   }
 
-  /* ---- 封面: the picture that comes out of a book -------------------------
-     Everything else about that theme is in the stylesheet. --wash is not: it
-     is the cover of whatever you read last, so the page -- the reading page
-     included -- is tinted by what you are actually reading.
+  /* ---- 封面 ----
 
-     The picture goes through a 24x36 canvas and reaches CSS as a data URI --
-     the browser's own upscaling is the blur. That is about 1.8KB, costs a
-     phone nothing next to a 60px filter, and leaves no object URL behind;
-     releaseCovers() above exists because that last part is easy to get wrong.
-
-     It was going to set --accent from the cover too, so the app's one accent
-     would be the book's own colour. Measured against the only two real covers
-     to hand, that does not work: one is achromatic -- no colour above sat 0.25
-     anywhere in it, at any sampling resolution -- and on the other the most
-     common saturated colour is 6% of the image and muddy, still 6% at 128x192,
-     so it is not a resolution problem. An accent that comes out grey is worse
-     than a chosen one. Clearing still happens first and unconditionally: an
-     inline custom property on :root outranks every theme block in the sheet,
-     so a --wash left behind would paint the next theme's page too. */
-  var washedId = null;
-
-  function clearWash() {
-    document.documentElement.style.removeProperty('--wash');
-    washedId = null;
+     The page in the colour of the book you are in. What is worked out here is
+     one number, the hue, and the stylesheet makes the colours of it. It is
+     kept in step with the book whatever theme is on, so that changing to 封面
+     has nothing to wait for. */
+  async function hueFor(cover, type) {
+    /* byteLength, not truthiness -- the same 0-byte cover the shelf guards
+       against. No cover, or one the browser cannot read, is the plain page. */
+    if (!cover || !cover.byteLength) return null;
+    try {
+      var bmp = await createImageBitmap(new Blob([cover], { type: type || 'image/jpeg' }));
+      var cv = document.createElement('canvas');
+      cv.width = 48; cv.height = 72;
+      var ctx = cv.getContext('2d');
+      ctx.drawImage(bmp, 0, 0, 48, 72);
+      return App.theme.hueOf(ctx.getImageData(0, 0, 48, 72).data);
+    } catch (e) { return null; }
   }
 
-  async function paintWash(books) {
-    if (App.theme.current() !== 'cover') { clearWash(); return; }
-    if (!books) books = await allBooks();
-    /* The book you are in, and only that one: list() is sorted
-       most-recently-opened first, so it is the first record. This used to walk
-       on past a book with no cover to the next one that had one, which washed
-       the pages of a coverless book with some other book's art -- the one
-       thing the theme must not do. No cover is the plain ground.
-       byteLength, not truthiness -- the same 0-byte cover the shelf guards
-       against would otherwise wash the page with nothing. */
-    var book = books[0];
-    if (!book || !book.cover || !book.cover.byteLength) { clearWash(); return; }
-    if (book.id === washedId) return;
-    try {
-      var bmp = await createImageBitmap(
-        new Blob([book.cover], { type: book.coverType || 'image/jpeg' }));
-      var cv = document.createElement('canvas');
-      cv.width = 24; cv.height = 36;
-      var ctx = cv.getContext('2d');
-      ctx.drawImage(bmp, 0, 0, 24, 36);
-      /* Then averaged with its own neighbours, 49 copies each a pixel apart.
-         The browser smooths this up to the whole window by drawing straight
-         lines between pixels, so one dark pixel beside a light one -- a stroke
-         of a large title -- came out as a hard-cornered blob fifty pixels
-         across, sitting behind the text. The nth copy goes on at 1/n, which is
-         a running mean. Six pixels oversize, so no offset uncovers an edge. */
-      var soft = document.createElement('canvas');
-      soft.width = 24; soft.height = 36;
-      var sctx = soft.getContext('2d'), n = 0;
-      for (var dy = -6; dy <= 0; dy++) {
-        for (var dx = -6; dx <= 0; dx++) {
-          sctx.globalAlpha = 1 / ++n;
-          sctx.drawImage(cv, dx, dy, 30, 42);
-        }
-      }
-      var uri = 'url(' + soft.toDataURL('image/jpeg', 0.9) + ')';
-      /* Checked again on the way OUT, not just on the way in. Decoding is
-         asynchronous and the theme can change while it runs, so a paint begun
-         for 封面 can land after you have already left it: clearing first cannot
-         cancel work already in flight, and the property it writes outranks
-         every theme block in the sheet. Reproduced at an 8ms gap. */
-      if (App.theme.current() !== 'cover') { clearWash(); return; }
-      document.documentElement.style.setProperty('--wash', uri);
-      washedId = book.id;
-    } catch (e) {
-      /* A cover the decoder will not take is not worth a broken page -- and
-         is remembered as tried, which clearWash() alone would not do. It nulls
-         washedId, so the one cover that can never work would be the only one
-         re-decoded on every render, for as long as it stayed the book you were
-         in. Leaving the theme clears the memo and allows one more attempt. */
-      clearWash();
-      washedId = book.id;
-    }
+  /* The book you are in, and only that one: the shelf is sorted by when each
+     was last opened, so it is the first. Its colour is on already when it was
+     opened here. */
+  var tintedBy;                 // its id; null for an empty shelf
+  async function tintFromShelf(books) {
+    var book = (books || await allBooks())[0] || null, id = book && book.id;
+    if (id === tintedBy) return;
+    tintedBy = id;
+    var hue = book ? await hueFor(book.cover, book.coverType) : null;
+    if (tintedBy === id) App.theme.tint(hue);     // or another came first
   }
 
   /* The two opening screens. Nothing shows until the shelf has been read, or a
@@ -973,7 +929,7 @@
     var books = await allBooks();
     if (!books.length) {
       releaseCovers(); show(el.library, false); settleLanding(false);
-      await paintWash([]); return;
+      await tintFromShelf(books); return;
     }
 
     renderRows(books);
@@ -993,10 +949,8 @@
       size: bytes ? S('library.usage', { size: formatSize(bytes) }) : ''
     }) : App.library.reason();
     show(el.library, true);
+    await tintFromShelf(books);        // before it is seen
     settleLanding(true);
-    /* Handed the list this function already read, rather than reading it
-       again: two IndexedDB round trips to paint one background. */
-    await paintWash(books);
   }
 
   function nameLanding() { document.title = '繁花似錦 — ' + S('app.tagline'); }
@@ -1175,12 +1129,6 @@
     function onThemeChange(value) {
       App.theme.apply(value);
       syncTheme();
-      /* Both directions: on to 封面 this paints the wash, and off it strips the
-         inline --wash that would otherwise outrank the theme you just chose.
-         Fire and forget -- nothing below waits on a background, this is a DOM
-         event handler rather than an async function, and paintWash swallows
-         its own decode failures, so there is nothing here to reject. */
-      paintWash();
     }
 
     current.presetId = storedTarget();
@@ -1966,7 +1914,7 @@
              focusOn: function () { return !!api.focusOn && api.focusOn(); },
              setFocus: function (on) { if (api.setFocus) api.setFocus(on); },
              renderLibrary: renderLibrary, showLanding: showLanding,
-             repaintWash: paintWash };
+             tintFromShelf: tintFromShelf };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

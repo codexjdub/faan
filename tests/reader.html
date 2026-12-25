@@ -1576,12 +1576,19 @@
         }).join('');
       };
       var themeThen = App.theme.current(), offNote = [], offLink = [], offLine = [];
-      App.theme.THEMES.forEach(function (theme) {
-        App.theme.apply(theme.id);
-        var token = function (n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); };
-        /* 封面 lies over a picture, and a white one is the hardest to read on. */
-        var bg = token('--bg'), fg = token('--fg');
-        var page = theme.id === 'cover' ? drawn('rgba(255,255,255,' + (1 - token('--scrim')) + ')', bg) : bg;
+      /* 封面 takes the colour of a cover, and there are as many of it as hues. */
+      var grounds = App.theme.THEMES.map(function (theme) { return { id: theme.id, theme: theme.id, hue: null }; });
+      for (var round = 0; round < 360; round += 30) grounds.push({ id: 'cover ' + round, theme: 'cover', hue: round });
+      grounds.forEach(function (theme) {
+        App.theme.apply(theme.theme);
+        App.theme.tint(theme.hue);
+        var token = function (n) {
+          var v = getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+          return v && drawn(v);
+        };
+        /* Palest at the top, where it is hardest to read on. */
+        var bg = token('--top') || token('--bg'), fg = token('--fg');
+        var page = bg;
         var note = getComputedStyle(L('n1').firstChild), link = getComputedStyle(L('l1'));
         if (!(contrast(page, drawn(note.color)) >= 4.5) || drawn(note.color) === fg ||
             getComputedStyle(L('n1')).textDecorationLine !== 'none') offNote.push(theme.id);
@@ -1593,6 +1600,7 @@
           offLine.push(theme.id + ' ' + lines.map(function (x) { return x.toFixed(1); }).join('/'));
         }
       });
+      App.theme.tint(null);
       App.theme.apply(themeThen);
       t.eq('and has the second colour and no line, in every theme', offNote.join(), '');
       t.eq('a link keeps the ink and has its line in that colour', offLink.join(), '');

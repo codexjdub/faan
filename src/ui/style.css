@@ -61,10 +61,9 @@
 /* Bare :root is 封面, the default, and 封面 asks for dark controls. Every theme
    on a light ground therefore has to ask for light ones, or it inherits those.
 
-   The slip goes the same way: the theme's one strong colour on a light page,
-   and a pale slip of paper on a dark one, where a bright block at the foot of
-   the screen would be the loudest thing in the room. 深灰's is a cool paper:
-   its accent is blue, and the cream the other two share looked borrowed. */
+   The slip is the theme's one strong colour, on a dark page as on a light one.
+   On the dark ones it was a pale slip of paper until v1.36.71, and the
+   brightest thing on the screen. */
 :root[data-theme="light"],
 :root[data-theme="sepia"],
 :root[data-theme="green"] {
@@ -73,7 +72,6 @@
   --edge: transparent;
   --slip: var(--accent);
   --slip-fg: var(--accent-fg);
-  --slip-on: rgba(255, 255, 255, .18);
 }
 
 :root[data-theme="green"] {
@@ -130,7 +128,7 @@
   --warn: #e0b050;
   --warn-bg: #423c2f;
   --warn-page: #4c483c;
-  --slip: #e4eaf0;
+  --slip: #2b5c84;
 }
 
 :root[data-theme="dark"] {
@@ -144,22 +142,11 @@
   --accent-fg: #171614;
   --warn: #e0b050;
   --warn-bg: #393228;
+  --slip: #833227;
 }
 
-/* 封面. The only theme that is not entirely written here: ui/app.js paints
-   --wash with a 24x36 rendering of the cover you read last. Everything below
-   is the fallback -- what a shelf with no artwork gets, and what every page
-   gets before a book has been opened.
-
-   --muted is lighter here than in the other dark themes, and that is the
-   whole design rather than a detail. The fine print on this page sits ON the
-   image: against the worst case, a white cover bleeding through the scrim,
-   --fg still reads at 8.5 but the #8e8a82 the dark themes use lands at 2.82.
-   #b4b2ac puts it at 4.54 there and 7.4 on --panel. #b3b1ab, one step down,
-   measures 4.50 in floating point and 4.49 once the composite is rounded to a
-   hex triple -- which is what a browser actually paints, and what the test
-   measures. Move the scrim and this has to move with it; tests/library.html
-   holds the two together. */
+/* 封面, on the plain ground it has for a book with no cover, and before there is
+   a book at all. With a cover the page takes its colour: see below. */
 :root,
 :root[data-theme="cover"] {
   color-scheme: dark;
@@ -181,51 +168,44 @@
      ones, and are no use here. */
   --knob: var(--muted);
   --edge: rgba(255, 255, 255, .16);
-  --slip: #efeae0;
-  --slip-fg: #1d1c1a;
-  --slip-on: rgba(29, 28, 26, .14);
-  /* Read back by the test rather than written twice. */
-  --scrim: .78;
+  --slip: #284d83;
+  --slip-fg: #f6f1e8;
+  --slip-on: rgba(255, 255, 255, .18);
 }
 
-/* Painted only under 封面, and everywhere that theme is on: the landing page
-   and the reading page both. The image is 24x36, softened once as it is made,
-   and the browser's own upscaling does the rest of the blur -- no filter, no
-   backdrop-filter, under 2KB of data URI, and nothing to revoke afterwards. A 60px blur would have cost a phone real
-   work to arrive at the same picture.
+/* 封面, in the colour the cover of the book you are in has most of. Only the HUE
+   is the cover's: App.theme.hueOf() finds it and tint() puts it on :root. How
+   light and how strong each of these is, is decided here, once for every hue,
+   which is what makes any cover there can be readable: tests/library.html goes
+   round the whole circle. It was a blurred picture of the cover until v1.36.71,
+   and a picture of many colours blurs to grey.
 
-   The reading column cannot opt out of this by painting itself a page: the
-   reader's own shadow stylesheet carries `:host, :host * { background-color:
-   transparent !important }` (reader/nav.js), which is an !important
-   declaration inside a shadow tree and so outranks anything out here --
-   an inline style on the mount loses to it too. That rule is there to strip
-   backgrounds the BOOK supplies; the text sitting straight on the wash is a
-   consequence of it, and the reason --fg has to survive the worst cover
-   anyone can drop in. tests/library.html checks that it does. */
+   The accent stays gold. Taken from the cover as well, it came out muddy.
+
+   A browser that does not know oklch() keeps the plain ground above. */
 #wash { display: none; }
-:root[data-theme="cover"] #wash { display: block; position: fixed; inset: 0; z-index: -2; }
-:root[data-theme="cover"] #wash,
-:root[data-theme="cover"] .ground::before {
-  background-image: var(--wash, none);
-  background-size: cover; background-position: center;
+@supports (color: oklch(0 0 0)) {
+  :root[data-theme="cover"].tinted {
+    --bg: oklch(.215 .045 var(--hue));
+    --muted: oklch(.79 .02 var(--hue));
+    --line: oklch(.43 .045 var(--hue));
+    --panel: oklch(.3 .056 var(--hue));
+    --slip: oklch(.46 .086 var(--hue));
+    /* On the page a warning is lighter than all of it, on a window darker. */
+    --warn: #efc469;
+    --warn-bg: oklch(.2 .035 80);
+    --warn-page: oklch(.42 .035 80);
+    /* Level behind the clock, so that the strip iOS paints there from .cap is
+       the same colour as what comes out from under it. */
+    --top: oklch(.36 .075 var(--hue));
+    --wash: linear-gradient(var(--top) var(--cap), oklch(.27 .06 var(--hue)) 45%, oklch(.19 .0375 var(--hue)));
+  }
+  :root[data-theme="cover"].tinted #wash { display: block; position: fixed; inset: 0; z-index: -2; }
 }
-:root[data-theme="cover"] .ground::before,
-:root[data-theme="cover"] .ground::after { content: ''; position: absolute; }
-:root[data-theme="cover"] #wash::after { content: ''; position: absolute; inset: 0; }
-:root[data-theme="cover"] #wash::after,
-:root[data-theme="cover"] .ground::after {
-  background: var(--bg); opacity: var(--scrim);
-}
-
-/* The one way out of the picture that is not "stop using this theme". It
-   matters more here than it would on the landing page: this is the surface
-   somebody spends an hour on, and the reading column cannot paint itself an
-   opaque page to escape onto -- see the note above. The palette stays, the
-   photograph goes. */
-@media (prefers-reduced-transparency: reduce) {
-  :root[data-theme="cover"] #wash { display: none; }
-  :root[data-theme="cover"] .ground::before { background-image: none; }
-}
+/* The strips over the text are the same page, drawn again in the same place. The
+   text itself has no ground to hide the page behind: reader/nav.js takes away
+   every background a book brings. */
+#wash, .ground::before { background-image: var(--wash, none); }
 
 /* The landing page is one column, and this is how wide it is. The settings
    row, the book list and the fine print share it -- they only read as a
@@ -514,9 +494,9 @@ button:disabled { opacity: .5; cursor: default; }
 
 /* ---- the page, over the text ----
  *
- * The same ground as the page and, under 封面, the same picture in the same
+ * The same ground as the page and, under 封面, the same colours in the same
  * place: drawn at the size of the screen and cut down to the strip, so that
- * nothing has to work out which slice of the picture belongs there. Both stop
+ * nothing has to work out which slice of them belongs there. Both stop
  * short of the spine and its petals.
  *
  * The BOX is only as big as the strip, and that is not tidiness. iOS colours
@@ -528,9 +508,9 @@ button:disabled { opacity: .5; cursor: default; }
   background-color: var(--bg);
   clip-path: inset(0 calc(var(--spine) + 14px) 0 0);
 }
-.ground::before, .ground::after { left: 0; right: 0; height: 100vh; height: 100dvh; }
-.cap { top: 0; height: var(--cap); }
-.cap::before, .cap::after { top: 0; clip-path: inset(0 0 calc(100% - var(--cap)) 0); }
+.ground::before { content: ''; position: absolute; left: 0; right: 0; height: 100vh; height: 100dvh; }
+.cap { top: 0; height: var(--cap); background-color: var(--top, var(--bg)); }
+.cap::before { top: 0; clip-path: inset(0 0 calc(100% - var(--cap)) 0); }
 .fade {
   --above: calc(var(--slip-top) + 36px);
   bottom: 0; height: var(--above);
@@ -538,7 +518,7 @@ button:disabled { opacity: .5; cursor: default; }
   mask-image: linear-gradient(to top, #000 38%, transparent);
   transition: opacity .2s ease;
 }
-.fade::before, .fade::after { bottom: 0; clip-path: inset(calc(100% - var(--above)) 0 0 0); }
+.fade::before { bottom: 0; clip-path: inset(calc(100% - var(--above)) 0 0 0); }
 .slip.tucked ~ .fade { opacity: 0; }
 
 /* ---- the slip ----

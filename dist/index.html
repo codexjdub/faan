@@ -75,10 +75,9 @@
 /* Bare :root is 封面, the default, and 封面 asks for dark controls. Every theme
    on a light ground therefore has to ask for light ones, or it inherits those.
 
-   The slip goes the same way: the theme's one strong colour on a light page,
-   and a pale slip of paper on a dark one, where a bright block at the foot of
-   the screen would be the loudest thing in the room. 深灰's is a cool paper:
-   its accent is blue, and the cream the other two share looked borrowed. */
+   The slip is the theme's one strong colour, on a dark page as on a light one.
+   On the dark ones it was a pale slip of paper until v1.36.71, and the
+   brightest thing on the screen. */
 :root[data-theme="light"],
 :root[data-theme="sepia"],
 :root[data-theme="green"] {
@@ -87,7 +86,6 @@
   --edge: transparent;
   --slip: var(--accent);
   --slip-fg: var(--accent-fg);
-  --slip-on: rgba(255, 255, 255, .18);
 }
 
 :root[data-theme="green"] {
@@ -144,7 +142,7 @@
   --warn: #e0b050;
   --warn-bg: #423c2f;
   --warn-page: #4c483c;
-  --slip: #e4eaf0;
+  --slip: #2b5c84;
 }
 
 :root[data-theme="dark"] {
@@ -158,22 +156,11 @@
   --accent-fg: #171614;
   --warn: #e0b050;
   --warn-bg: #393228;
+  --slip: #833227;
 }
 
-/* 封面. The only theme that is not entirely written here: ui/app.js paints
-   --wash with a 24x36 rendering of the cover you read last. Everything below
-   is the fallback -- what a shelf with no artwork gets, and what every page
-   gets before a book has been opened.
-
-   --muted is lighter here than in the other dark themes, and that is the
-   whole design rather than a detail. The fine print on this page sits ON the
-   image: against the worst case, a white cover bleeding through the scrim,
-   --fg still reads at 8.5 but the #8e8a82 the dark themes use lands at 2.82.
-   #b4b2ac puts it at 4.54 there and 7.4 on --panel. #b3b1ab, one step down,
-   measures 4.50 in floating point and 4.49 once the composite is rounded to a
-   hex triple -- which is what a browser actually paints, and what the test
-   measures. Move the scrim and this has to move with it; tests/library.html
-   holds the two together. */
+/* 封面, on the plain ground it has for a book with no cover, and before there is
+   a book at all. With a cover the page takes its colour: see below. */
 :root,
 :root[data-theme="cover"] {
   color-scheme: dark;
@@ -195,51 +182,44 @@
      ones, and are no use here. */
   --knob: var(--muted);
   --edge: rgba(255, 255, 255, .16);
-  --slip: #efeae0;
-  --slip-fg: #1d1c1a;
-  --slip-on: rgba(29, 28, 26, .14);
-  /* Read back by the test rather than written twice. */
-  --scrim: .78;
+  --slip: #284d83;
+  --slip-fg: #f6f1e8;
+  --slip-on: rgba(255, 255, 255, .18);
 }
 
-/* Painted only under 封面, and everywhere that theme is on: the landing page
-   and the reading page both. The image is 24x36, softened once as it is made,
-   and the browser's own upscaling does the rest of the blur -- no filter, no
-   backdrop-filter, under 2KB of data URI, and nothing to revoke afterwards. A 60px blur would have cost a phone real
-   work to arrive at the same picture.
+/* 封面, in the colour the cover of the book you are in has most of. Only the HUE
+   is the cover's: App.theme.hueOf() finds it and tint() puts it on :root. How
+   light and how strong each of these is, is decided here, once for every hue,
+   which is what makes any cover there can be readable: tests/library.html goes
+   round the whole circle. It was a blurred picture of the cover until v1.36.71,
+   and a picture of many colours blurs to grey.
 
-   The reading column cannot opt out of this by painting itself a page: the
-   reader's own shadow stylesheet carries `:host, :host * { background-color:
-   transparent !important }` (reader/nav.js), which is an !important
-   declaration inside a shadow tree and so outranks anything out here --
-   an inline style on the mount loses to it too. That rule is there to strip
-   backgrounds the BOOK supplies; the text sitting straight on the wash is a
-   consequence of it, and the reason --fg has to survive the worst cover
-   anyone can drop in. tests/library.html checks that it does. */
+   The accent stays gold. Taken from the cover as well, it came out muddy.
+
+   A browser that does not know oklch() keeps the plain ground above. */
 #wash { display: none; }
-:root[data-theme="cover"] #wash { display: block; position: fixed; inset: 0; z-index: -2; }
-:root[data-theme="cover"] #wash,
-:root[data-theme="cover"] .ground::before {
-  background-image: var(--wash, none);
-  background-size: cover; background-position: center;
+@supports (color: oklch(0 0 0)) {
+  :root[data-theme="cover"].tinted {
+    --bg: oklch(.215 .045 var(--hue));
+    --muted: oklch(.79 .02 var(--hue));
+    --line: oklch(.43 .045 var(--hue));
+    --panel: oklch(.3 .056 var(--hue));
+    --slip: oklch(.46 .086 var(--hue));
+    /* On the page a warning is lighter than all of it, on a window darker. */
+    --warn: #efc469;
+    --warn-bg: oklch(.2 .035 80);
+    --warn-page: oklch(.42 .035 80);
+    /* Level behind the clock, so that the strip iOS paints there from .cap is
+       the same colour as what comes out from under it. */
+    --top: oklch(.36 .075 var(--hue));
+    --wash: linear-gradient(var(--top) var(--cap), oklch(.27 .06 var(--hue)) 45%, oklch(.19 .0375 var(--hue)));
+  }
+  :root[data-theme="cover"].tinted #wash { display: block; position: fixed; inset: 0; z-index: -2; }
 }
-:root[data-theme="cover"] .ground::before,
-:root[data-theme="cover"] .ground::after { content: ''; position: absolute; }
-:root[data-theme="cover"] #wash::after { content: ''; position: absolute; inset: 0; }
-:root[data-theme="cover"] #wash::after,
-:root[data-theme="cover"] .ground::after {
-  background: var(--bg); opacity: var(--scrim);
-}
-
-/* The one way out of the picture that is not "stop using this theme". It
-   matters more here than it would on the landing page: this is the surface
-   somebody spends an hour on, and the reading column cannot paint itself an
-   opaque page to escape onto -- see the note above. The palette stays, the
-   photograph goes. */
-@media (prefers-reduced-transparency: reduce) {
-  :root[data-theme="cover"] #wash { display: none; }
-  :root[data-theme="cover"] .ground::before { background-image: none; }
-}
+/* The strips over the text are the same page, drawn again in the same place. The
+   text itself has no ground to hide the page behind: reader/nav.js takes away
+   every background a book brings. */
+#wash, .ground::before { background-image: var(--wash, none); }
 
 /* The landing page is one column, and this is how wide it is. The settings
    row, the book list and the fine print share it -- they only read as a
@@ -528,9 +508,9 @@ button:disabled { opacity: .5; cursor: default; }
 
 /* ---- the page, over the text ----
  *
- * The same ground as the page and, under 封面, the same picture in the same
+ * The same ground as the page and, under 封面, the same colours in the same
  * place: drawn at the size of the screen and cut down to the strip, so that
- * nothing has to work out which slice of the picture belongs there. Both stop
+ * nothing has to work out which slice of them belongs there. Both stop
  * short of the spine and its petals.
  *
  * The BOX is only as big as the strip, and that is not tidiness. iOS colours
@@ -542,9 +522,9 @@ button:disabled { opacity: .5; cursor: default; }
   background-color: var(--bg);
   clip-path: inset(0 calc(var(--spine) + 14px) 0 0);
 }
-.ground::before, .ground::after { left: 0; right: 0; height: 100vh; height: 100dvh; }
-.cap { top: 0; height: var(--cap); }
-.cap::before, .cap::after { top: 0; clip-path: inset(0 0 calc(100% - var(--cap)) 0); }
+.ground::before { content: ''; position: absolute; left: 0; right: 0; height: 100vh; height: 100dvh; }
+.cap { top: 0; height: var(--cap); background-color: var(--top, var(--bg)); }
+.cap::before { top: 0; clip-path: inset(0 0 calc(100% - var(--cap)) 0); }
 .fade {
   --above: calc(var(--slip-top) + 36px);
   bottom: 0; height: var(--above);
@@ -552,7 +532,7 @@ button:disabled { opacity: .5; cursor: default; }
   mask-image: linear-gradient(to top, #000 38%, transparent);
   transition: opacity .2s ease;
 }
-.fade::before, .fade::after { bottom: 0; clip-path: inset(calc(100% - var(--above)) 0 0 0); }
+.fade::before { bottom: 0; clip-path: inset(calc(100% - var(--above)) 0 0 0); }
 .slip.tucked ~ .fade { opacity: 0; }
 
 /* ---- the slip ----
@@ -1359,10 +1339,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
     { id: 'green',  labelKey: 'theme.green'  },
     { id: 'grey',   labelKey: 'theme.grey'   },
     { id: 'dark',   labelKey: 'theme.dark'   },
-    /* The only theme whose colours are not all in the stylesheet: the page
-       takes a wash from the cover of whatever you read last, painted by
-       paintWash() in ui/app.js, behind the reading page as well as the
-       landing. The palette there is what it falls back to with no books. */
+    /* In the colour of the cover of the book you are in: tint(), below. */
     { id: 'cover',  labelKey: 'theme.cover'  }
   ];
 
@@ -1403,6 +1380,59 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
     return document.documentElement.getAttribute('data-theme') || DEFAULT;
   }
 
+  /* ---- the colour of a cover, for 封面 ----
+   *
+   * The hue there is most of, stronger colour counting for more. Greys, near
+   * enough, and what is all but black have none to speak of; a cover with
+   * hardly anything else gets ink blue, or a white one would be a grey page.
+   * Dark yellow is olive drab, so a yellow cover goes to bronze. */
+  var INK = 262, BRONZE = 70;
+  function light(v) { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }
+  function hueOf(px) {
+    var sums = [], coloured = 0, best = 0, hue = INK;
+    for (var n = 0; n < 36; n++) sums.push(0);
+    for (var i = 0; i < px.length; i += 4) {
+      /* sRGB to OKLab, the space oklch() in the stylesheet is written in. */
+      var r = light(px[i]), g = light(px[i + 1]), b = light(px[i + 2]);
+      var l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b);
+      var m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b);
+      var s = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+      var x = 1.9779984951 * l - 2.428592205 * m + .4505937099 * s;
+      var y = .0259040371 * l + .7827717662 * m - .808675766 * s;
+      var strength = Math.sqrt(x * x + y * y);
+      if (strength < .04 || .2104542553 * l + .793617785 * m - .0040720468 * s < .15) continue;
+      coloured++;
+      sums[Math.floor((Math.atan2(y, x) * 180 / Math.PI + 360) / 10) % 36] += strength;
+    }
+    if (coloured < px.length / 4 * .04) return INK;
+    /* Fifty degrees at a time: one colour, lit and in shadow, spreads as far.
+       And the middle of what is in them, not of the fifty. */
+    for (n = 0; n < 36; n++) {
+      var all = 0, lean = 0;
+      for (var k = -2; k <= 2; k++) {
+        var part = sums[(n + k + 36) % 36];
+        all += part; lean += part * k;
+      }
+      if (all > best) { best = all; hue = Math.round((n + lean / all) * 10 + 365) % 360; }
+    }
+    return hue > BRONZE && hue < 115 ? BRONZE : hue;
+  }
+
+  /* On the page, or off it with null. Kept, so that the app opens in it instead
+     of changing to it once the shelf has been read. */
+  var HUE_KEY = 'epub-tc:hue';
+  function tint(hue) {
+    var root = document.documentElement, on = typeof hue === 'number' && isFinite(hue);
+    root.classList.toggle('tinted', on);
+    if (on) root.style.setProperty('--hue', hue); else root.style.removeProperty('--hue');
+    try {
+      if (on) window.localStorage.setItem(HUE_KEY, hue); else window.localStorage.removeItem(HUE_KEY);
+    } catch (e) { /* ignore */ }
+  }
+  function storedHue() {
+    try { return parseFloat(window.localStorage.getItem(HUE_KEY)); } catch (e) { return NaN; }
+  }
+
   App.theme = {
     THEMES: THEMES,
     apply: apply,
@@ -1410,7 +1440,9 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
     current: current,
     isValid: isValid,
     DEFAULT: DEFAULT,
-    init: function () { return apply(stored()); }
+    hueOf: hueOf,
+    tint: tint,
+    init: function () { tint(storedHue()); return apply(stored()); }
   };
 
   App.theme.init();
@@ -1460,7 +1492,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <!-- The same switch as the one in Aa, which cannot be reached before there
            is a book open. -->
       <div class="ends">
-        <p class="hint build">v1.36.70</p>
+        <p class="hint build">v1.36.71</p>
         <button id="langLanding" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
       </div>
@@ -6756,6 +6788,17 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     }).sort(function (a, b) { return (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0); });
   }
 
+  /* A missing or unreadable cover is a book without one. */
+  async function coverOf(book) {
+    if (book.coverPath && book.entries.has(book.coverPath)) {
+      try {
+        var entry = book.entries.get(book.coverPath);
+        return { cover: await App.zip.loadBytes(entry), coverType: entry.mediaType || 'image/jpeg' };
+      } catch (e) { /* none */ }
+    }
+    return { cover: null, coverType: '' };
+  }
+
   async function save(book, bytes, filename) {
     if (!available()) return { saved: false, reason: reason() };
     if (bytes.byteLength > MAX_BYTES) {
@@ -6763,20 +6806,13 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         Math.round(bytes.byteLength / 1048576) + ' MB); it will still open normally.' };
     }
     /* Stored with the book so the shelf can show it without reopening the
-     * archive. A missing or unreadable cover is not worth failing a save. */
-    var cover = null, coverType = '';
-    if (book.coverPath && book.entries.has(book.coverPath)) {
-      try {
-        var ce = book.entries.get(book.coverPath);
-        cover = await App.zip.loadBytes(ce);
-        coverType = ce.mediaType || 'image/jpeg';
-      } catch (e) { cover = null; coverType = ''; }
-    }
+     * archive. */
+    var face = await coverOf(book);
 
     var record = {
       id: idFor(book),
-      cover: cover,
-      coverType: coverType,
+      cover: face.cover,
+      coverType: face.coverType,
       /* The converted title, as the bar, the tab and the export all have it.
          The original's put 东京贫困女子 on the shelf of an app whose whole job is
          to make it 東京貧困女子. Kept again in keepTitle() on every open, so it
@@ -6802,7 +6838,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          carry its missing cover forever, and a missing cover is now DRAWN --
          so the shelf would state, in a frame of its own, that a book with
          artwork has none. Worth one rewrite to correct. */
-      var missingCover = existing && !existing.cover && cover;
+      var missingCover = existing && !existing.cover && face.cover;
       keepTitle(record.id, record.title);
       if (existing && existing.bytes && !missingCover) {
         db.close();
@@ -6849,7 +6885,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
   }
 
   App.library = {
-    available: available, reason: reason, list: list, save: save, load: load,
+    available: available, reason: reason, list: list, save: save, load: load, coverOf: coverOf,
     remove: remove, requestPersistence: requestPersistence,
     idFor: idFor, MAX_BYTES: MAX_BYTES, DB_NAME: DB_NAME
   };
@@ -7567,10 +7603,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* A file added again is not a new book. */
     var fresh = !!(how && how.added) &&
       !(await allBooks()).some(function (b) { return b.id === App.library.idFor(book); });
+    var face = await App.library.coverOf(book);
+    var hue = await hueFor(face.cover, face.coverType);
     if (mine !== loads) return;
     var enter = async function () {
       if (mine !== loads) return;
-      await openBook(book, buffer, filename, fontReport, fresh);
+      await openBook(book, buffer, filename, fontReport, fresh, hue);
       if (how) App.motion.once(el.spine, 'finding');
     };
     if (!how || !how.row) return enter();
@@ -7578,7 +7616,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     return App.motion.open(how.row.querySelector('.cover'), enter);
   }
 
-  async function openBook(book, buffer, filename, fontReport, fresh) {
+  async function openBook(book, buffer, filename, fontReport, fresh, hue) {
     /* Only now, with the new book read and converted, does the one on screen
        close. Closing it first meant a file that failed either step left the
        reader torn down under the old title and contents -- a blank page --
@@ -7726,6 +7764,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       });
     }
 
+    /* With the page it is for, not after it. */
+    tintedBy = App.library.idFor(book);
+    App.theme.tint(hue);
     show(el.landing, false);
     show(el.chrome, true);
     setStatus('');
@@ -7991,85 +8032,36 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     App.motion.shift(rows, function () { el.libraryList.prepend(gap); });
   }
 
-  /* ---- 封面: the picture that comes out of a book -------------------------
-     Everything else about that theme is in the stylesheet. --wash is not: it
-     is the cover of whatever you read last, so the page -- the reading page
-     included -- is tinted by what you are actually reading.
+  /* ---- 封面 ----
 
-     The picture goes through a 24x36 canvas and reaches CSS as a data URI --
-     the browser's own upscaling is the blur. That is about 1.8KB, costs a
-     phone nothing next to a 60px filter, and leaves no object URL behind;
-     releaseCovers() above exists because that last part is easy to get wrong.
-
-     It was going to set --accent from the cover too, so the app's one accent
-     would be the book's own colour. Measured against the only two real covers
-     to hand, that does not work: one is achromatic -- no colour above sat 0.25
-     anywhere in it, at any sampling resolution -- and on the other the most
-     common saturated colour is 6% of the image and muddy, still 6% at 128x192,
-     so it is not a resolution problem. An accent that comes out grey is worse
-     than a chosen one. Clearing still happens first and unconditionally: an
-     inline custom property on :root outranks every theme block in the sheet,
-     so a --wash left behind would paint the next theme's page too. */
-  var washedId = null;
-
-  function clearWash() {
-    document.documentElement.style.removeProperty('--wash');
-    washedId = null;
+     The page in the colour of the book you are in. What is worked out here is
+     one number, the hue, and the stylesheet makes the colours of it. It is
+     kept in step with the book whatever theme is on, so that changing to 封面
+     has nothing to wait for. */
+  async function hueFor(cover, type) {
+    /* byteLength, not truthiness -- the same 0-byte cover the shelf guards
+       against. No cover, or one the browser cannot read, is the plain page. */
+    if (!cover || !cover.byteLength) return null;
+    try {
+      var bmp = await createImageBitmap(new Blob([cover], { type: type || 'image/jpeg' }));
+      var cv = document.createElement('canvas');
+      cv.width = 48; cv.height = 72;
+      var ctx = cv.getContext('2d');
+      ctx.drawImage(bmp, 0, 0, 48, 72);
+      return App.theme.hueOf(ctx.getImageData(0, 0, 48, 72).data);
+    } catch (e) { return null; }
   }
 
-  async function paintWash(books) {
-    if (App.theme.current() !== 'cover') { clearWash(); return; }
-    if (!books) books = await allBooks();
-    /* The book you are in, and only that one: list() is sorted
-       most-recently-opened first, so it is the first record. This used to walk
-       on past a book with no cover to the next one that had one, which washed
-       the pages of a coverless book with some other book's art -- the one
-       thing the theme must not do. No cover is the plain ground.
-       byteLength, not truthiness -- the same 0-byte cover the shelf guards
-       against would otherwise wash the page with nothing. */
-    var book = books[0];
-    if (!book || !book.cover || !book.cover.byteLength) { clearWash(); return; }
-    if (book.id === washedId) return;
-    try {
-      var bmp = await createImageBitmap(
-        new Blob([book.cover], { type: book.coverType || 'image/jpeg' }));
-      var cv = document.createElement('canvas');
-      cv.width = 24; cv.height = 36;
-      var ctx = cv.getContext('2d');
-      ctx.drawImage(bmp, 0, 0, 24, 36);
-      /* Then averaged with its own neighbours, 49 copies each a pixel apart.
-         The browser smooths this up to the whole window by drawing straight
-         lines between pixels, so one dark pixel beside a light one -- a stroke
-         of a large title -- came out as a hard-cornered blob fifty pixels
-         across, sitting behind the text. The nth copy goes on at 1/n, which is
-         a running mean. Six pixels oversize, so no offset uncovers an edge. */
-      var soft = document.createElement('canvas');
-      soft.width = 24; soft.height = 36;
-      var sctx = soft.getContext('2d'), n = 0;
-      for (var dy = -6; dy <= 0; dy++) {
-        for (var dx = -6; dx <= 0; dx++) {
-          sctx.globalAlpha = 1 / ++n;
-          sctx.drawImage(cv, dx, dy, 30, 42);
-        }
-      }
-      var uri = 'url(' + soft.toDataURL('image/jpeg', 0.9) + ')';
-      /* Checked again on the way OUT, not just on the way in. Decoding is
-         asynchronous and the theme can change while it runs, so a paint begun
-         for 封面 can land after you have already left it: clearing first cannot
-         cancel work already in flight, and the property it writes outranks
-         every theme block in the sheet. Reproduced at an 8ms gap. */
-      if (App.theme.current() !== 'cover') { clearWash(); return; }
-      document.documentElement.style.setProperty('--wash', uri);
-      washedId = book.id;
-    } catch (e) {
-      /* A cover the decoder will not take is not worth a broken page -- and
-         is remembered as tried, which clearWash() alone would not do. It nulls
-         washedId, so the one cover that can never work would be the only one
-         re-decoded on every render, for as long as it stayed the book you were
-         in. Leaving the theme clears the memo and allows one more attempt. */
-      clearWash();
-      washedId = book.id;
-    }
+  /* The book you are in, and only that one: the shelf is sorted by when each
+     was last opened, so it is the first. Its colour is on already when it was
+     opened here. */
+  var tintedBy;                 // its id; null for an empty shelf
+  async function tintFromShelf(books) {
+    var book = (books || await allBooks())[0] || null, id = book && book.id;
+    if (id === tintedBy) return;
+    tintedBy = id;
+    var hue = book ? await hueFor(book.cover, book.coverType) : null;
+    if (tintedBy === id) App.theme.tint(hue);     // or another came first
   }
 
   /* The two opening screens. Nothing shows until the shelf has been read, or a
@@ -8083,7 +8075,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     var books = await allBooks();
     if (!books.length) {
       releaseCovers(); show(el.library, false); settleLanding(false);
-      await paintWash([]); return;
+      await tintFromShelf(books); return;
     }
 
     renderRows(books);
@@ -8103,10 +8095,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       size: bytes ? S('library.usage', { size: formatSize(bytes) }) : ''
     }) : App.library.reason();
     show(el.library, true);
+    await tintFromShelf(books);        // before it is seen
     settleLanding(true);
-    /* Handed the list this function already read, rather than reading it
-       again: two IndexedDB round trips to paint one background. */
-    await paintWash(books);
   }
 
   function nameLanding() { document.title = '繁花似錦 — ' + S('app.tagline'); }
@@ -8285,12 +8275,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     function onThemeChange(value) {
       App.theme.apply(value);
       syncTheme();
-      /* Both directions: on to 封面 this paints the wash, and off it strips the
-         inline --wash that would otherwise outrank the theme you just chose.
-         Fire and forget -- nothing below waits on a background, this is a DOM
-         event handler rather than an async function, and paintWash swallows
-         its own decode failures, so there is nothing here to reject. */
-      paintWash();
     }
 
     current.presetId = storedTarget();
@@ -9076,7 +9060,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
              focusOn: function () { return !!api.focusOn && api.focusOn(); },
              setFocus: function (on) { if (api.setFocus) api.setFocus(on); },
              renderLibrary: renderLibrary, showLanding: showLanding,
-             repaintWash: paintWash };
+             tintFromShelf: tintFromShelf };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

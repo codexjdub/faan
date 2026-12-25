@@ -143,6 +143,17 @@
     }).sort(function (a, b) { return (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0); });
   }
 
+  /* A missing or unreadable cover is a book without one. */
+  async function coverOf(book) {
+    if (book.coverPath && book.entries.has(book.coverPath)) {
+      try {
+        var entry = book.entries.get(book.coverPath);
+        return { cover: await App.zip.loadBytes(entry), coverType: entry.mediaType || 'image/jpeg' };
+      } catch (e) { /* none */ }
+    }
+    return { cover: null, coverType: '' };
+  }
+
   async function save(book, bytes, filename) {
     if (!available()) return { saved: false, reason: reason() };
     if (bytes.byteLength > MAX_BYTES) {
@@ -150,20 +161,13 @@
         Math.round(bytes.byteLength / 1048576) + ' MB); it will still open normally.' };
     }
     /* Stored with the book so the shelf can show it without reopening the
-     * archive. A missing or unreadable cover is not worth failing a save. */
-    var cover = null, coverType = '';
-    if (book.coverPath && book.entries.has(book.coverPath)) {
-      try {
-        var ce = book.entries.get(book.coverPath);
-        cover = await App.zip.loadBytes(ce);
-        coverType = ce.mediaType || 'image/jpeg';
-      } catch (e) { cover = null; coverType = ''; }
-    }
+     * archive. */
+    var face = await coverOf(book);
 
     var record = {
       id: idFor(book),
-      cover: cover,
-      coverType: coverType,
+      cover: face.cover,
+      coverType: face.coverType,
       /* The converted title, as the bar, the tab and the export all have it.
          The original's put 东京贫困女子 on the shelf of an app whose whole job is
          to make it 東京貧困女子. Kept again in keepTitle() on every open, so it
@@ -189,7 +193,7 @@
          carry its missing cover forever, and a missing cover is now DRAWN --
          so the shelf would state, in a frame of its own, that a book with
          artwork has none. Worth one rewrite to correct. */
-      var missingCover = existing && !existing.cover && cover;
+      var missingCover = existing && !existing.cover && face.cover;
       keepTitle(record.id, record.title);
       if (existing && existing.bytes && !missingCover) {
         db.close();
@@ -236,7 +240,7 @@
   }
 
   App.library = {
-    available: available, reason: reason, list: list, save: save, load: load,
+    available: available, reason: reason, list: list, save: save, load: load, coverOf: coverOf,
     remove: remove, requestPersistence: requestPersistence,
     idFor: idFor, MAX_BYTES: MAX_BYTES, DB_NAME: DB_NAME
   };
