@@ -661,6 +661,63 @@
       t.eq('and goes back the same way', await moved(), can ? 'closing' : '');
       t.check('to the shelf', onFront(), 'still open');
 
+      /* The smaller ones: a class on the thing itself. Noted as it is put on,
+         since when it comes off is up to a frame this browser may not draw. */
+      var put = [], onIt = new W.MutationObserver(function (list) {
+        list.forEach(function (m) {
+          ['finding', 'dropping', 'stamped', 'back'].forEach(function (c) {
+            if (m.target.classList.contains(c) && !(' ' + m.oldValue + ' ').includes(' ' + c + ' ') &&
+                put[put.length - 1] !== c) put.push(c);
+          });
+        });
+      });
+      onIt.observe(D.body, { subtree: true, attributes: true, attributeOldValue: true,
+                             attributeFilter: ['class'] });
+      var did = function () { return put.splice(0).join(); };
+      var sealOn = function () { return rows()[0].querySelector('.seal'); };
+      /* One too long for the screen, or opening it is reaching the end. */
+      await W.App.ui.loadBuffer(await make('讀完的書', 90, 'urn:uuid:READ', W.JSZip), 'read.epub');
+      await wait(300);
+      await W.App.ui.showLanding(); await moved(); did();
+      t.check('a book not read to the end has no seal', !sealOn(), 'it has');
+      rows()[0].querySelector('.open').click();
+      await moved();
+      t.eq('on the way in, the blossom goes to your place', did(), can ? 'finding' : '');
+      var reading = W.App.ui.current.reader;
+      reading.scrollBy(300); await wait(200);
+      await reading.show(reading.state.index); await wait(200);
+      t.eq('and not again as you read', did(), '');
+      D.getElementById('toggleBookmark').click(); await wait(60);
+      t.eq('a bookmark is let down into its button', did(), can ? 'dropping' : '');
+      D.getElementById('toggleBookmark').click(); await wait(60);
+      t.eq('and taken away without', did(), '');
+
+      reading.scrollToEnd(); await wait(500);
+      t.check('read to the end', reading.state.finished, 'not taken for the end');
+      did();
+      D.getElementById('toShelf').click(); await moved(); await wait(200);
+      t.eq('its seal is stamped once the book is back', did(), can ? 'stamped' : '');
+      t.check('and is there to stay', !!sealOn() &&
+              W.getComputedStyle(sealOn()).visibility === 'visible', 'no seal');
+      /* 第二本書 was scrolled to its end further up. 第一本書 never was. */
+      t.eq('on the books read to the end, and no others', rows().filter(function (r) {
+        return r.querySelector('.seal');
+      }).map(function (r) { return r.querySelector('.name').textContent; }).join(), '讀完的書,第二本書');
+      t.eq('and says so to a screen reader', sealOn().getAttribute('aria-label'),
+           W.App.strings.get('shelf.finished'));
+      var sealAt = sealOn(), onCover = rows()[0].querySelector('.cover').getBoundingClientRect();
+      sealAt.style.transform = 'none'; sealAt.style.animation = 'none';
+      var sealBox = sealAt.getBoundingClientRect();
+      t.eq('in the corner of the cover, not of the space it stands in',
+           [onCover.right - sealBox.right, onCover.bottom - sealBox.bottom].map(Math.round).join(), '8,8');
+      rows()[0].querySelector('.open').click(); await moved(); did();
+      D.getElementById('toShelf').click(); await moved(); await wait(200);
+      t.eq('it is stamped only the once', did(), can ? 'back' : '');
+      onIt.disconnect();
+      await W.App.library.remove(rows()[0].dataset.id);
+      W.App.ui.current.book = W.App.ui.current.buffer = null;
+      await W.App.ui.renderLibrary();
+
       var media = W.matchMedia;
       W.matchMedia = function (q) {
         return /reduced-motion/.test(q) ? { matches: true } : media.call(W, q);

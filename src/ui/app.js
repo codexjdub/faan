@@ -437,7 +437,10 @@
     /* A file added again is not a new book. */
     var fresh = !!(how && how.added) &&
       !(await allBooks()).some(function (b) { return b.id === App.library.idFor(book); });
-    var enter = function () { return openBook(book, buffer, filename, fontReport, fresh); };
+    var enter = async function () {
+      await openBook(book, buffer, filename, fontReport, fresh);
+      if (how) App.motion.once(el.spine, 'finding');
+    };
     if (!how || !how.row) return enter();
     how.row.classList.remove('busy');       // or it is a faded cover that opens
     return App.motion.open(how.row.querySelector('.cover'), enter);
@@ -510,6 +513,7 @@
       var end = reader.finished();
       if (end && !wasEnd && !reader.state.finished) {
         reader.setFinished();
+        justFinished = true;
         App.motion.petals(el.spine.querySelector('.blossom'));
       }
       wasEnd = end;
@@ -731,6 +735,9 @@
       /* byteLength, not truthiness: a zero-length Uint8Array is an object and
          so is truthy, and a 0-byte cover.png in the manifest would take the
          image branch and draw an empty frame. */
+      var face = document.createElement('span');
+      face.className = 'face';
+      pick.appendChild(face);
       if (entry.cover && entry.cover.byteLength !== 0) {
         var img = document.createElement('img');
         img.className = 'cover';
@@ -740,14 +747,15 @@
           new Blob([entry.cover], { type: entry.coverType || 'image/jpeg' }));
         coverUrls.push(url);
         img.src = url;
-        pick.appendChild(img);
+        face.appendChild(img);
       } else {
         /* A book with no cover still occupies the cover's box, or it would
            not stand on the shelf with the others. */
         var blank = document.createElement('span');
         blank.className = 'cover blank cloth-' + clothOf(entry.id);
         blank.setAttribute('aria-hidden', 'true');   /* the title is right beside it */
-        pick.appendChild(blank);
+        face.classList.add('bound');
+        face.appendChild(blank);
       }
 
       var text = document.createElement('span');
@@ -762,6 +770,17 @@
       text.appendChild(name);
       text.appendChild(meta);
       pick.appendChild(text);
+      /* A seal, as readers used to put in a book they had got to the end of.
+         It is a drawing that happens to be of two characters, so it is the same
+         in either language and a screen reader is told what it means. */
+      if (App.reader.isFinished(entry.id)) {
+        var seal = document.createElement('span');
+        seal.className = 'seal';
+        seal.setAttribute('role', 'img');
+        seal.setAttribute('aria-label', S('shelf.finished'));
+        seal.textContent = '讀畢';
+        face.appendChild(seal);
+      }
       pick.addEventListener('click', function () { openStored(entry, row); });
 
       var drop = document.createElement('button');
@@ -927,7 +946,10 @@
    * book you came from, and how one the browser would not store can still be
    * gone back to.
    */
+  var justFinished = false;      // since the shelf was last seen
   async function showLanding() {
+    var stamp = justFinished;
+    justFinished = false;
     /* Drawn first, so the covers do not blink; but not waited for long, since
        a browser may never answer about the shelf. */
     await Promise.race([renderLibrary(),
@@ -946,7 +968,7 @@
     }, function () {
       var row = current.book && rowOfCurrent();
       return row && row.querySelector('.cover');
-    });
+    }, stamp);
   }
 
   function readFile(file) {
@@ -1769,6 +1791,7 @@
       if (!current.reader) return;
       var result = current.reader.toggleBookmark();
       if (!result) return;
+      if (result.added) App.motion.once(el.toggleBookmark, 'dropping');
       setStatus(S(result.added ? 'bookmark.added' : 'bookmark.removed'), 1600);
     });
 

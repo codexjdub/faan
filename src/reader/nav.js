@@ -1427,6 +1427,8 @@
   App.reader = App.reader || {};
   App.reader.create = create;
   App.reader.hashKey = hashKey;
+  /* Read to the end, by the id the shelf knows a book by. */
+  App.reader.isFinished = function (id) { return createStore(id).read().finished === true; };
   App.reader.EDGE_PUSH = EDGE_PUSH;
   App.reader.EDGE_COOLDOWN = EDGE_COOLDOWN;
   App.reader.alignCss = alignCss;

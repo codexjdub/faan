@@ -21,7 +21,9 @@ uploaded, wherever you run it.
   blossom at your place, and one small slip of buttons that slides away as you
   read. It comes back when the mouse nears the bottom, or when you scroll up
 - A few things move, never while you read: a new book turns traditional in front
-  of you, a cover opens into its page. Reduce Motion turns them off
+  of you, a cover opens into its page, and the blossom runs down to your place.
+  Reduce Motion turns them off
+- A book you have read to the end is stamped with a seal, 讀畢, on the shelf
 - Turn pages instead of scrolling, on a phone as much as a desktop: there, tap
   the right to go on and the left to go back, or swipe; the middle and the foot
   call the buttons. And a focus mode that goes fullscreen, which is desktop only

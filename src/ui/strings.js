@@ -175,6 +175,7 @@
     'shelf.ask': ['移除？', 'Remove?'],
     'shelf.askNamed': ['確定移除《{title}》？', 'Really remove {title}?'],
     'shelf.reading': ['閱讀中', 'reading now'],
+    'shelf.finished': ['已讀畢', 'Finished'],
     'shelf.untitled': ['（未命名）', '(untitled)'],
     'library.count': ['這部裝置存了 {n} 本書{size}。書不會離開這部裝置。',
                       '{n} books stored in this browser{size}. They never leave this device.'],

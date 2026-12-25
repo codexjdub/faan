@@ -445,8 +445,10 @@ button:disabled { opacity: .5; cursor: default; }
  * Under the text's own box rather than over it, so that a scrollbar, where a
  * machine shows one, covers the stitches and not the other way about.
  *
- * Deliberately unanimated. A line creeping along the edge of a screen is the
- * universal idiom for "still working", and this is progress through a book. */
+ * Still while you read. A line creeping along the edge of a screen is the
+ * universal idiom for "still working", and this is progress through a book. It
+ * moves once, on the way into a book, to show where you were. */
+@property --read { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
 .spine {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: -1;
   width: var(--spine); pointer-events: none;
@@ -476,6 +478,9 @@ button:disabled { opacity: .5; cursor: default; }
   -webkit-mask: var(--mark) center / 100% no-repeat;
   mask: var(--mark) center / 100% no-repeat;
 }
+/* Down the thread to your place, as the cover is clearing. */
+.spine.finding { animation: finding .6s cubic-bezier(.3, 0, .1, 1) .25s backwards; }
+@keyframes finding { from { --read: 0%; } }
 /* Nothing to measure, so no place to mark. */
 .spine.blank .blossom { display: none; }
 .spine.blank .run::before { height: 189px; }
@@ -689,6 +694,12 @@ button:disabled { opacity: .5; cursor: default; }
 
 #toggleBookmark.active::before {
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 2h12v20l-6-5-6 5z'/%3E%3C/svg%3E");
+}
+/* Let down from the top, a little too far, and settling. */
+#toggleBookmark.dropping::before { animation: dropping .4s ease-out; }
+@keyframes dropping {
+  from { clip-path: inset(0 0 100% 0); transform: translateY(-8px); }
+  65% { clip-path: inset(0); transform: translateY(3px); }
 }
 
 /* Above the contents, and separated from it: the two lists are both "places in
@@ -942,6 +953,9 @@ button.active { color: var(--accent); }
   padding: 0; display: flex; flex-direction: column; align-items: flex-start;
   gap: 8px; flex: 1;
 }
+/* As big as the cover on it, whatever shape that is, so a corner of one is a
+   corner of the other. */
+.library-row .face { position: relative; display: flex; max-width: 100%; }
 /* One fixed height and a width that follows the artwork, rather than a full
    cell width with object-fit inside it. Both put the covers on a common line,
    but only this one makes the element's box the same shape as the picture: with
@@ -963,14 +977,16 @@ button.active { color: var(--accent); }
    and one flower. Pinned to the size of a plausible cover instead of being left
    to fill its cell, which made the books WITHOUT art the widest things on the
    shelf. */
+.library-row .face.bound { width: min(120px, 95%); }
 .library-list .cover.blank {
   /* 120px is the width of a 1.5-ratio cover at this height, and the 95% is
      what stops it becoming the cell. At a 320px viewport -- an SE, or a
      split-screen window -- auto-fill resolves to exactly `120px 120px`, so a
      flat 120 spanned its whole track and the books missing their artwork
      became the widest things on the shelf: the one state the note above says
-     this rule exists to prevent, reached at a real device width. */
-  width: min(120px, 95%);
+     this rule exists to prevent, reached at a real device width. The width is
+     on what holds it, a share of a box that fits its contents being nothing. */
+  width: 100%;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 180' preserveAspectRatio='xMaxYMid slice' fill='none'%3E%3Cpath d='M97 0V180M97 47H120M97 90H120M97 133H120' stroke='%23fff' stroke-opacity='.85' stroke-width='2.4'/%3E%3Cg transform='translate(30 150) scale(1.05)' stroke='%23e6ab8c' stroke-width='3'%3E%3Cpath d='M-7.06 -9.72A7.1 7.1 0 0 1 7.06 -9.72A7.1 7.1 0 0 1 11.43 3.71A7.1 7.1 0 0 1 0.00 12.02A7.1 7.1 0 0 1 -11.43 3.71A7.1 7.1 0 0 1 -7.06 -9.72Z'/%3E%3Ccircle r='3.2'/%3E%3C/g%3E%3C/svg%3E")
               center / 100% 100% no-repeat var(--cloth);
 }
@@ -979,6 +995,20 @@ button.active { color: var(--accent); }
 .cloth-2 { --cloth: #1d5560; }
 .cloth-3 { --cloth: #5d4024; }
 .cloth-4 { --cloth: #40465a; }
+/* 讀畢, in the ink of every seal, at the foot of the cover on the right. The
+   titles of real covers are at the head of them, and the left has the flower. */
+.seal {
+  position: absolute; bottom: 8px; right: 8px; width: 22px; height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  writing-mode: vertical-rl; border-radius: 3px;
+  background: #b23a2c; color: #fbeee4;
+  box-shadow: inset 0 0 0 1px rgba(251, 238, 228, .35);
+  font: 600 14px/1 "Songti TC", "Noto Serif CJK TC", "PMingLiU", serif;
+  letter-spacing: 1px; transform: rotate(-3deg);
+}
+.seal.stamped { animation: stamped .28s cubic-bezier(.3, 0, .2, 1); }
+.seal.back { animation: arrive .2s ease; }
+@keyframes stamped { from { opacity: 0; transform: rotate(-9deg) scale(1.9); } }
 .library-row .text {
   width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 4px;
   flex: 1;

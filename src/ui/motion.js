@@ -79,18 +79,38 @@
   }
 
   /* And back to its place on the shelf, which is only known once the shelf is
-     there: `find` is asked for the cover then. */
-  function close(change, find) {
+     there: `find` is asked for the cover then. The seal on a finished book is
+     not part of the picture that travels, so it waits for that to land, and the
+     first time it is stamped. */
+  function close(change, find, stamp) {
     if (!able()) return Promise.resolve().then(change);
-    var cover = null, to = null;
+    var cover = null, to = null, seal = null;
     return turn('closing', async function () {
       await change();
       cover = find();
       await drawn([cover]);
       to = onScreen(cover);
-      if (to) cover.style.viewTransitionName = 'book';
+      if (!to) return;
+      cover.style.viewTransitionName = 'book';
+      seal = cover.parentNode.querySelector('.seal');
+      if (seal) seal.style.visibility = 'hidden';
     }, function () { if (to) grow(to, true); },
-    function () { if (cover) cover.style.viewTransitionName = ''; });
+    function () {
+      if (cover) cover.style.viewTransitionName = '';
+      if (!seal) return;
+      seal.style.visibility = '';
+      once(seal, stamp ? 'stamped' : 'back');
+    });
+  }
+
+  /* A small movement of one thing that is already where it belongs. `name` is a
+     class on it for as long as that takes; the stylesheet has the rest. */
+  function once(el, name) {
+    if (!able()) return;
+    el.classList.remove(name);
+    void el.offsetWidth;                     // or a second press is still the first
+    el.classList.add(name);
+    el.addEventListener('animationend', function () { el.classList.remove(name); }, { once: true });
   }
 
   /* A picture that has only just been put on the page is an empty box until it
@@ -157,5 +177,6 @@
     });
   }
 
-  App.motion = { able: able, turn: turn, open: open, close: close, remove: remove, petals: petals };
+  App.motion = { able: able, turn: turn, open: open, close: close, remove: remove, petals: petals,
+                 once: once };
 })(window.App = window.App || {});
