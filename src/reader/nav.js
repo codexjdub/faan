@@ -668,13 +668,17 @@
       }
       return solid;
     }
-    function countBlocks() {
-      blockList = [];
+    function blocksIn(page) {
+      var list = [];
       (function walk(root) {
         for (var i = 0; i < root.children.length; i++) {
-          if (layer(root.children[i])) walk(root.children[i]); else blockList.push(root.children[i]);
+          if (layer(root.children[i])) walk(root.children[i]); else list.push(root.children[i]);
         }
-      })(content);
+      })(page);
+      return list;
+    }
+    function countBlocks() {
+      blockList = blocksIn(content);
       layered = blockList.length !== content.children.length;
     }
     function blockAt(anchor) {
@@ -901,6 +905,27 @@
       var span = scroll.contentExtent() - scroll.extent();
       var frac = span > 0 ? Math.min(1, Math.max(0, scroll.top() / span)) : 0;
       return Math.min(1, (cur.start + cur.size * frac) / totalChars);
+    }
+
+    /* Where in the book a bookmark is, on the same scale. Counted out in the text
+     * of its chapter, which is seldom the one on screen. */
+    var places = new WeakMap();
+    function placeOf(kept) {
+      var part = chapterWeights()[kept.chapter];
+      if (!totalChars || !part) return null;
+      if (!places.has(kept)) {
+        var path = spineItems()[kept.chapter].item.path, entry = book.entries.get(path);
+        var page = part.size ? App.parse.parseContentDocument(entry.text, path).doc : null;
+        var body = page && App.parse.tags(page, 'body')[0], before = 0, all = 0;
+        Array.prototype.forEach.call(!body ? [] : kept.anchor['in'] ? blocksIn(body) : body.children,
+          function (block, i) {
+            var size = block.textContent.replace(/\s+/g, '').length;
+            before += i < kept.anchor.index ? size : i === kept.anchor.index ? size * (kept.anchor.fraction || 0) : 0;
+            all += size;
+          });
+        places.set(kept, (part.start + (all ? part.size * before / all : 0)) / totalChars);
+      }
+      return places.get(kept);
     }
 
     /* Which page of how many, for the position line. Read off the scroller
@@ -1731,6 +1756,7 @@
       atChapterStart: atChapterStart,
       bookmarks: function () { return state.bookmarks.slice(); },
       bookmarkAt: bookmarkAt,
+      placeOf: placeOf,
       reached: reached,
       toggleBookmark: toggleBookmark,
       removeBookmark: removeBookmark,

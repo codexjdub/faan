@@ -692,12 +692,15 @@
       t.eq('and not again as you read', did(), '');
       D.getElementById('toggleBookmark').click(); await wait(60);
       t.eq('a bookmark is let down into its button', did(), can ? 'dropping' : '');
-      var ribbon = function () { return W.getComputedStyle(D.getElementById('spine'), '::after'); };
-      t.eq('and a ribbon is laid in at the page', ribbon().content !== 'none' &&
-           ribbon().backgroundColor === W.getComputedStyle(D.querySelector('.blossom')).backgroundColor, true);
+      var flower = function () { return W.getComputedStyle(D.querySelector('.blossom')).maskImage; };
+      var leavesShown = function () { return D.querySelectorAll('.leaf:not(.hidden)').length; };
+      var filled = flower();
+      t.eq('its own leaf is behind the blossom', D.querySelectorAll('.leaf').length + ' ' + leavesShown(), '1 0');
       D.getElementById('toggleBookmark').click(); await wait(60);
       t.eq('and taken away without', did(), '');
-      t.eq('ribbon and all', ribbon().content, 'none');
+      t.check('the blossom is in full colour on that page alone', /svg/.test(filled) && filled !== flower(),
+              filled.slice(0, 60));
+      t.eq('and its leaf goes with it', D.querySelectorAll('.leaf').length, 0);
 
       /* The page itself is stamped, in room it had from the start. */
       var stage = D.getElementById('viewer'), tall = stage.scrollHeight;

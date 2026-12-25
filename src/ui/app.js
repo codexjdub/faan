@@ -335,13 +335,41 @@
       row.appendChild(drop);
       el.bookmarkList.appendChild(row);
     });
+    growLeaves(marks);
+    syncBookmark();
+  }
+
+  /* And on the thread, a leaf at the place of each. */
+  var leaves = [];
+  function growLeaves(marks) {
+    leaves.forEach(function (leaf) { leaf.el.remove(); });
+    leaves = marks.map(function (bm) {
+      return { bookmark: bm, at: current.reader.placeOf(bm), el: document.createElement('i') };
+    }).filter(function (leaf) { return leaf.at !== null; });
+    leaves.forEach(function (leaf) {
+      leaf.el.className = 'leaf';
+      leaf.el.style.top = (leaf.at * 100).toFixed(2) + '%';
+      el.run.appendChild(leaf.el);
+    });
+  }
+  /* None where the blossom is, which covers 13px either way: a leaf is drawn
+     from 8px above its place to 3 below. Before the book is shown the thread
+     has no height. */
+  function partLeaves(here) {
+    if (!leaves.length) return;
+    var read = current.reader.progress(), tall = el.run.clientHeight || window.innerHeight;
+    leaves.forEach(function (leaf) {
+      var below = (leaf.at - read) * tall;
+      show(leaf.el, leaf.bookmark !== here && (below < -16 || below > 21));
+    });
   }
 
   /* Whether the spot on screen is one of them. Asked on every scroll, with the
      progress figure, so the button is right without anyone pressing it. */
   function syncBookmark() {
     if (!el.toggleBookmark) return;
-    var on = !!(current.reader && current.reader.bookmarkAt());
+    var here = current.reader && current.reader.bookmarkAt(), on = !!here;
+    partLeaves(here);
     el.toggleBookmark.classList.toggle('active', on);
     el.spine.classList.toggle('kept', on);
     el.toggleBookmark.setAttribute('aria-pressed', String(on));
@@ -580,7 +608,7 @@
     });
     /* The list changes only when a bookmark does; the BUTTON changes as the
        reader moves, which is why the two are separate. */
-    reader.on('bookmarks', function () { renderBookmarks(); syncBookmark(); });
+    reader.on('bookmarks', renderBookmarks);
     /* Only offered once there is somewhere to go back to: a link has been
        followed, or a place chosen from the contents. A button that is usually
        inert is worse than no button. */
@@ -1059,6 +1087,7 @@
     el.prev = $('prev');
     el.slip = $('slip');
     el.spine = $('spine');
+    el.run = el.spine.querySelector('.run');
     el.back = $('back');
     el.next = $('next');
     el.position = $('position');
@@ -1790,7 +1819,6 @@
       }
       if (current.book) renderReport(current.book, current.fontReport);
       renderBookmarks();
-      syncBookmark();
       if (api.renderPosition) api.renderPosition();
       if (current.reader) current.reader.drawSeal();
       renderLibrary();

@@ -500,13 +500,17 @@ button:disabled { opacity: .5; cursor: default; }
 .spine.blank .run::before { height: 189px; }
 .spine.blank .run::after { top: -11px; }
 
-/* A ribbon laid in at a page you have bookmarked, from the head of the book and
-   so from behind the clock. Between the petals and the edge of the screen, or
-   on the first pages of a book it would lie over the blossom. */
-.spine.kept::after {
-  content: ''; position: absolute; top: 0; left: 14px;
-  width: 13px; height: calc(var(--cap) + 50px); background: var(--accent);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 8px), 0 100%);
+/* A leaf at the place of each bookmark; and on the page of one, the blossom is
+   in full colour. */
+.leaf {
+  position: absolute; z-index: 1; left: 1px; width: 16px; height: 16px; transform: translateY(-62.5%);
+  background: var(--accent);
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-18 -18 36 36'%3E%3Cpath d='M-18 9C-12 -8 2 -13 18 -12C16 4 4 14 -18 9Z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--mark) center / 100% no-repeat;
+  mask: var(--mark) center / 100% no-repeat;
+}
+.spine.kept .blossom {
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-18 -18 36 36'%3E%3Cpath fill-rule='evenodd' stroke='%23000' stroke-width='2.8' d='M-7.06 -9.72A7.1 7.1 0 0 1 7.06 -9.72A7.1 7.1 0 0 1 11.43 3.71A7.1 7.1 0 0 1 0.00 12.02A7.1 7.1 0 0 1 -11.43 3.71A7.1 7.1 0 0 1 -7.06 -9.72ZM0 -4.6A4.6 4.6 0 1 0 0 4.6A4.6 4.6 0 1 0 0 -4.6Z'/%3E%3C/svg%3E");
 }
 
 /* ---- the page, over the text ----
@@ -1229,8 +1233,6 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
   .themes .swatches { width: auto; }
 
   :root { --spine: calc(23px + env(safe-area-inset-right)); }
-  /* What the petals leave of it, on the first pages of a book. */
-  .spine.kept::after { left: 12px; width: 9px; }
 
   /* The DOCUMENT scrolls here, not an inner box. Browsers collapse their own
      chrome in response to the root scroller moving and ignore an overflow

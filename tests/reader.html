@@ -987,9 +987,30 @@
       t.eq('three of them by now', bm.bookmarks().length, 3);
 
       /* Kept with the book, so they are there next time it is opened. */
+      bm.destroy();
       var reopened = App.reader.create(bmHost, longBook);
       await reopened.show(0);
       t.eq('and they come back with the book', reopened.bookmarks().length, 3);
+
+      /* On the scale that progress is on, from any chapter, however old: without
+         `in`, places are counted the way they were at first. */
+      var places = reopened.bookmarks().map(reopened.placeOf);
+      t.check('each has its place in the book, in order', places.length === 3 && places[0] >= 0 &&
+              places[0] < places[1] && places[1] < places[2] && places[2] <= 1, places.join());
+      var astray = [];
+      for (var pc = 0; pc < 2; pc++) {
+        await reopened.show(pc);
+        for (var part = 0; part < 1; part += 0.2) {
+          bmHost.scrollTop = part * (bmHost.scrollHeight - bmHost.clientHeight);
+          var spot = reopened.captureAnchor(), about = reopened.progress();
+          var got = reopened.placeOf({ chapter: pc, anchor: spot });
+          /* The foot of a chapter is a screenful past the last place in it. */
+          var screenful = bmHost.clientHeight / bmHost.scrollHeight;
+          if (!(Math.abs(got - about) <= screenful + 0.02)) astray.push(pc + ':' + part.toFixed(1) + ' ' + got + ' for ' + about);
+        }
+      }
+      t.eq('and it is where the reader is, there', astray.join(', '), '');
+      t.eq('a place in the notes at the back has none', reopened.placeOf({ chapter: 99, anchor: { index: 0 } }), null);
 
       /* In pages a bookmark marks the page it is on, wherever on it the words
          are: one made while scrolling seldom begins a page. */
@@ -1011,7 +1032,6 @@
       reopened.toggleBookmark();
       t.eq('pressing it there takes that one away', reopened.bookmarks().length, 0);
       reopened.destroy();
-      bm.destroy();
       bmHost.remove();
 
 
@@ -1462,6 +1482,8 @@
       t.eq('a chapter inside one <div> takes more than one bookmark', bm.length, 2);
       t.check('each named for its own place', bm.length === 2 && bm[0].label !== bm[1].label,
               JSON.stringify(bm.map(function (b) { return b.label; })));
+      t.check('and each in its own place on the thread', bm.length === 2 && boxed.r.placeOf(bm[0]) < 0.02 &&
+              Math.abs(boxed.r.placeOf(bm[1]) - bm[1].anchor.index / 120) < 0.02, bm.map(boxed.r.placeOf).join());
       var wanted = boxed.r.content.offsetHeight * 0.6;
       boxed.host.scrollTop = 0;
       await boxed.r.goToBookmark({ chapter: 0, path: '', anchor: { index: 0, id: '', fraction: 0.6 } });

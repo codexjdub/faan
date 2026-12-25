@@ -514,13 +514,17 @@ button:disabled { opacity: .5; cursor: default; }
 .spine.blank .run::before { height: 189px; }
 .spine.blank .run::after { top: -11px; }
 
-/* A ribbon laid in at a page you have bookmarked, from the head of the book and
-   so from behind the clock. Between the petals and the edge of the screen, or
-   on the first pages of a book it would lie over the blossom. */
-.spine.kept::after {
-  content: ''; position: absolute; top: 0; left: 14px;
-  width: 13px; height: calc(var(--cap) + 50px); background: var(--accent);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 8px), 0 100%);
+/* A leaf at the place of each bookmark; and on the page of one, the blossom is
+   in full colour. */
+.leaf {
+  position: absolute; z-index: 1; left: 1px; width: 16px; height: 16px; transform: translateY(-62.5%);
+  background: var(--accent);
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-18 -18 36 36'%3E%3Cpath d='M-18 9C-12 -8 2 -13 18 -12C16 4 4 14 -18 9Z'/%3E%3C/svg%3E");
+  -webkit-mask: var(--mark) center / 100% no-repeat;
+  mask: var(--mark) center / 100% no-repeat;
+}
+.spine.kept .blossom {
+  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-18 -18 36 36'%3E%3Cpath fill-rule='evenodd' stroke='%23000' stroke-width='2.8' d='M-7.06 -9.72A7.1 7.1 0 0 1 7.06 -9.72A7.1 7.1 0 0 1 11.43 3.71A7.1 7.1 0 0 1 0.00 12.02A7.1 7.1 0 0 1 -11.43 3.71A7.1 7.1 0 0 1 -7.06 -9.72ZM0 -4.6A4.6 4.6 0 1 0 0 4.6A4.6 4.6 0 1 0 0 -4.6Z'/%3E%3C/svg%3E");
 }
 
 /* ---- the page, over the text ----
@@ -1243,8 +1247,6 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
   .themes .swatches { width: auto; }
 
   :root { --spine: calc(23px + env(safe-area-inset-right)); }
-  /* What the petals leave of it, on the first pages of a book. */
-  .spine.kept::after { left: 12px; width: 9px; }
 
   /* The DOCUMENT scrolls here, not an inner box. Browsers collapse their own
      chrome in response to the root scroller moving and ignore an overflow
@@ -1511,7 +1513,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <!-- The same switch as the one in Aa, which cannot be reached before there
            is a book open. -->
       <div class="ends">
-        <p class="hint build">v1.36.72</p>
+        <p class="hint build">v1.36.73</p>
         <button id="langLanding" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
       </div>
@@ -4308,13 +4310,17 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       }
       return solid;
     }
-    function countBlocks() {
-      blockList = [];
+    function blocksIn(page) {
+      var list = [];
       (function walk(root) {
         for (var i = 0; i < root.children.length; i++) {
-          if (layer(root.children[i])) walk(root.children[i]); else blockList.push(root.children[i]);
+          if (layer(root.children[i])) walk(root.children[i]); else list.push(root.children[i]);
         }
-      })(content);
+      })(page);
+      return list;
+    }
+    function countBlocks() {
+      blockList = blocksIn(content);
       layered = blockList.length !== content.children.length;
     }
     function blockAt(anchor) {
@@ -4541,6 +4547,27 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var span = scroll.contentExtent() - scroll.extent();
       var frac = span > 0 ? Math.min(1, Math.max(0, scroll.top() / span)) : 0;
       return Math.min(1, (cur.start + cur.size * frac) / totalChars);
+    }
+
+    /* Where in the book a bookmark is, on the same scale. Counted out in the text
+     * of its chapter, which is seldom the one on screen. */
+    var places = new WeakMap();
+    function placeOf(kept) {
+      var part = chapterWeights()[kept.chapter];
+      if (!totalChars || !part) return null;
+      if (!places.has(kept)) {
+        var path = spineItems()[kept.chapter].item.path, entry = book.entries.get(path);
+        var page = part.size ? App.parse.parseContentDocument(entry.text, path).doc : null;
+        var body = page && App.parse.tags(page, 'body')[0], before = 0, all = 0;
+        Array.prototype.forEach.call(!body ? [] : kept.anchor['in'] ? blocksIn(body) : body.children,
+          function (block, i) {
+            var size = block.textContent.replace(/\s+/g, '').length;
+            before += i < kept.anchor.index ? size : i === kept.anchor.index ? size * (kept.anchor.fraction || 0) : 0;
+            all += size;
+          });
+        places.set(kept, (part.start + (all ? part.size * before / all : 0)) / totalChars);
+      }
+      return places.get(kept);
     }
 
     /* Which page of how many, for the position line. Read off the scroller
@@ -5371,6 +5398,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       atChapterStart: atChapterStart,
       bookmarks: function () { return state.bookmarks.slice(); },
       bookmarkAt: bookmarkAt,
+      placeOf: placeOf,
       reached: reached,
       toggleBookmark: toggleBookmark,
       removeBookmark: removeBookmark,
@@ -7513,13 +7541,41 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       row.appendChild(drop);
       el.bookmarkList.appendChild(row);
     });
+    growLeaves(marks);
+    syncBookmark();
+  }
+
+  /* And on the thread, a leaf at the place of each. */
+  var leaves = [];
+  function growLeaves(marks) {
+    leaves.forEach(function (leaf) { leaf.el.remove(); });
+    leaves = marks.map(function (bm) {
+      return { bookmark: bm, at: current.reader.placeOf(bm), el: document.createElement('i') };
+    }).filter(function (leaf) { return leaf.at !== null; });
+    leaves.forEach(function (leaf) {
+      leaf.el.className = 'leaf';
+      leaf.el.style.top = (leaf.at * 100).toFixed(2) + '%';
+      el.run.appendChild(leaf.el);
+    });
+  }
+  /* None where the blossom is, which covers 13px either way: a leaf is drawn
+     from 8px above its place to 3 below. Before the book is shown the thread
+     has no height. */
+  function partLeaves(here) {
+    if (!leaves.length) return;
+    var read = current.reader.progress(), tall = el.run.clientHeight || window.innerHeight;
+    leaves.forEach(function (leaf) {
+      var below = (leaf.at - read) * tall;
+      show(leaf.el, leaf.bookmark !== here && (below < -16 || below > 21));
+    });
   }
 
   /* Whether the spot on screen is one of them. Asked on every scroll, with the
      progress figure, so the button is right without anyone pressing it. */
   function syncBookmark() {
     if (!el.toggleBookmark) return;
-    var on = !!(current.reader && current.reader.bookmarkAt());
+    var here = current.reader && current.reader.bookmarkAt(), on = !!here;
+    partLeaves(here);
     el.toggleBookmark.classList.toggle('active', on);
     el.spine.classList.toggle('kept', on);
     el.toggleBookmark.setAttribute('aria-pressed', String(on));
@@ -7758,7 +7814,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     });
     /* The list changes only when a bookmark does; the BUTTON changes as the
        reader moves, which is why the two are separate. */
-    reader.on('bookmarks', function () { renderBookmarks(); syncBookmark(); });
+    reader.on('bookmarks', renderBookmarks);
     /* Only offered once there is somewhere to go back to: a link has been
        followed, or a place chosen from the contents. A button that is usually
        inert is worse than no button. */
@@ -8237,6 +8293,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.prev = $('prev');
     el.slip = $('slip');
     el.spine = $('spine');
+    el.run = el.spine.querySelector('.run');
     el.back = $('back');
     el.next = $('next');
     el.position = $('position');
@@ -8968,7 +9025,6 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       }
       if (current.book) renderReport(current.book, current.fontReport);
       renderBookmarks();
-      syncBookmark();
       if (api.renderPosition) api.renderPosition();
       if (current.reader) current.reader.drawSeal();
       renderLibrary();

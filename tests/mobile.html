@@ -202,7 +202,6 @@
   }
 
   var setPanelOpen;   // bound once the phone frame exists
-  var ribbonRoom;
 
   async function run() {
     try {
@@ -232,16 +231,29 @@
       t.check('beside the spine and not under it', px(mountEl).right <= px(spine).left + 0.5,
               px(mountEl).right + ' over ' + px(spine).left);
 
-      /* The petals reach 11px out from the thread. */
-      ribbonRoom = function (frame) {
-        var s = frame.contentDocument.getElementById('spine'), was = s.className;
-        s.classList.add('kept');
-        var cs = frame.contentWindow.getComputedStyle(s, '::after');
-        var from = parseFloat(cs.left), to = from + parseFloat(cs.width);
-        s.className = was;
-        return from >= 11 && to < px(s).width ? '' : from + ' to ' + to + ' of ' + px(s).width;
-      };
-      t.eq('a bookmark\'s ribbon has room between the flower and the edge', ribbonRoom(phone), '');
+      /* Bookmarks all through the book, and none of them in the petals. */
+      var marked = W.App.ui.current.reader, keptBefore = marked.state.bookmarks;
+      marked.state.bookmarks = [0, 1].map(function (chapter) {
+        return [0, 1, 2, 4, 7, 11].map(function (index) {
+          return { chapter: chapter, path: '', label: '', anchor: { index: index, id: '', fraction: 0 } };
+        });
+      }).reduce(function (a, b) { return a.concat(b); });
+      var spare = { chapter: -1, at: -1, anchor: { index: 0 } };      /* taking it away has the rest drawn */
+      marked.state.bookmarks.push(spare);
+      marked.removeBookmark(spare);
+      var all = [].slice.call(D.querySelectorAll('.leaf'));
+      var out = all.filter(function (leaf) { return !leaf.classList.contains('hidden'); }).map(px);
+      var bloom = px(D.querySelector('.blossom'));
+      t.eq('there is a leaf for each bookmark', all.length, marked.bookmarks().length);
+      t.check('and it is on the thread and on the screen', out.length > 0 && out.every(function (r) {
+        return r.left >= px(spine).left && r.right <= PHONE && r.top >= 0 && r.bottom <= 812;
+      }), JSON.stringify(out[0]));
+      /* As drawn, a leaf is the middle ten of its sixteen. */
+      t.check('and clear of the blossom, which hides those behind it', out.length < all.length &&
+              out.every(function (r) { return r.bottom - 3 <= bloom.top || r.top + 2 >= bloom.bottom; }),
+              out.length + ' of ' + all.length);
+      marked.state.bookmarks = keptBefore.concat([spare]);
+      marked.removeBookmark(spare);
 
       t.check('the slip is a single compact row, clear of both edges',
               px(slip).height <= 70 && px(slip).left >= 0 && px(slip).right <= PHONE,
@@ -856,7 +868,6 @@
       function fCol() { return px(FD.querySelector('.reader-mount')); }
       function offCentre(r) { return Math.abs((r.left + r.right) / 2 - px(fSpine).left / 2); }
 
-      t.eq('the ribbon has room on a desktop too', ribbonRoom(foc), '');
       t.check('the reading settings panel holds the way in',
               !!FD.getElementById('toggleFocus'), 'no focus control in the panel');
       var beforeHeight = px(fViewer).height;
