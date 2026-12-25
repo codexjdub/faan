@@ -1689,19 +1689,35 @@
 
       /* What is longer than the page is wide. */
       var address = 'https://example.com/' + new Array(12).join('a/very/long/address/');
+      /* By the letter, on whichever page it is. How far the text runs is up to
+         the fonts here, and the space a line ends with may hang over the edge. */
+      var offPage = function (id) {
+        var box = broad.r.mount.getBoundingClientRect(), wide = broad.r.mount.clientWidth;
+        var text = document.createTreeWalker(broad.r.content.querySelector('#' + id), NodeFilter.SHOW_TEXT);
+        var g = document.createRange();
+        while (text.nextNode()) {
+          for (var i = 0; i < text.currentNode.data.length; i++) {
+            if (/\s/.test(text.currentNode.data[i])) continue;
+            g.setStart(text.currentNode, i);
+            g.setEnd(text.currentNode, i + 1);
+            var x = g.getBoundingClientRect().right - box.left;
+            if (broad.r.state.paged) x = (x + broad.r.mount.scrollLeft) % broad.r.viewportExtent();
+            if (x > wide + 1) return true;
+          }
+        }
+        return false;
+      };
       for (var how of [{}, { paged: true }]) {
         var broad = await openBook([{ path: 'a.xhtml', data: F.page(
           '<p id="url">见' + address + '</p><pre id="code"><code style="white-space:pre">  ' +
           new Array(30).join('var a = 1; ') + '</code></pre>' +
           '<table style="width:100%"><tr><td id="cell">Publication</td><td>' + F.paras(9) + '</td></tr></table>',
           '<style>pre { white-space: pre }</style>') }], how);
-        var inside = ['url', 'code'].filter(function (id) {
-          var g = document.createRange();
-          g.selectNodeContents(broad.r.content.querySelector('#' + id));
-          var edge = broad.r.mount.getBoundingClientRect().right;
-          return Array.prototype.some.call(g.getClientRects(), function (q) { return q.right > edge + 1; });
-        });
-        t.eq('a long address and a line of code stay on the page' + (how.paged ? ', in pages' : ''), inside.join(), '');
+        for (var size of [1, 1.5]) {
+          await broad.r.setFontScale(size);
+          t.eq('a long address and a line of code stay on the page' + (how.paged ? ', in pages, ' : ', ') + size,
+               ['url', 'code'].filter(offPage).join(), '');
+        }
         t.eq('and the spaces a line begins with are kept',
              getComputedStyle(broad.r.content.querySelector('code')).whiteSpace, 'pre-wrap');
         var cell = document.createRange();
