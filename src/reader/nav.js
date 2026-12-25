@@ -24,19 +24,14 @@
     ':host, :host *:not(.amb-mark) { ' +
     'border-color: color-mix(in srgb, var(--fg) 38%, transparent) !important; }\n' +
     'hr { border: 0 solid; border-top-width: 1px; }\n' +
+    /* A web address, or a line of code, is longer than a phone is wide. In pages
+     * the rest of it was out of reach, and scrolling it took the whole page off
+     * sideways. Not `anywhere`, which lets a table break every word it has. */
+    ':host { overflow-wrap: break-word; }\n' +
+    ':host pre, :host pre * { white-space: pre-wrap !important; }\n' +
     '.amb-mark { border-bottom: 1px dotted currentColor; cursor: pointer; opacity: .95; }\n' +
     '.amb-mark:hover { background-color: rgba(127,127,127,.25) !important; }\n' +
     '.amb-mark[data-overridden="1"] { border-bottom-style: solid; }\n';
-
-  /* The number of a note, and not some other link: [1], ①, 注3 or *, or whatever
-   * the book has raised above the line or says is one. */
-  var NOTE = /^(?:[\[［(（〔【]\s*(?:\d+|[*＊†‡]+|[注註]\s*\d*)\s*[\]］)）〕】]|[①-⑳]|[*＊†‡※]+|[注註]\s*\d*)$/;
-  function isNote(a) {
-    var text = a.textContent.trim(), raised = a.querySelector('sup');
-    return NOTE.test(text) || !!a.closest('sup') ||
-           !!raised && raised.textContent.trim() === text ||
-           /\bnoteref\b/.test(a.getAttribute('epub:type') + ' ' + a.getAttribute('role'));
-  }
 
   /* Reader-mode font override. The book's own embedded faces are usually
    * subset to the simplified glyphs it originally used, so after conversion
@@ -167,7 +162,8 @@
            'isolation: isolate !important; }\n' +
            /* A figure taller than the page would otherwise open a column
               nothing can scroll to the bottom of. */
-           ':host img, :host svg { max-height: 88%; }\n';
+           ':host img, :host svg { max-height: 88%; }\n' +
+           ':host [data-turn] { break-before: column !important; }\n';
   }
 
   function hashKey(book) {
@@ -1007,12 +1003,42 @@
             var current = allItems()[state.index];
             var target = href.charAt(0) === '#' ? current.item.path
               : Z.resolve(Z.dirname(current.item.path), href);
-            goToPath(target, Z.fragmentOf(href), true);
+            if (el.hasAttribute('data-note') && state.listeners.note) {
+              /* Nor is this the press outside a window that puts it away. */
+              ev.stopPropagation();
+              openNote(el, target, Z.fragmentOf(href));
+            } else goToPath(target, Z.fragmentOf(href), true);
           }
           return;
         }
       }
     });
+
+    /* A note is read where its number is, and the page stays where it was. The
+     * document it is in is drawn as the page would be, so that it says the same
+     * as it would there, but is not shown. What is not plainly a note is gone
+     * to, like any link. */
+    async function openNote(link, path, fragment) {
+      var mine = shown, note = null, root = content;
+      var item = allItems().filter(function (s) { return s.item.path === path; })[0];
+      if (item && fragment) {
+        try {
+          if (item !== allItems()[state.index]) {
+            root = (await draw(item)).body;
+            if (state.source === 'converted') applyOverrides(root);
+          }
+          var target = root.querySelector('#' + CSS.escape(fragment));
+          note = target && App.reader.readNote(link, target);
+        } catch (e) { /* gone to instead, which says what is wrong with it */ }
+      }
+      if (!mount.isConnected || mine !== shown) return null;
+      if (!note) return goToPath(path, fragment, true);
+      note.link = link;
+      note.lang = mount.getAttribute('lang') || '';
+      note.font = { family: fontStack(), scale: state.fontScale };
+      emit('note', note);
+      return null;
+    }
 
     function styleFor(chapterCss) {
       return BASE_CSS +
@@ -1023,6 +1049,47 @@
         alignCss(state.align) +
         (state.showMarks ? '' : '.amb-mark { border-bottom: none; }\n') +
         END_CSS + chapterCss;
+    }
+
+    /* In pages, a heading at the foot of one goes over to the next with what it
+     * is the heading of. Safari pays no heed to `break-after`, so the ones that
+     * would be left behind are looked for: first to last, because each that
+     * moves takes everything after it along. */
+    function keepHeadings() {
+      if (!state.paged || !content.querySelector('h1, h2, h3, h4, h5, h6')) return;
+      var things = [], pitch = scroll.extent();
+      var walker = document.createTreeWalker(content, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        var n = walker.currentNode;
+        if (n.nodeType === 3 ? !n.nodeValue.trim() : !/^(img|svg)$/.test(n.localName)) continue;
+        things.push({ node: n, head: (n.nodeType === 3 ? n.parentNode : n).closest('h1, h2, h3, h4, h5, h6') });
+      }
+      /* The page a thing begins on. Null for what is not drawn. */
+      function pageOf(thing) {
+        var from = thing.node;
+        if (from.nodeType === 3) {
+          var at = from.nodeValue.search(/\S/);
+          from = document.createRange();
+          from.setStart(thing.node, at);
+          from.setEnd(thing.node, at + 1);
+        }
+        var rects = from.getClientRects();
+        return rects.length ? Math.floor((rects[0].left + 1 - mount.getBoundingClientRect().left +
+                                          mount.scrollLeft) / pitch) : null;
+      }
+      /* Headings that follow one another are one heading here. */
+      for (var i = 0; i < things.length; i++) {
+        if (!things[i].head) continue;
+        var first = i;
+        while (i + 1 < things.length && things[i + 1].head) i++;
+        var text = things[i + 1], at = pageOf(things[first]);
+        var next = text ? pageOf(text) : null;
+        if (at === null || next === null || next <= at) continue;
+        things[first].head.setAttribute('data-turn', '');
+        /* What it is followed by takes a page of its own, or the book has it
+           where it cannot be moved. */
+        if (pageOf(text) !== pageOf(things[first])) things[first].head.removeAttribute('data-turn');
+      }
     }
 
     /* Room at the foot of the last chapter. In pages it may not fit under the
@@ -1088,6 +1155,15 @@
       ]);
     }
 
+    function draw(item) {
+      return App.reader.renderChapter(
+        book, item.item, resources,
+        { showMarks: state.showMarks, overrides: state.overrides,
+          stripFontFace: true, source: state.source,
+          quotes: hanBook && state.quotes }
+      );
+    }
+
     var PICTURE_MS = 400;
     var shown = 0;            // the latest call is the one that is drawn
     async function show(index, fragment) {
@@ -1101,12 +1177,7 @@
       state.index = index;
       if (!aside()) away = null;
 
-      var rendered = await App.reader.renderChapter(
-        book, items[state.index].item, resources,
-        { showMarks: state.showMarks, overrides: state.overrides,
-          stripFontFace: true, source: state.source,
-          quotes: hanBook && state.quotes }
-      );
+      var rendered = await draw(items[state.index]);
 
       /* The reader can be destroyed across that await -- picking another book
        * from the shelf, dropping a file, or changing the preset all do it while
@@ -1128,11 +1199,12 @@
       var imported = document.importNode(rendered.body, true);
       while (imported.firstChild) content.appendChild(imported.firstChild);
       Array.prototype.forEach.call(content.querySelectorAll('a[href]'), function (a) {
-        if (isNote(a)) a.setAttribute('data-note', '');
+        if (App.reader.isNote(a)) a.setAttribute('data-note', '');
       });
       countBlocks();
 
       if (state.source === 'converted') applyOverrides(content);
+      keepHeadings();
       layFoot();
 
       if (fragment) {

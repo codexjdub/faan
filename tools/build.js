@@ -22,6 +22,7 @@ const SCRIPTS = [
   'src/convert/punct.js',
   'src/reader/render.js',
   'src/reader/fonts.js',
+  'src/reader/notes.js',
   'src/reader/nav.js',
   'src/reader/keys.js',
   'src/export/write.js',
@@ -29,6 +30,7 @@ const SCRIPTS = [
   'src/ui/strings.js',
   'src/ui/library.js',
   'src/ui/motion.js',
+  'src/ui/awake.js',
   'src/ui/app.js'
 ];
 

@@ -56,7 +56,7 @@
       <!-- The same switch as the one in Aa, which cannot be reached before there
            is a book open. -->
       <div class="ends">
-        <p class="hint build">v1.36.68</p>
+        <p class="hint build">v1.36.69</p>
         <button id="langLanding" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
       </div>
@@ -185,6 +185,16 @@
       <div id="reportBody"></div>
     </div>
 
+    <!-- What a note says, over the page its number is on. -->
+    <div id="notePanel" class="window report hidden" tabindex="-1">
+      <div class="report-head">
+        <h2 id="noteTitle"></h2>
+        <button type="button" id="noteClose" class="close"
+                data-i18n-label="note.close" data-i18n-title="note.close">×</button>
+      </div>
+      <div id="noteBody" class="note"></div>
+    </div>
+
     <div id="originalBanner" class="originalBanner hidden" data-i18n="reader.banner">
       正在顯示未轉換的原文，標記與更正暫時隱藏。
     </div>
@@ -213,6 +223,7 @@
 <script src="src/convert/punct.js"></script>
 <script src="src/reader/render.js"></script>
 <script src="src/reader/fonts.js"></script>
+<script src="src/reader/notes.js"></script>
 <script src="src/reader/nav.js"></script>
 <script src="src/reader/keys.js"></script>
 <script src="src/export/write.js"></script>
@@ -220,6 +231,7 @@
 <script src="src/ui/strings.js"></script>
 <script src="src/ui/library.js"></script>
 <script src="src/ui/motion.js"></script>
+<script src="src/ui/awake.js"></script>
 <script src="src/ui/app.js"></script>
 </body>
 </html>

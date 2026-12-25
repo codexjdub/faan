@@ -817,6 +817,14 @@ button:disabled { opacity: .5; cursor: default; }
 .report dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0 0 16px; font-size: 14px; }
 .report dt { color: var(--muted); }
 .report dd { margin: 0; }
+
+/* ---- a note ----
+   In the type the book is read in, and a little under its size, as notes are.
+   A+ and A- are for this as well. */
+.note { font-size: calc(var(--scale, 1) * 16px); line-height: 1.8; overflow-wrap: break-word; }
+.note p { margin: 0; }
+.note p + p { margin-top: 8px; }
+
 .notice { padding: 8px 12px; border-radius: 8px; font-size: 14px; margin-bottom: 8px;
           background: var(--warn-bg); color: var(--warn); }
 /* What to do next, in the ink of the fine print. It was green, which said that
@@ -1452,7 +1460,7 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
       <!-- The same switch as the one in Aa, which cannot be reached before there
            is a book open. -->
       <div class="ends">
-        <p class="hint build">v1.36.68</p>
+        <p class="hint build">v1.36.69</p>
         <button id="langLanding" type="button"
                 data-i18n-title="panel.lang.title" data-i18n="panel.lang">English</button>
       </div>
@@ -1579,6 +1587,16 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
                 data-i18n-label="report.close" data-i18n-title="report.close">×</button>
       </div>
       <div id="reportBody"></div>
+    </div>
+
+    <!-- What a note says, over the page its number is on. -->
+    <div id="notePanel" class="window report hidden" tabindex="-1">
+      <div class="report-head">
+        <h2 id="noteTitle"></h2>
+        <button type="button" id="noteClose" class="close"
+                data-i18n-label="note.close" data-i18n-title="note.close">×</button>
+      </div>
+      <div id="noteBody" class="note"></div>
     </div>
 
     <div id="originalBanner" class="originalBanner hidden" data-i18n="reader.banner">
@@ -3432,6 +3450,142 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 })(window.App = window.App || {});
 
 </script>
+<script>/* src/reader/notes.js */
+/* A book's notes: which of its links is the number of one, and what the note
+ * says, so that it can be read without leaving the page. */
+(function (App) {
+  'use strict';
+
+  /* The number of a note, and not some other link: [1], ①, 注3 or *, or whatever
+   * the book has raised above the line or says is one. */
+  var NUMBER = /^(?:[\[［(（〔【]\s*(?:\d+|[*＊†‡]+|[注註]\s*\d*)\s*[\]］)）〕】]|[①-⑳]|[*＊†‡※]+|[注註]\s*\d*)$/;
+  function isNote(a) {
+    var text = a.textContent.trim(), raised = a.querySelector('sup');
+    return NUMBER.test(text) || !!a.closest('sup') ||
+           !!raised && raised.textContent.trim() === text ||
+           /\bnoteref\b/.test(a.getAttribute('epub:type') + ' ' + a.getAttribute('role'));
+  }
+
+  var BLOCKS = 'p, li, dd, dt, aside, div, section, blockquote, td, th, figure, pre, ' +
+               'h1, h2, h3, h4, h5, h6, body';
+  var LONGEST = 2000;       // characters; past this it is a chapter and not a note
+
+  /* Whether nothing is written in `box` ahead of `el`. */
+  function opens(el, box) {
+    var ahead = el.ownerDocument.createRange();
+    ahead.setStart(box, 0);
+    ahead.setEndBefore(el);
+    return !ahead.toString().trim();
+  }
+
+  /* Whether `el` begins the way a note does, with its number or the way back. */
+  var NUMBERED = /^\s*(?:[\[［(（〔【]\s*(?:\d+|[*＊†‡]+|[注註]\s*\d*)\s*[\]］)）〕】]|[①-⑳]|[*＊†‡※]|[注註]\s*\d|\d+\s*[.．、:：\s])/;
+  function isBody(el) {
+    var link = el.querySelector('a[href*="#"]');
+    return NUMBERED.test(el.textContent) || !!link && opens(link, el);
+  }
+  function bodies(box) {
+    return Array.prototype.filter.call(box.querySelectorAll('p, li, dd, div'), function (el) {
+      return isBody(el) && !el.querySelector('p, li, dd, div');
+    }).length;
+  }
+
+  /* What the note is written in: the whole of its list item, or else its
+   * paragraph. Null where that is not plain, which is the better answer when it
+   * would be only part of the note: a heading, the text itself, or a paragraph
+   * with another like it straight after that is not a note of its own. */
+  function boxOf(target) {
+    var item = target.closest('li, dd, aside');
+    if (item && (item === target || opens(target, item)) && bodies(item) < 2) return item;
+    var box = target.closest(BLOCKS);
+    if (!box || /^(h[1-6]|body|td|th)$/.test(box.localName)) return null;
+    if (box !== target && !opens(target, box)) return null;
+    if (bodies(box) > 1) return null;
+    var after = box.nextElementSibling;
+    if (after && after.localName === box.localName && after.className === box.className &&
+        !isBody(after)) return null;
+    return box;
+  }
+
+  var KEPT = /^(em|i|strong|b|sup|sub|ruby|rt|rp)$/;
+  var SOLID = /^(p|div|li|ul|ol|dl|dd|dt|section|aside|blockquote|pre)$/;
+
+  /* The words, in paragraphs, with their emphasis and none of the book's own
+   * classes, which would meet the app's outside the page. */
+  function pour(from) {
+    var out = document.createDocumentFragment(), p = null;
+    (function walk(node, into) {
+      for (var n = node.firstChild; n; n = n.nextSibling) {
+        if (n.nodeType === 3 || n.nodeType === 4) {
+          if (!into && !p && !n.nodeValue.trim()) continue;
+          if (!into && !p) p = out.appendChild(document.createElement('p'));
+          (into || p).appendChild(document.createTextNode(n.nodeValue));
+        } else if (n.nodeType === 1) {
+          var name = n.localName;
+          if (SOLID.test(name) && !into) { p = null; walk(n, null); p = null; }
+          else if (name === 'br' ? p : KEPT.test(name)) {
+            if (!p) p = out.appendChild(document.createElement('p'));
+            walk(n, (into || p).appendChild(document.createElement(name)));
+          } else walk(n, into);
+        }
+      }
+    })(from, null);
+    return out;
+  }
+
+  /* Take the first `n` characters off. */
+  function cut(root, n) {
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (n > 0 && walker.nextNode()) {
+      var text = walker.currentNode, take = Math.min(n, text.nodeValue.length);
+      text.nodeValue = text.nodeValue.slice(take);
+      n -= take;
+    }
+  }
+
+  var WAY_BACK = /^[\s↩↵⤴⮐↑^←⏎\ufe0e\ufe0f]*$/;
+  /* What stands in front of a note once its number has gone, or in place of it. */
+  function numberAhead(text, label) {
+    var bare = label.replace(/[\[\]［］()（）〔〕【】注註\s]/g, '')
+                    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var m = bare && (
+      new RegExp('^\\s*[\\[［(（〔【]\\s*[注註]?\\s*' + bare + '\\s*[\\]］)）〕】]\\s*[.．、:：]?\\s*').exec(text) ||
+      new RegExp('^\\s*[注註]?\\s*' + bare + (/\d$/.test(bare) ? '\\s*(?:[.．、:：]|\\s)\\s*' : '\\s*')).exec(text));
+    return (m || /^\s*[.．、:：]?\s*/.exec(text))[0].length;
+  }
+
+  /* The note that `link` is the number of, given what it points at: its number
+   * and its words. Null for anything that is not plainly a whole note, and the
+   * link is then followed like any other. */
+  function read(link, target) {
+    /* A number that opens its own paragraph is the note's, and leads back. */
+    var here = link.closest(BLOCKS);
+    if (here && opens(link, here)) return null;
+    var box = boxOf(target);
+    if (!box || box.contains(link)) return null;
+
+    var copy = box.cloneNode(true);
+    Array.prototype.forEach.call(copy.querySelectorAll('a[href]'), function (a) {
+      if (WAY_BACK.test(a.textContent) || isNote(a) && opens(a, copy)) a.remove();
+    });
+    /* These would be missing from the words. */
+    if (copy.querySelector('img, svg, image, table, math, audio, video, h1, h2, h3, h4, h5, h6')) return null;
+
+    var label = link.textContent.trim();
+    if (!NUMBER.test(label) && label.length > 3) label = '';
+    var body = pour(copy);
+    cut(body, numberAhead(body.textContent, label));
+    var length = body.textContent.trim().length;
+    if (!length || length > LONGEST) return null;
+    return { label: label.replace(/[注註]\s*/, '').replace(/^[\[［(（〔【]\s*[\]］)）〕】]$/, ''), body: body };
+  }
+
+  App.reader = App.reader || {};
+  App.reader.isNote = isNote;
+  App.reader.readNote = read;
+})(window.App = window.App || {});
+
+</script>
 <script>/* src/reader/nav.js */
 /* Reader engine: spine state, shadow-root mounting, link interception,
  * reading-position memory, and the tap-to-flip override model. */
@@ -3459,19 +3613,14 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     ':host, :host *:not(.amb-mark) { ' +
     'border-color: color-mix(in srgb, var(--fg) 38%, transparent) !important; }\n' +
     'hr { border: 0 solid; border-top-width: 1px; }\n' +
+    /* A web address, or a line of code, is longer than a phone is wide. In pages
+     * the rest of it was out of reach, and scrolling it took the whole page off
+     * sideways. Not `anywhere`, which lets a table break every word it has. */
+    ':host { overflow-wrap: break-word; }\n' +
+    ':host pre, :host pre * { white-space: pre-wrap !important; }\n' +
     '.amb-mark { border-bottom: 1px dotted currentColor; cursor: pointer; opacity: .95; }\n' +
     '.amb-mark:hover { background-color: rgba(127,127,127,.25) !important; }\n' +
     '.amb-mark[data-overridden="1"] { border-bottom-style: solid; }\n';
-
-  /* The number of a note, and not some other link: [1], ①, 注3 or *, or whatever
-   * the book has raised above the line or says is one. */
-  var NOTE = /^(?:[\[［(（〔【]\s*(?:\d+|[*＊†‡]+|[注註]\s*\d*)\s*[\]］)）〕】]|[①-⑳]|[*＊†‡※]+|[注註]\s*\d*)$/;
-  function isNote(a) {
-    var text = a.textContent.trim(), raised = a.querySelector('sup');
-    return NOTE.test(text) || !!a.closest('sup') ||
-           !!raised && raised.textContent.trim() === text ||
-           /\bnoteref\b/.test(a.getAttribute('epub:type') + ' ' + a.getAttribute('role'));
-  }
 
   /* Reader-mode font override. The book's own embedded faces are usually
    * subset to the simplified glyphs it originally used, so after conversion
@@ -3602,7 +3751,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
            'isolation: isolate !important; }\n' +
            /* A figure taller than the page would otherwise open a column
               nothing can scroll to the bottom of. */
-           ':host img, :host svg { max-height: 88%; }\n';
+           ':host img, :host svg { max-height: 88%; }\n' +
+           ':host [data-turn] { break-before: column !important; }\n';
   }
 
   function hashKey(book) {
@@ -4442,12 +4592,42 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
             var current = allItems()[state.index];
             var target = href.charAt(0) === '#' ? current.item.path
               : Z.resolve(Z.dirname(current.item.path), href);
-            goToPath(target, Z.fragmentOf(href), true);
+            if (el.hasAttribute('data-note') && state.listeners.note) {
+              /* Nor is this the press outside a window that puts it away. */
+              ev.stopPropagation();
+              openNote(el, target, Z.fragmentOf(href));
+            } else goToPath(target, Z.fragmentOf(href), true);
           }
           return;
         }
       }
     });
+
+    /* A note is read where its number is, and the page stays where it was. The
+     * document it is in is drawn as the page would be, so that it says the same
+     * as it would there, but is not shown. What is not plainly a note is gone
+     * to, like any link. */
+    async function openNote(link, path, fragment) {
+      var mine = shown, note = null, root = content;
+      var item = allItems().filter(function (s) { return s.item.path === path; })[0];
+      if (item && fragment) {
+        try {
+          if (item !== allItems()[state.index]) {
+            root = (await draw(item)).body;
+            if (state.source === 'converted') applyOverrides(root);
+          }
+          var target = root.querySelector('#' + CSS.escape(fragment));
+          note = target && App.reader.readNote(link, target);
+        } catch (e) { /* gone to instead, which says what is wrong with it */ }
+      }
+      if (!mount.isConnected || mine !== shown) return null;
+      if (!note) return goToPath(path, fragment, true);
+      note.link = link;
+      note.lang = mount.getAttribute('lang') || '';
+      note.font = { family: fontStack(), scale: state.fontScale };
+      emit('note', note);
+      return null;
+    }
 
     function styleFor(chapterCss) {
       return BASE_CSS +
@@ -4458,6 +4638,47 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
         alignCss(state.align) +
         (state.showMarks ? '' : '.amb-mark { border-bottom: none; }\n') +
         END_CSS + chapterCss;
+    }
+
+    /* In pages, a heading at the foot of one goes over to the next with what it
+     * is the heading of. Safari pays no heed to `break-after`, so the ones that
+     * would be left behind are looked for: first to last, because each that
+     * moves takes everything after it along. */
+    function keepHeadings() {
+      if (!state.paged || !content.querySelector('h1, h2, h3, h4, h5, h6')) return;
+      var things = [], pitch = scroll.extent();
+      var walker = document.createTreeWalker(content, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        var n = walker.currentNode;
+        if (n.nodeType === 3 ? !n.nodeValue.trim() : !/^(img|svg)$/.test(n.localName)) continue;
+        things.push({ node: n, head: (n.nodeType === 3 ? n.parentNode : n).closest('h1, h2, h3, h4, h5, h6') });
+      }
+      /* The page a thing begins on. Null for what is not drawn. */
+      function pageOf(thing) {
+        var from = thing.node;
+        if (from.nodeType === 3) {
+          var at = from.nodeValue.search(/\S/);
+          from = document.createRange();
+          from.setStart(thing.node, at);
+          from.setEnd(thing.node, at + 1);
+        }
+        var rects = from.getClientRects();
+        return rects.length ? Math.floor((rects[0].left + 1 - mount.getBoundingClientRect().left +
+                                          mount.scrollLeft) / pitch) : null;
+      }
+      /* Headings that follow one another are one heading here. */
+      for (var i = 0; i < things.length; i++) {
+        if (!things[i].head) continue;
+        var first = i;
+        while (i + 1 < things.length && things[i + 1].head) i++;
+        var text = things[i + 1], at = pageOf(things[first]);
+        var next = text ? pageOf(text) : null;
+        if (at === null || next === null || next <= at) continue;
+        things[first].head.setAttribute('data-turn', '');
+        /* What it is followed by takes a page of its own, or the book has it
+           where it cannot be moved. */
+        if (pageOf(text) !== pageOf(things[first])) things[first].head.removeAttribute('data-turn');
+      }
     }
 
     /* Room at the foot of the last chapter. In pages it may not fit under the
@@ -4523,6 +4744,15 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       ]);
     }
 
+    function draw(item) {
+      return App.reader.renderChapter(
+        book, item.item, resources,
+        { showMarks: state.showMarks, overrides: state.overrides,
+          stripFontFace: true, source: state.source,
+          quotes: hanBook && state.quotes }
+      );
+    }
+
     var PICTURE_MS = 400;
     var shown = 0;            // the latest call is the one that is drawn
     async function show(index, fragment) {
@@ -4536,12 +4766,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       state.index = index;
       if (!aside()) away = null;
 
-      var rendered = await App.reader.renderChapter(
-        book, items[state.index].item, resources,
-        { showMarks: state.showMarks, overrides: state.overrides,
-          stripFontFace: true, source: state.source,
-          quotes: hanBook && state.quotes }
-      );
+      var rendered = await draw(items[state.index]);
 
       /* The reader can be destroyed across that await -- picking another book
        * from the shelf, dropping a file, or changing the preset all do it while
@@ -4563,11 +4788,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var imported = document.importNode(rendered.body, true);
       while (imported.firstChild) content.appendChild(imported.firstChild);
       Array.prototype.forEach.call(content.querySelectorAll('a[href]'), function (a) {
-        if (isNote(a)) a.setAttribute('data-note', '');
+        if (App.reader.isNote(a)) a.setAttribute('data-note', '');
       });
       countBlocks();
 
       if (state.source === 'converted') applyOverrides(content);
+      keepHeadings();
       layFoot();
 
       if (fragment) {
@@ -6050,6 +6276,8 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* A bookmark on a block with no text of its own -- a picture, or a page
        break. Rare, but a blank row in the list is unreadable. */
     'bookmark.unlabelled': ['（沒有文字）', '(no text)'],
+    'note.title': ['註', 'Note'],
+    'note.close': ['關閉註釋', 'Close note'],
     'report.title': ['轉換報告', 'Conversion report'],
     'report.close': ['關閉報告', 'Close report'],
     'report.target': ['轉換目標', 'Target'],
@@ -6789,6 +7017,58 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
 })(window.App = window.App || {});
 
 </script>
+<script>/* src/ui/awake.js */
+/* The screen, kept on while a book is being read. A page takes longer to read
+ * than a phone waits for a touch before it goes dark.
+ *
+ * Only for so long after the last touch: a phone put down with a book open is
+ * to go to sleep like any other. Where the browser cannot do this, or will not
+ * (a low battery is one reason), nothing is different from before. */
+(function (App) {
+  'use strict';
+
+  var api = { REST: 5 * 60 * 1000 };
+  var reading = function () { return false; };
+  var lock = null, asking = false, timer = null;
+
+  function rest() {
+    clearTimeout(timer);
+    timer = null;
+    if (lock) lock.release().catch(function () { /* already gone */ });
+    lock = null;
+  }
+
+  /* Someone is here. Asked for again at each touch if there is no lock, since
+     the system takes it back whenever the app is left, and Safari gives one
+     only in answer to a touch. */
+  function stir() {
+    if (!navigator.wakeLock || document.hidden || !reading()) return;
+    clearTimeout(timer);
+    timer = setTimeout(rest, api.REST);
+    if (lock || asking) return;
+    asking = true;
+    navigator.wakeLock.request('screen').then(function (got) {
+      asking = false;
+      /* The book was closed while it was being asked for. */
+      if (!timer || !reading()) { got.release().catch(function () {}); return; }
+      lock = got;
+      got.addEventListener('release', function () { if (lock === got) lock = null; });
+    }, function () { asking = false; });
+  }
+
+  api.start = function (isReading) {
+    reading = isReading;
+    ['touchend', 'click', 'keydown', 'wheel'].forEach(function (name) {
+      window.addEventListener(name, stir, { capture: true, passive: true });
+    });
+    document.addEventListener('visibilitychange', stir);
+  };
+  api.stir = stir;
+  api.rest = rest;
+  App.awake = api;
+})(window.App = window.App || {});
+
+</script>
 <script>/* src/ui/app.js */
 /* Application shell: drop a book in, read it converted, export if wanted. */
 (function (App) {
@@ -7349,6 +7629,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
          tap, and turning into a chapter is neither. */
       if (api.tuckSlip && isNarrowScreen() && !reader.state.paged) api.tuckSlip(false);
       if (api.pageTurned) api.pageTurned();
+      if (api.closeNote) api.closeNote();
       /* Where the render LEFT the page, not zero. The position has already been
          put back by the time this fires, but its scroll event has not arrived
          yet -- and measured against zero that event reads as the reader having
@@ -7370,6 +7651,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* Only offered once a link has actually been followed -- a button that is
        usually inert is worse than no button. */
     reader.on('trail', function (e) { el.back.hidden = e.depth === 0; });
+    reader.on('note', function (e) { api.openNote(e); });
     reader.on('external', function (e) {
       setStatus(S('status.external', { href: e.href }), NOTE_MS);
     });
@@ -7420,6 +7702,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     syncSource();
     if (api.syncPaged) api.syncPaged();
     if (api.slipOnOpen) api.slipOnOpen();
+    App.awake.stir();
     if (fresh && converts) showTurning(reader);
   }
 
@@ -7811,6 +8094,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       if (!current.reader) return;
       current.reader.destroy();
       current.reader = null;
+      App.awake.rest();
       setStatus('');
       show(el.chrome, false);
       show(el.landing, true);
@@ -7895,6 +8179,9 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     el.docBtn = $('docBtn');
     el.reportPanel = $('reportPanel');
     el.reportBody = $('reportBody');
+    el.notePanel = $('notePanel');
+    el.noteTitle = $('noteTitle');
+    el.noteBody = $('noteBody');
     el.swatches = Array.prototype.slice.call(document.querySelectorAll('.swatches'));
     el.toggleSource = $('toggleSource');
     el.toggleVim = $('toggleVim');
@@ -8020,38 +8307,69 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
     /* An iPhone shows nothing as pressed until something listens for a touch. */
     el.libraryList.addEventListener('touchstart', function () {}, { passive: true });
 
+    App.awake.start(function () { return !!current.reader; });
     renderLibrary();
     /* Should the browser never answer about the shelf, the page still opens. */
     setTimeout(function () { el.landing.classList.remove('pending'); }, 1500);
 
-    /* Four windows in one place, so they share the rules: one open at a time,
+    /* Five windows in one place, so they share the rules: one open at a time,
        any outside click closes them, and a click inside keeps them open. Two
-       of the buttons are inside another window, which closes as theirs opens. */
+       of the buttons are inside another window, which closes as theirs opens.
+       A note has no button: it is opened by its number, in the text. */
+    var noteWindow = { btn: null, panel: el.notePanel, link: null, tucked: false };
     var dropdowns = [
       { btn: el.toggleContents, panel: el.contents, onOpen: function () { revealCurrentInToc('center'); } },
       { btn: el.aaBtn, panel: el.aaPanel },
       { btn: el.docBtn, panel: el.docPanel },
-      { btn: el.toggleReport, panel: el.reportPanel }
+      { btn: el.toggleReport, panel: el.reportPanel },
+      noteWindow
     ];
 
     function setDropdown(entry, open) {
       entry.panel.classList.toggle('hidden', !open);
-      entry.btn.classList.toggle('active', open);
-      entry.btn.setAttribute('aria-expanded', String(open));
+      if (entry.btn) {
+        entry.btn.classList.toggle('active', open);
+        entry.btn.setAttribute('aria-expanded', String(open));
+      }
       if (open && entry.onOpen) entry.onOpen();
     }
 
     function closeDropdowns(except) {
+      var note = openDropdown() === noteWindow;
       dropdowns.forEach(function (d) { if (d !== except) setDropdown(d, false); });
-      if (focusMode.on && !nearEdge) tuckSlip(true);
+      /* A note gives the page back as it was. */
+      if (focusMode.on && !nearEdge || note && noteWindow.tucked) tuckSlip(true);
     }
     api.closeWindows = function () { closeDropdowns(null); };
+    /* The page it belongs to has gone, and the slip answers to the new one. */
+    api.closeNote = function () {
+      noteWindow.tucked = false;
+      if (openDropdown() === noteWindow) closeDropdowns(null);
+    };
+    api.openNote = function (note) {
+      closeDropdowns(null);
+      el.noteTitle.textContent = (S('note.title') + ' ' + note.label).trim();
+      el.noteBody.textContent = '';
+      el.noteBody.appendChild(note.body);
+      el.noteBody.lang = note.lang;
+      el.noteBody.style.fontFamily = note.font.family;
+      el.noteBody.style.setProperty('--scale', note.font.scale);
+      noteWindow.link = note.link;
+      noteWindow.tucked = el.slip.classList.contains('tucked');
+      setDropdown(noteWindow, true);
+      tuckSlip(false);
+      el.notePanel.scrollTop = 0;
+      el.notePanel.focus({ preventScroll: true });
+    };
+    $('noteClose').addEventListener('click', function () { closeDropdowns(null); });
 
     function openDropdown() {
       return dropdowns.filter(function (d) { return !d.panel.classList.contains('hidden'); })[0];
     }
 
     dropdowns.forEach(function (entry) {
+      entry.panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
+      if (!entry.btn) return;
       entry.btn.addEventListener('click', function (ev) {
         ev.stopPropagation();
         var open = entry.panel.classList.contains('hidden');
@@ -8064,9 +8382,12 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
            keyboard would have been left standing on it. */
         if (open && !el.slip.contains(entry.btn)) entry.panel.focus({ preventScroll: true });
       });
-      entry.panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
     });
-    document.addEventListener('click', function () { closeDropdowns(null); });
+    document.addEventListener('click', function (ev) {
+      /* The slip is in use, and stays. */
+      if (el.slip.contains(ev.target)) noteWindow.tucked = false;
+      closeDropdowns(null);
+    });
     $('toShelf').addEventListener('click', function () {
       closeDropdowns(null);
       showLanding();
@@ -8396,6 +8717,7 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       /* Steeper than 45 degrees it was a drag down the page. */
       if (from.edge || Math.abs(dy) > Math.abs(dx)) return;
       if (Math.abs(dx) < (isNarrow() ? TAP_SLIDE : SWIPE_MIN)) return;
+      api.closeNote();
       if (dx < 0) current.reader.nextPage(); else current.reader.prevPage();
       if (!focusMode.on) tuckSlip(true);
     });
@@ -8696,10 +9018,11 @@ var opentype=(()=>{var bn=Object.defineProperty;var ho=Object.getOwnPropertyDesc
       var from = openDropdown();
       if (from) {
         /* Back to the button on the slip that leads there, if the keyboard was
-           in the window that is closing. */
+           in the window that is closing, or to the number of the note. */
         var inside = from.panel.contains(document.activeElement);
         closeDropdowns(null);
-        if (inside) (el.slip.contains(from.btn) ? from.btn : el.toggleContents).focus();
+        if (inside && from === noteWindow) from.link.focus({ preventScroll: true });
+        else if (inside) (el.slip.contains(from.btn) ? from.btn : el.toggleContents).focus();
         return;
       }
       if (focusMode.on) setFocus(false);

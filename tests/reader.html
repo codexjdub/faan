@@ -32,6 +32,7 @@
 <script src="../src/convert/punct.js"></script>
 <script src="../src/reader/render.js"></script>
 <script src="../src/reader/fonts.js"></script>
+<script src="../src/reader/notes.js"></script>
 <script src="../src/reader/nav.js"></script>
 <script src="../src/reader/keys.js"></script>
 <script src="../src/ui/theme.js"></script>
@@ -1599,6 +1600,114 @@
       t.eq('and the lines of the book are seen on the page, and are not as loud as its text', offLine.join(', '), '');
       var ruled = getComputedStyle(L('rule'));
       t.eq('a rule the book says nothing of is one line', ruled.borderTopStyle + ruled.borderBottomWidth, 'solid0px');
+
+      /* A note, read where its number is. In the ways that books write them, and
+         then what is not plainly one whole note, which is gone to instead. */
+      var ref = function (id, to, text) {
+        return '<p>正文<a id="' + id + '" href="' + to + '">' + text + '</a>继续。</p>';
+      };
+      var dotted = '<img src="i.png" alt=""/>';
+      var noted = await openBook([
+        { path: 't.xhtml', data: F.page('<h2>第一章</h2>' +
+          '<p>甲<sup><a id="item" href="n.xhtml#a1">1</a></sup>文</p>' +
+          '<p>乙<a id="picture" epub:type="noteref" href="#d1">' + dotted + '</a>文</p>' +
+          ref('circle', 'n.xhtml#a3', '①') + ref('word', 'n.xhtml#a4', '[注4]') + ref('div', 'n.xhtml#a5', '[5]') +
+          ref('star', 'n.xhtml#a7', '*') + '<p>寅<sup><a id="year" href="n.xhtml#a13">1</a></sup>文</p>' +
+          ref('twoParas', 'n.xhtml#a6', '[6]') + ref('hasPicture', 'n.xhtml#a8', '[8]') +
+          '<p class="solo" id="whole">整段正文</p>' + ref('heading', 'n.xhtml#a10', '[10]') + ref('nowhere', 'n.xhtml#none', '[9]') +
+          '<aside epub:type="footnote" id="d1"><ol><li><a href="#picture">' + dotted + '</a>头发。</li></ol></aside>') },
+        { path: 'n.xhtml', data: F.page('<h2>注释</h2>' +
+          '<ol><li id="a1"><p>一<em>二</em></p><p>三</p><p><a href="t.xhtml#item">↩</a></p></li></ol>' +
+          '<p><a id="a3" href="t.xhtml#circle">①</a>圆圈</p><p id="a4">[注4] 括号</p><div id="a5">[5]一段</div>' +
+          '<p><a id="a6" href="t.xhtml#twoParas">[6]</a>第一段</p><p>第二段</p>' +
+          '<p id="a7">* 星号</p><p id="a8">[8]有图' + dotted + '</p>' +
+          '<p><a id="a11" href="t.xhtml#whole">[11]</a>回到一段</p>' +
+          '<h3 id="a10">标题</h3><p class="z" id="a13">1984年</p>') },
+        { path: 'i.png', type: 'image/png', data: dot }]);
+      var note = null;
+      noted.r.on('note', function (n) { note = n; });
+      var callUp = async function (id) {
+        if (noted.r.state.index !== 0) await noted.r.show(0);
+        note = null;
+        noted.r.content.querySelector('#' + id).click();
+        for (var i = 0; i < 100 && !note && noted.r.state.index === 0; i++) await wait(10);
+        if (!note) return 'went to ' + noted.r.state.index;
+        var ps = Array.prototype.map.call(note.body.children, function (p) { return p.innerHTML; });
+        return note.label + '|' + ps.join('/');
+      };
+      var says = { item: '1|一<em>二</em>/三', picture: '|頭髮。', circle: '①|圓圈', word: '[4]|括號',
+                   div: '[5]|一段', star: '*|星號', year: '1|1984年', twoParas: 'went to 1',
+                   hasPicture: 'went to 1', heading: 'went to 1', nowhere: 'went to 1' };
+      for (var kind in says) t.eq('a note opens, or is gone to: ' + kind, await callUp(kind), says[kind]);
+      for (var lead of ['a3', 'a11']) {
+        await noted.r.show(1);
+        noted.r.content.querySelector('#' + lead).click();
+        await wait(150);
+        t.eq('the number in front of a note leads back to the text, ' + lead, noted.r.state.index, 0);
+      }
+
+      /* A heading at the foot of a page, wherever on it the foot falls. The
+         spacer is what brings it there, whatever the fonts are here. */
+      var fall = [];
+      for (var h = 90; h <= 310; h += 10) fall.push(h);
+      var spaced = function (rest) {
+        return fall.map(function (h, i) {
+          return { path: 'h' + i + '.xhtml', data: F.page(
+            '<div style="height:' + h + 'px">前</div>' + rest + F.paras(6)) };
+        });
+      };
+      var pageIn = function (r, node) {
+        var g = document.createRange();
+        g.selectNodeContents(node);
+        var box = r.mount.getBoundingClientRect();
+        return Math.floor((g.getClientRects()[0].left + 1 - box.left + r.mount.scrollLeft) / r.viewportExtent());
+      };
+      var apart = async function (rest, opts) {
+        var b = await openBook(spaced(rest), opts), out = { left: [], sent: 0, blank: 0 };
+        for (var i = 0; i < fall.length; i++) {
+          await b.r.show(i);
+          var heads = b.r.content.querySelectorAll('h2, h3'), text = b.r.content.querySelector('p');
+          if (!b.r.state.paged) { out.sent += b.r.content.querySelectorAll('[data-turn]').length; continue; }
+          if (pageIn(b.r, heads[0]) !== pageIn(b.r, text)) out.left.push(fall[i]);
+          if (b.r.content.querySelector('[data-turn]')) out.sent++;
+          if (pageIn(b.r, heads[0]) > 1) out.blank++;
+        }
+        return out;
+      };
+      var alone = await apart('<h2>第二節</h2>', { paged: true });
+      t.eq('a heading is on the page its text begins on', alone.left.join(), '');
+      t.check('and was at the foot of one before it, some of the time', alone.sent > 0, 'never');
+      t.eq('without a blank page for it', alone.blank, 0);
+      var pair = await apart('<h2>第二章</h2><h3>第一節</h3>', { paged: true });
+      t.eq('two headings together stay together', pair.left.join(), '');
+      var full = await openBook(spaced('<h2>圖</h2><p><svg xmlns="http://www.w3.org/2000/svg" ' +
+        'width="300" height="2000"><rect width="300" height="2000"/></svg></p>').slice(1, 2), { paged: true });
+      t.eq('a heading does not take a page of its own to be nearer a picture that needs one',
+           [pageIn(full.r, full.r.content.querySelector('h2')),
+            full.r.content.querySelectorAll('[data-turn]').length].join(), '0,0');
+      t.eq('scrolling has no pages, and moves none', (await apart('<h2>第二節</h2>', {})).sent, 0);
+
+      /* What is longer than the page is wide. */
+      var address = 'https://example.com/' + new Array(12).join('a/very/long/address/');
+      for (var how of [{}, { paged: true }]) {
+        var broad = await openBook([{ path: 'a.xhtml', data: F.page(
+          '<p id="url">见' + address + '</p><pre id="code"><code style="white-space:pre">  ' +
+          new Array(30).join('var a = 1; ') + '</code></pre>' +
+          '<table style="width:100%"><tr><td id="cell">Publication</td><td>' + F.paras(9) + '</td></tr></table>',
+          '<style>pre { white-space: pre }</style>') }], how);
+        var inside = ['url', 'code'].filter(function (id) {
+          var g = document.createRange();
+          g.selectNodeContents(broad.r.content.querySelector('#' + id));
+          var edge = broad.r.mount.getBoundingClientRect().right;
+          return Array.prototype.some.call(g.getClientRects(), function (q) { return q.right > edge + 1; });
+        });
+        t.eq('a long address and a line of code stay on the page' + (how.paged ? ', in pages' : ''), inside.join(), '');
+        t.eq('and the spaces a line begins with are kept',
+             getComputedStyle(broad.r.content.querySelector('code')).whiteSpace, 'pre-wrap');
+        var cell = document.createRange();
+        cell.selectNodeContents(broad.r.content.querySelector('#cell'));
+        t.eq('while a table breaks no word that fits', cell.getClientRects().length, 1);
+      }
 
       /* A page that is a picture, and one that is not there. */
       var odd = await openBook([

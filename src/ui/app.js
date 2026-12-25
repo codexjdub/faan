@@ -557,6 +557,7 @@
          tap, and turning into a chapter is neither. */
       if (api.tuckSlip && isNarrowScreen() && !reader.state.paged) api.tuckSlip(false);
       if (api.pageTurned) api.pageTurned();
+      if (api.closeNote) api.closeNote();
       /* Where the render LEFT the page, not zero. The position has already been
          put back by the time this fires, but its scroll event has not arrived
          yet -- and measured against zero that event reads as the reader having
@@ -578,6 +579,7 @@
     /* Only offered once a link has actually been followed -- a button that is
        usually inert is worse than no button. */
     reader.on('trail', function (e) { el.back.hidden = e.depth === 0; });
+    reader.on('note', function (e) { api.openNote(e); });
     reader.on('external', function (e) {
       setStatus(S('status.external', { href: e.href }), NOTE_MS);
     });
@@ -628,6 +630,7 @@
     syncSource();
     if (api.syncPaged) api.syncPaged();
     if (api.slipOnOpen) api.slipOnOpen();
+    App.awake.stir();
     if (fresh && converts) showTurning(reader);
   }
 
@@ -1019,6 +1022,7 @@
       if (!current.reader) return;
       current.reader.destroy();
       current.reader = null;
+      App.awake.rest();
       setStatus('');
       show(el.chrome, false);
       show(el.landing, true);
@@ -1103,6 +1107,9 @@
     el.docBtn = $('docBtn');
     el.reportPanel = $('reportPanel');
     el.reportBody = $('reportBody');
+    el.notePanel = $('notePanel');
+    el.noteTitle = $('noteTitle');
+    el.noteBody = $('noteBody');
     el.swatches = Array.prototype.slice.call(document.querySelectorAll('.swatches'));
     el.toggleSource = $('toggleSource');
     el.toggleVim = $('toggleVim');
@@ -1228,38 +1235,69 @@
     /* An iPhone shows nothing as pressed until something listens for a touch. */
     el.libraryList.addEventListener('touchstart', function () {}, { passive: true });
 
+    App.awake.start(function () { return !!current.reader; });
     renderLibrary();
     /* Should the browser never answer about the shelf, the page still opens. */
     setTimeout(function () { el.landing.classList.remove('pending'); }, 1500);
 
-    /* Four windows in one place, so they share the rules: one open at a time,
+    /* Five windows in one place, so they share the rules: one open at a time,
        any outside click closes them, and a click inside keeps them open. Two
-       of the buttons are inside another window, which closes as theirs opens. */
+       of the buttons are inside another window, which closes as theirs opens.
+       A note has no button: it is opened by its number, in the text. */
+    var noteWindow = { btn: null, panel: el.notePanel, link: null, tucked: false };
     var dropdowns = [
       { btn: el.toggleContents, panel: el.contents, onOpen: function () { revealCurrentInToc('center'); } },
       { btn: el.aaBtn, panel: el.aaPanel },
       { btn: el.docBtn, panel: el.docPanel },
-      { btn: el.toggleReport, panel: el.reportPanel }
+      { btn: el.toggleReport, panel: el.reportPanel },
+      noteWindow
     ];
 
     function setDropdown(entry, open) {
       entry.panel.classList.toggle('hidden', !open);
-      entry.btn.classList.toggle('active', open);
-      entry.btn.setAttribute('aria-expanded', String(open));
+      if (entry.btn) {
+        entry.btn.classList.toggle('active', open);
+        entry.btn.setAttribute('aria-expanded', String(open));
+      }
       if (open && entry.onOpen) entry.onOpen();
     }
 
     function closeDropdowns(except) {
+      var note = openDropdown() === noteWindow;
       dropdowns.forEach(function (d) { if (d !== except) setDropdown(d, false); });
-      if (focusMode.on && !nearEdge) tuckSlip(true);
+      /* A note gives the page back as it was. */
+      if (focusMode.on && !nearEdge || note && noteWindow.tucked) tuckSlip(true);
     }
     api.closeWindows = function () { closeDropdowns(null); };
+    /* The page it belongs to has gone, and the slip answers to the new one. */
+    api.closeNote = function () {
+      noteWindow.tucked = false;
+      if (openDropdown() === noteWindow) closeDropdowns(null);
+    };
+    api.openNote = function (note) {
+      closeDropdowns(null);
+      el.noteTitle.textContent = (S('note.title') + ' ' + note.label).trim();
+      el.noteBody.textContent = '';
+      el.noteBody.appendChild(note.body);
+      el.noteBody.lang = note.lang;
+      el.noteBody.style.fontFamily = note.font.family;
+      el.noteBody.style.setProperty('--scale', note.font.scale);
+      noteWindow.link = note.link;
+      noteWindow.tucked = el.slip.classList.contains('tucked');
+      setDropdown(noteWindow, true);
+      tuckSlip(false);
+      el.notePanel.scrollTop = 0;
+      el.notePanel.focus({ preventScroll: true });
+    };
+    $('noteClose').addEventListener('click', function () { closeDropdowns(null); });
 
     function openDropdown() {
       return dropdowns.filter(function (d) { return !d.panel.classList.contains('hidden'); })[0];
     }
 
     dropdowns.forEach(function (entry) {
+      entry.panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
+      if (!entry.btn) return;
       entry.btn.addEventListener('click', function (ev) {
         ev.stopPropagation();
         var open = entry.panel.classList.contains('hidden');
@@ -1272,9 +1310,12 @@
            keyboard would have been left standing on it. */
         if (open && !el.slip.contains(entry.btn)) entry.panel.focus({ preventScroll: true });
       });
-      entry.panel.addEventListener('click', function (ev) { ev.stopPropagation(); });
     });
-    document.addEventListener('click', function () { closeDropdowns(null); });
+    document.addEventListener('click', function (ev) {
+      /* The slip is in use, and stays. */
+      if (el.slip.contains(ev.target)) noteWindow.tucked = false;
+      closeDropdowns(null);
+    });
     $('toShelf').addEventListener('click', function () {
       closeDropdowns(null);
       showLanding();
@@ -1604,6 +1645,7 @@
       /* Steeper than 45 degrees it was a drag down the page. */
       if (from.edge || Math.abs(dy) > Math.abs(dx)) return;
       if (Math.abs(dx) < (isNarrow() ? TAP_SLIDE : SWIPE_MIN)) return;
+      api.closeNote();
       if (dx < 0) current.reader.nextPage(); else current.reader.prevPage();
       if (!focusMode.on) tuckSlip(true);
     });
@@ -1904,10 +1946,11 @@
       var from = openDropdown();
       if (from) {
         /* Back to the button on the slip that leads there, if the keyboard was
-           in the window that is closing. */
+           in the window that is closing, or to the number of the note. */
         var inside = from.panel.contains(document.activeElement);
         closeDropdowns(null);
-        if (inside) (el.slip.contains(from.btn) ? from.btn : el.toggleContents).focus();
+        if (inside && from === noteWindow) from.link.focus({ preventScroll: true });
+        else if (inside) (el.slip.contains(from.btn) ? from.btn : el.toggleContents).focus();
         return;
       }
       if (focusMode.on) setFocus(false);

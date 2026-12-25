@@ -123,6 +123,8 @@
     /* A bookmark on a block with no text of its own -- a picture, or a page
        break. Rare, but a blank row in the list is unreadable. */
     'bookmark.unlabelled': ['（沒有文字）', '(no text)'],
+    'note.title': ['註', 'Note'],
+    'note.close': ['關閉註釋', 'Close note'],
     'report.title': ['轉換報告', 'Conversion report'],
     'report.close': ['關閉報告', 'Close report'],
     'report.target': ['轉換目標', 'Target'],

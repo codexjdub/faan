@@ -2340,6 +2340,111 @@
       op.classList.add('hidden');
       ba.remove();
 
+      /* ---- a note, over the page its number is on ---- */
+      var na = await mount(PHONE, 812), NW = na.contentWindow, ND = na.contentDocument, NF = App.fixtures;
+      /* The browser's own, which here may refuse or never answer. */
+      var held = 0, asked = 0;
+      var lockOf = function () {
+        asked++; held++;
+        var gone = [], on = true;
+        var it = { addEventListener: function (n, f) { gone.push(f); },
+                   release: function () { if (on) { on = false; held--; gone.forEach(function (f) { f(); }); }
+                                          return NW.Promise.resolve(); } };
+        lockOf.last = it;
+        return NW.Promise.resolve(it);
+      };
+      Object.defineProperty(NW.navigator, 'wakeLock', { configurable: true, value: { request: lockOf } });
+      ND.body.click();
+      await wait(20);
+      t.eq('the front page does not keep the screen on', held, 0);
+
+      await NW.App.ui.loadBuffer(await NF.pages([
+        { path: 'a.xhtml', data: NF.page(NF.paras(3) + '<p id="here">头发<a id="n1" href="n.xhtml#b1">[1]</a>很长' +
+          '<a id="n2" href="#b2">[2]</a></p>' + NF.paras(30) + '<p id="b2">[2] 在同一页</p>') },
+        { path: 'n.xhtml', data: NF.page('<p><a id="b1" href="a.xhtml#n1">[1]</a>干净的头发</p>') }], {}, NW.JSZip), 'n.epub');
+      await wait(200);
+      var ntPanel = ND.getElementById('notePanel'), ntSlip = ND.getElementById('slip');
+      var ntOpen = function () { return !ntPanel.classList.contains('hidden'); };
+      var ntReader = function () { return NW.App.ui.current.reader; };
+      var ntLink = function () { return ntReader().content.querySelector('#n1'); };
+      var ntAt = function () {
+        return [ntReader().state.index, ntReader().mount.scrollLeft, ND.scrollingElement.scrollTop].join();
+      };
+      var ntPress = async function () { ntLink().click(); for (var i = 0; i < 50 && !ntOpen(); i++) await wait(10); };
+      for (var ntPaged of [false, true]) {
+        var ntHow = ntPaged ? ', in pages' : ', scrolling';
+        if (ntPaged) { ND.getElementById('togglePaged').click(); await wait(300); }
+        ntSlip.classList.add('tucked');
+        var ntWas = ntAt();
+        await ntPress();
+        t.check('the number of a note opens it' + ntHow, ntOpen(), 'still shut');
+        t.eq('with its number and its words, in traditional' + ntHow,
+             [ND.getElementById('noteTitle').textContent, ND.getElementById('noteBody').textContent].join(),
+             '註 [1],乾淨的頭髮');
+        t.eq('and the page stays where it was' + ntHow, ntAt(), ntWas);
+        t.check('nothing is left to come back from' + ntHow, ND.getElementById('back').hidden, 'offers the way back');
+        t.check('it stands on the slip, as every window does' + ntHow,
+                !ntSlip.classList.contains('tucked') && px(ntPanel).bottom <= px(ntSlip).top, 'not over the slip');
+        t.check('and its way out is big enough for a finger' + ntHow,
+                px(ND.getElementById('noteClose')).height >= 44 && px(ND.getElementById('noteClose')).width >= 44, 'too small');
+        ND.getElementById('noteClose').click();
+        t.eq('closed, it gives back the page as it was' + ntHow,
+             [ntOpen(), ntSlip.classList.contains('tucked'), ntAt()].join(), 'false,true,' + ntWas);
+        await ntPress();
+        ND.dispatchEvent(new NW.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        t.eq('Escape closes it, and the keyboard is back on the number' + ntHow,
+             [ntOpen(), ntReader().content.getRootNode().activeElement === ntLink()].join(), 'false,true');
+        await ntPress();
+        tapOn(NW, ntReader().content.querySelector('p'), 'touch');
+        t.eq('a press on the page puts it away and does nothing else' + ntHow, [ntOpen(), ntAt()].join(), 'false,' + ntWas);
+        ntReader().content.querySelector('#n2').click();
+        await wait(60);
+        t.eq('a note further down the same chapter opens as well' + ntHow,
+             [ntOpen(), ND.getElementById('noteBody').textContent].join(), 'true,在同一頁');
+        ND.getElementById('noteClose').click();
+      }
+      ntReader().setFontScale(1.5);
+      await wait(200);
+      ntSlip.classList.add('tucked');
+      await ntPress();
+      t.eq('A+ is for notes as well', NW.getComputedStyle(ND.getElementById('noteBody')).fontSize, '24px');
+      ND.getElementById('next').click();
+      await wait(250);
+      t.eq('turning the page from the slip closes it, and the slip stays',
+           [ntOpen(), ntSlip.classList.contains('tucked')].join(), 'false,false');
+      ntReader().prevPage();
+      await wait(250);
+      await ntPress();
+      swipe(ND, 250, 400, 120, 400);
+      await wait(250);
+      t.eq('so does a swipe', ntOpen(), false);
+
+      /* ---- the screen stays on while a book is read ---- */
+      t.eq('a book being read keeps the screen on, asking once', [held, asked].join(), '1,1');
+      lockOf.last.release();                       // as the system does when the app is left
+      ND.dispatchEvent(new NW.Event('visibilitychange'));
+      await wait(20);
+      t.eq('and again on coming back to it', [held, asked].join(), '1,2');
+      NW.App.awake.REST = 60;
+      ND.body.click();
+      await wait(200);
+      t.eq('but not when nobody has touched it for a while', held, 0);
+      NW.App.awake.REST = 60000;
+      ND.body.click();
+      await wait(20);
+      t.eq('until somebody does', held, 1);
+      NW.App.ui.showLanding();
+      for (var ntI = 0; ntI < 60 && ntReader(); ntI++) await wait(20);
+      t.eq('and the shelf lets it go', held, 0);
+      NW.navigator.wakeLock.request = function () { return NW.Promise.reject(new NW.Error('low battery')); };
+      var refused = 0;
+      NW.addEventListener('unhandledrejection', function () { refused++; });
+      NW.App.ui.current.reader || ND.querySelector('#libraryList .open').click();
+      for (ntI = 0; ntI < 60 && !ntReader(); ntI++) await wait(20);
+      await wait(200);
+      t.eq('a phone that refuses is read on all the same', [!!ntReader(), refused].join(), 'true,0');
+      na.remove();
+
       /* ---- what no frame here can show ----
          A notch and a reduced-motion setting belong to the device, so these
          read the rules instead. */

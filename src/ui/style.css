@@ -803,6 +803,14 @@ button:disabled { opacity: .5; cursor: default; }
 .report dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0 0 16px; font-size: 14px; }
 .report dt { color: var(--muted); }
 .report dd { margin: 0; }
+
+/* ---- a note ----
+   In the type the book is read in, and a little under its size, as notes are.
+   A+ and A- are for this as well. */
+.note { font-size: calc(var(--scale, 1) * 16px); line-height: 1.8; overflow-wrap: break-word; }
+.note p { margin: 0; }
+.note p + p { margin-top: 8px; }
+
 .notice { padding: 8px 12px; border-radius: 8px; font-size: 14px; margin-bottom: 8px;
           background: var(--warn-bg); color: var(--warn); }
 /* What to do next, in the ink of the fine print. It was green, which said that
