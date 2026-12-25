@@ -202,6 +202,7 @@
   }
 
   var setPanelOpen;   // bound once the phone frame exists
+  var ribbonRoom;
 
   async function run() {
     try {
@@ -230,6 +231,17 @@
               Math.round(px(mountEl).width) + 'px of ' + PHONE);
       t.check('beside the spine and not under it', px(mountEl).right <= px(spine).left + 0.5,
               px(mountEl).right + ' over ' + px(spine).left);
+
+      /* The petals reach 11px out from the thread. */
+      ribbonRoom = function (frame) {
+        var s = frame.contentDocument.getElementById('spine'), was = s.className;
+        s.classList.add('kept');
+        var cs = frame.contentWindow.getComputedStyle(s, '::after');
+        var from = parseFloat(cs.left), to = from + parseFloat(cs.width);
+        s.className = was;
+        return from >= 11 && to < px(s).width ? '' : from + ' to ' + to + ' of ' + px(s).width;
+      };
+      t.eq('a bookmark\'s ribbon has room between the flower and the edge', ribbonRoom(phone), '');
 
       t.check('the slip is a single compact row, clear of both edges',
               px(slip).height <= 70 && px(slip).left >= 0 && px(slip).right <= PHONE,
@@ -844,6 +856,7 @@
       function fCol() { return px(FD.querySelector('.reader-mount')); }
       function offCentre(r) { return Math.abs((r.left + r.right) / 2 - px(fSpine).left / 2); }
 
+      t.eq('the ribbon has room on a desktop too', ribbonRoom(foc), '');
       t.check('the reading settings panel holds the way in',
               !!FD.getElementById('toggleFocus'), 'no focus control in the panel');
       var beforeHeight = px(fViewer).height;

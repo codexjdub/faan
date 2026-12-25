@@ -990,6 +990,26 @@
       var reopened = App.reader.create(bmHost, longBook);
       await reopened.show(0);
       t.eq('and they come back with the book', reopened.bookmarks().length, 3);
+
+      /* In pages a bookmark marks the page it is on, wherever on it the words
+         are: one made while scrolling seldom begins a page. */
+      await reopened.setPaged(true);
+      var inside = 0, unmarked = [], beyond = [];
+      for (var bi = 0; bi < 24; bi++) {
+        var only = { chapter: 0, path: '', anchor: { index: bi, id: '', fraction: 0 }, label: '' };
+        reopened.state.bookmarks = [only];
+        await reopened.goToBookmark(only);
+        if (reopened.captureAnchor().index !== bi) inside++;
+        if (reopened.bookmarkAt() !== only) unmarked.push(bi);
+        reopened.nextPage();
+        if (reopened.bookmarkAt()) beyond.push(bi);
+      }
+      t.check('some of these do not begin their page', inside > 0, 'all of them do');
+      t.eq('a page is bookmarked by any paragraph on it', unmarked.join(), '');
+      t.eq('and the one after it is not', beyond.join(), '');
+      await reopened.goToBookmark(only);
+      reopened.toggleBookmark();
+      t.eq('pressing it there takes that one away', reopened.bookmarks().length, 0);
       reopened.destroy();
       bm.destroy();
       bmHost.remove();
@@ -1418,6 +1438,19 @@
       t.eq('nothing in a book runs', window.ranFromBook.join(), '');
       t.check('and what it says is still there', armed.text().length > 0 &&
               !armed.r.content.querySelector('script, iframe'), armed.text());
+
+      /* A paragraph longer than a page: the page that was marked, and not the
+         others it goes over. */
+      var endless = await openBook([{ path: 'a.xhtml',
+        data: F.page('<p>' + '\u7535\u5F71\u5F88\u597D\u770B\u3002'.repeat(900) + '</p>') }], { paged: true });
+      endless.r.nextPage(); endless.r.nextPage();
+      endless.r.toggleBookmark();
+      endless.r.scrollToStart();
+      for (var lp = 1, marked = []; lp <= 5; lp++) {
+        if (endless.r.bookmarkAt()) marked.push(lp);
+        endless.r.nextPage();
+      }
+      t.eq('in a paragraph of many pages only the one marked is', marked.join(), '3');
 
       /* A whole chapter inside one <div>. */
       var boxed = await openBook([{ path: 'a.xhtml', data: F.page('<div>' + F.paras(120) + '</div>') }]);

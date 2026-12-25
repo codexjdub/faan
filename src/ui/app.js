@@ -343,6 +343,7 @@
     if (!el.toggleBookmark) return;
     var on = !!(current.reader && current.reader.bookmarkAt());
     el.toggleBookmark.classList.toggle('active', on);
+    el.spine.classList.toggle('kept', on);
     el.toggleBookmark.setAttribute('aria-pressed', String(on));
     el.toggleBookmark.title = S(on ? 'bar.bookmark.remove.title' : 'bar.bookmark.title');
     el.bookmarkWord.textContent = S(on ? 'bar.bookmark.on' : 'bar.bookmark');

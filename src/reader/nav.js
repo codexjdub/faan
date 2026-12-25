@@ -350,6 +350,12 @@
       var p = pitch();
       return Math.max(0, Math.min(lastPage(), Math.round(value / p) * p));
     }
+    /* The fraction picks which fragment, so a position captured mid-scroll in a
+       long block does not throw the reader back to that block's first page when
+       the same anchor is restored here. */
+    function fragment(fraction, count) {
+      return fraction ? Math.min(count - 1, Math.floor(fraction * count)) : 0;
+    }
     var api = {
       kind: 'paged',
       element: host,
@@ -406,13 +412,15 @@
         }
         return null;
       },
-      /* The fraction picks which fragment, so a position captured mid-scroll in
-         a long block does not throw the reader back to that block's first page
-         when the same anchor is restored here. */
+      /* Whether alignStart would lead to the page that is showing. */
+      showing: function (el, fraction, box) {
+        var m = api.measure(el, box);
+        return !!m && m.past === fragment(fraction, m.size);
+      },
       alignStart: function (el, fraction) {
         var rects = el.getClientRects();
         if (!rects.length) return;
-        var i = fraction ? Math.min(rects.length - 1, Math.floor(fraction * rects.length)) : 0;
+        var i = fragment(fraction, rects.length);
         host.scrollLeft = snap(host.scrollLeft + (rects[i].left - api.viewportRect().left));
       },
       listen: function (fn) { host.addEventListener('scroll', fn, { passive: true }); },
@@ -770,10 +778,15 @@
     function bookmarkAt() {
       var here = bookmarkHere();
       if (!here) return null;
-      for (var i = 0; i < state.bookmarks.length; i++) {
-        if (sameSpot(state.bookmarks[i], here)) return state.bookmarks[i];
-      }
-      return null;
+      var box = scroll.viewportRect();
+      return state.bookmarks.find(function (kept) {
+        /* In pages it is the page a bookmark leads to, wherever on it the words
+           are. One made while scrolling, or in a smaller type, seldom begins
+           the page it is on. */
+        if (!scroll.showing) return sameSpot(kept, here);
+        var block = kept.chapter === state.index && blockAt(kept.anchor);
+        return !!block && scroll.showing(block, kept.anchor.fraction, box);
+      }) || null;
     }
 
     /* One gesture, both ways: press it where there is no bookmark and one is

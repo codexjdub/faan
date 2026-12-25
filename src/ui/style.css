@@ -29,6 +29,7 @@
  * The palette keeps to a scale for the same reason the type does. Every theme
  * holds the same three relationships, whatever its hue:
  *
+ *   --fg     / --bg     8-13   ink on paper. Black on white is 21, and tiring
  *   --panel  / --bg     1.20   the chrome is a different surface from the page
  *   --line   / --panel  1.35   a border still reads once it is ON that surface
  *   --muted  / --panel  4.5+   12px meta text stays legible there
@@ -89,7 +90,7 @@
 
 :root[data-theme="light"] {
   --bg: #fbfaf8;
-  --fg: #1c1b19;
+  --fg: #36332f;
   --muted: #696660;
   --line: #cac7c0;
   --panel: #e9e5df;
@@ -134,7 +135,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #171614;
-  --fg: #eae7e1;
+  --fg: #d7d2ca;
   --muted: #9a958c;
   --line: #3e3b36;
   --panel: #272624;
@@ -151,7 +152,7 @@
 :root[data-theme="cover"] {
   color-scheme: dark;
   --bg: #0e1014;
-  --fg: #f2f0ec;
+  --fg: #d5d1ca;
   --muted: #b4b2ac;
   --line: #3e3b36;
   --panel: #212226;
@@ -187,6 +188,7 @@
 @supports (color: oklch(0 0 0)) {
   :root[data-theme="cover"].tinted {
     --bg: oklch(.215 .045 var(--hue));
+    --fg: oklch(.905 .014 var(--hue));
     --muted: oklch(.79 .02 var(--hue));
     --line: oklch(.43 .045 var(--hue));
     --panel: oklch(.3 .056 var(--hue));
@@ -199,6 +201,12 @@
        the same colour as what comes out from under it. */
     --top: oklch(.36 .075 var(--hue));
     --wash: linear-gradient(var(--top) var(--cap), oklch(.27 .06 var(--hue)) 45%, oklch(.19 .0375 var(--hue)));
+  }
+  /* In a book the same colour is nearly level. On the slope of the front page
+     the last line stood out from it almost twice as much as the first. */
+  :root[data-theme="cover"].tinted:has(#landing.hidden) {
+    --top: oklch(.3 .066 var(--hue));
+    --wash: linear-gradient(var(--top) var(--cap), oklch(.2725 .06 var(--hue)) 50%, oklch(.245 .054 var(--hue)));
   }
   :root[data-theme="cover"].tinted #wash { display: block; position: fixed; inset: 0; z-index: -2; }
 }
@@ -491,6 +499,15 @@ button:disabled { opacity: .5; cursor: default; }
 .spine.blank .blossom { display: none; }
 .spine.blank .run::before { height: 189px; }
 .spine.blank .run::after { top: -11px; }
+
+/* A ribbon laid in at a page you have bookmarked, from the head of the book and
+   so from behind the clock. Between the petals and the edge of the screen, or
+   on the first pages of a book it would lie over the blossom. */
+.spine.kept::after {
+  content: ''; position: absolute; top: 0; left: 14px;
+  width: 13px; height: calc(var(--cap) + 50px); background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 8px), 0 100%);
+}
 
 /* ---- the page, over the text ----
  *
@@ -1212,6 +1229,8 @@ html.removing::view-transition-old(gone) { animation: gone .4s ease both; }
   .themes .swatches { width: auto; }
 
   :root { --spine: calc(23px + env(safe-area-inset-right)); }
+  /* What the petals leave of it, on the first pages of a book. */
+  .spine.kept::after { left: 12px; width: 9px; }
 
   /* The DOCUMENT scrolls here, not an inner box. Browsers collapse their own
      chrome in response to the root scroller moving and ignore an overflow
